@@ -138,6 +138,7 @@ void settings_load(void) {
         else if (!strcmp(key, "inv_keys")) g_settings.inv_keys = atoi(val) != 0;
         else if (!strcmp(key, "dpad_move")) g_settings.dpad_move = atoi(val) != 0;
         else if (!strcmp(key, "menu_ab_swap")) g_settings.menu_ab_swap = atoi(val) != 0;
+        else if (!strcmp(key, "mods_order")) g_settings.mods_order = atoi(val) != 0;
         else if (!strcmp(key, "pads_from_p2")) g_settings.pads_from_p2 = atoi(val) != 0;
         else if (!strcmp(key, "move_360")) g_settings.move_360 = atoi(val) != 0;
         else if (!strcmp(key, "blur_removal")) g_settings.blur_removal = atoi(val) != 0;
@@ -213,6 +214,7 @@ void settings_save(void) {
     fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
     fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
+    fprintf(f, "mods_order = %d\n", g_settings.mods_order);
     fprintf(f, "pads_from_p2 = %d\n", g_settings.pads_from_p2);
     fprintf(f, "stick_deadzone_l = %d\n", g_settings.stick_deadzone_l);
     fprintf(f, "stick_deadzone_r = %d\n", g_settings.stick_deadzone_r);
@@ -257,7 +259,8 @@ int settings_bind_get(int bind) {
     case 8: return s->show_fps;
     case 9: return s->prompts;
     case 10: return s->menu_ab_swap;
-    default: return 0;
+    case 11: return s->mods_order;
+    default: return bind >= 12 && bind <= 20 ? game_mod_bind_get(bind) : 0;
     }
 }
 void settings_bind_set(int bind, int v) {
@@ -273,7 +276,10 @@ void settings_bind_set(int bind, int v) {
     case 8: s->show_fps = v != 0; break;
     case 9: s->prompts = clampi(v, PROMPTS_AUTO, PROMPTS_PLAYSTATION); break;
     case 10: s->menu_ab_swap = v != 0; break;
-    default: return;
+    case 11: s->mods_order = clampi(v, 0, 1); break;
+    default:
+        if (bind >= 12 && bind <= 20) game_mod_bind_set(bind, v);  // (the game keeps its own file)
+        return;
     }
     settings_save();
 }
