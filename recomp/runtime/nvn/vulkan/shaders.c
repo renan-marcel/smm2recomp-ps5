@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <shaderc/shaderc.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -9,14 +10,53 @@
 #include <utime.h>
 
 #include "shaders.h"
+#include "pipeline_catalog.h"
 #include "../framegen.h"
 
 static void *cache_prune(void *arg);
+
+#ifdef __PROSPERO__
+static PcatSpv *spv_archive;
+static bool spv_archive_reused;
+static bool spv_archive_measure;
+static atomic_uint spv_archive_hits, spv_legacy_hits, spv_cache_misses;
+static _Atomic uint64_t spv_archive_ns, spv_archive_max_ns;
+
+bool vk_spirv_save(void) { return pcat_spv_sync(spv_archive); }
+bool vk_spirv_archive_reused(void) { return spv_archive_reused; }
+
+void vk_spirv_archive_log(void) {
+    if (!spv_archive_measure) return;
+    static unsigned previous[3];
+    unsigned hits = atomic_load_explicit(&spv_archive_hits, memory_order_relaxed);
+    unsigned legacy = atomic_load_explicit(&spv_legacy_hits, memory_order_relaxed);
+    unsigned misses = atomic_load_explicit(&spv_cache_misses, memory_order_relaxed);
+    if (hits == previous[0] && legacy == previous[1] && misses == previous[2]) return;
+    uint64_t elapsed = atomic_exchange_explicit(&spv_archive_ns, 0, memory_order_relaxed);
+    uint64_t worst = atomic_exchange_explicit(&spv_archive_max_ns, 0, memory_order_relaxed);
+    LOG("[shader-cache] archive_hits=%u legacy_hits=%u compile_misses=%u archive_total_ms=%.2f archive_max_ms=%.2f\n",
+        hits, legacy, misses, elapsed / 1e6, worst / 1e6);
+    previous[0] = hits, previous[1] = legacy, previous[2] = misses;
+}
+#endif
 
 void vk_shaders_init(void) {  // (compilers are per thread: check shaderc works at all)
     shaderc_compiler_t c = shaderc_compiler_initialize();
     if (!c) FATAL("shaderc_compiler_initialize failed\n");
     shaderc_compiler_release(c);
+#ifdef __PROSPERO__
+    spv_archive_measure = getenv("SMM2_PS5_SHADER_CACHE_ONLY") || getenv("SMM2_PS5_PIPELINE_CACHE_TEST");
+    if (!getenv("LARECOMP_VK_NO_SPIRV_CACHE")) {
+        char path[1024], dir[1024];
+        pcat_mkdirs(rt_data_file(dir, sizeof dir, "cache"));
+        const char *archive = rt_data_file(path, sizeof path, "cache/cache_smm2.bin");
+        uint64_t start = plat_now_ns();
+        spv_archive = pcat_spv_open(archive);
+        struct stat sb;
+        spv_archive_reused = spv_archive && !stat(archive, &sb) && sb.st_size > 16;
+        LOG("[startup] SPIR-V archive %s (%.1f ms)\n", spv_archive ? "open" : "unavailable", (plat_now_ns() - start) / 1e6);
+    }
+#endif
     pthread_t t;
     if (!getenv("LARECOMP_NO_SPIRV_PRUNE") && pthread_create(&t, NULL, cache_prune, NULL) == 0) pthread_detach(t);
 }
@@ -49,17 +89,19 @@ static int by_time(const void *a, const void *b) {
 }
 static void *cache_prune(void *arg) {
     (void)arg;
-    DIR *d = opendir("cache/spirv");
+    char dirbuf[600];  // (in the data root: rt.h rt_data_file; the PS5 refuses chdir)
+    const char *dir = rt_data_file(dirbuf, sizeof dirbuf, "cache/spirv");
+    DIR *d = opendir(dir);
     if (!d) return NULL;
     CacheFile *fs = NULL;
     size_t n = 0, cap = 0;
     unsigned long long total = 0;
     time_t now = time(NULL);
-    char path[96];
+    char path[700];
     for (struct dirent *e; (e = readdir(d));) {
         size_t l = strlen(e->d_name);
         if (e->d_name[0] == '.' || l >= sizeof fs[0].name) continue;
-        snprintf(path, sizeof path, "cache/spirv/%s", e->d_name);
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         struct stat sb;
         if (stat(path, &sb) != 0) continue;
         if (l < 4 || strcmp(e->d_name + l - 4, ".spv")) {  // (a temporary file: gone after a day)
@@ -77,7 +119,7 @@ static void *cache_prune(void *arg) {
         unsigned long long was = total;
         size_t gone = 0;
         for (size_t i = 0; i < n && total > SPIRV_KEEP; i++) {
-            snprintf(path, sizeof path, "cache/spirv/%s", fs[i].name);
+            snprintf(path, sizeof path, "%s/%s", dir, fs[i].name);
             if (remove(path) == 0) total -= (unsigned long long)fs[i].size, gone++;
         }
         LOG("[vk] SPIR-V cache: %zu least recently used shaders removed (%llu -> %llu MB)\n", gone, was >> 20, total >> 20);
@@ -86,28 +128,68 @@ static void *cache_prune(void *arg) {
     return NULL;
 }
 
+// cache/spirv/<hash>.spv, in the data root (rt.h rt_data_file)
+static const char *spv_path(char *out, size_t n, uint64_t h) {
+    char rel[64], full[600];
+    snprintf(rel, sizeof rel, "cache/spirv/%016llx.spv", (unsigned long long)h);
+    snprintf(out, n, "%s", rt_data_file(full, sizeof full, rel));
+    return out;
+}
+
 static uint32_t *cache_load(uint64_t h, size_t *nwords) {
-    char path[64];
-    snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)h);
+#ifdef __PROSPERO__
+    uint64_t start = spv_archive_measure ? plat_now_ns() : 0;
+    uint32_t *cached = pcat_spv_load(spv_archive, h, nwords);
+    if (spv_archive_measure) {
+        uint64_t elapsed = plat_now_ns() - start;
+        atomic_fetch_add_explicit(&spv_archive_ns, elapsed, memory_order_relaxed);
+        uint64_t worst = atomic_load_explicit(&spv_archive_max_ns, memory_order_relaxed);
+        while (elapsed > worst && !atomic_compare_exchange_weak_explicit(&spv_archive_max_ns, &worst, elapsed,
+                                                                         memory_order_relaxed, memory_order_relaxed)) {}
+    }
+    if (cached) {
+        if (spv_archive_measure) atomic_fetch_add_explicit(&spv_archive_hits, 1, memory_order_relaxed);
+        return cached;
+    }
+#endif
+    char path[640];
+    spv_path(path, sizeof path, h);
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     utime(path, NULL);  // (used: cache_prune keeps it)
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
+#ifdef __PROSPERO__
+    if (n > (8 << 20)) { fclose(f); return NULL; }
+#endif
     uint32_t *d = n > 20 && n % 4 == 0 ? malloc((size_t)n) : NULL;
     if (d && fread(d, 1, (size_t)n, f) != (size_t)n) { free(d); d = NULL; }
     fclose(f);
     if (d && d[0] != 0x07230203) { free(d); d = NULL; }
-    if (d) *nwords = (size_t)n / 4;
+    if (d) {
+        *nwords = (size_t)n / 4;
+#ifdef __PROSPERO__
+        if (spv_archive_measure) atomic_fetch_add_explicit(&spv_legacy_hits, 1, memory_order_relaxed);
+        pcat_spv_store(spv_archive, h, d, *nwords);  // promote shaders from the old per-file cache
+#endif
+    }
     return d;
 }
 
 static void cache_store(uint64_t h, const uint32_t *spv, size_t nwords) {
+#ifdef __PROSPERO__
+    if (pcat_spv_store(spv_archive, h, spv, nwords)) return;
+#endif
     static int made;
-    if (!made) { made = 1; mkdir("cache", 0755); mkdir("cache/spirv", 0755); }
-    char path[64], tmp[80];
-    snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)h);
+    if (!made) {
+        made = 1;
+        char d[600];
+        mkdir(rt_data_file(d, sizeof d, "cache"), 0755);
+        mkdir(rt_data_file(d, sizeof d, "cache/spirv"), 0755);
+    }
+    char path[640], tmp[680];
+    spv_path(path, sizeof path, h);
     snprintf(tmp, sizeof tmp, "%s.%llx", path, (unsigned long long)(uintptr_t)&made ^ (unsigned long long)(uintptr_t)spv);
     FILE *f = fopen(tmp, "wb");
     if (!f) return;
@@ -117,12 +199,23 @@ static void cache_store(uint64_t h, const uint32_t *spv, size_t nwords) {
 }
 
 bool vk_spirv_cached(const char *src, int stage) {  // (the compile-ahead: already in cache/spirv)
-    char path[64];
-    snprintf(path, sizeof path, "cache/spirv/%016llx.spv", (unsigned long long)src_hash(src, stage));
+    uint64_t hash = src_hash(src, stage);
+#ifdef __PROSPERO__
+    if (getenv("LARECOMP_VK_NO_SPIRV_CACHE")) return false;
+    if (pcat_spv_has(spv_archive, hash)) return true;
+    size_t words;
+    uint32_t *code = cache_load(hash, &words);
+    bool found = code != NULL;
+    free(code);
+    return found;
+#else
+    char path[640];
+    spv_path(path, sizeof path, hash);
     struct stat sb;
     if (stat(path, &sb) != 0 || sb.st_size <= 20) return false;
     utime(path, NULL);  // (wanted: cache_prune keeps it)
     return true;
+#endif
 }
 
 // Vertex shaders: every float add/sub/mul/div/fma gets NoContraction, so no compiler fuses or splits them. Depth
@@ -190,6 +283,9 @@ uint32_t *vk_glsl_to_spirv(const char *src, int stage, const char *name, size_t 
     if (nocache < 0) nocache = getenv("LARECOMP_VK_NO_SPIRV_CACHE") != NULL;
     uint32_t *out = nocache ? NULL : cache_load(h, nwords);
     if (out) return out;
+#ifdef __PROSPERO__
+    if (spv_archive_measure) atomic_fetch_add_explicit(&spv_cache_misses, 1, memory_order_relaxed);
+#endif
     static __thread shaderc_compiler_t comp;
     if (!comp) comp = shaderc_compiler_initialize();
     shaderc_compile_options_t o = shaderc_compile_options_initialize();
@@ -292,9 +388,10 @@ VkDescriptorSetLayout vk_set_layout(const VkBindingInfo *b, int n, uint32_t set,
     for (int i = 0; i < n && k < 96; i++)
         if (b[i].set == set) lb[k++] = (VkDescriptorSetLayoutBinding){b[i].binding, b[i].type, 1, stages, NULL};
     VkDescriptorSetLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = k, .pBindings = lb};
-    VkDescriptorSetLayout l;
-    VK_CHECK(vkCreateDescriptorSetLayout(g_vk.dev, &ci, NULL, &l));
-    return l;
+    VkDescriptorSetLayout l = VK_NULL_HANDLE;
+    VkResult r = vkCreateDescriptorSetLayout(g_vk.dev, &ci, NULL, &l);
+    if (r != VK_SUCCESS) LOG("[vk] descriptor set layout creation failed: %d\n", r);
+    return r == VK_SUCCESS ? l : VK_NULL_HANDLE;
 }
 
 // ================================================================== built-in shaders

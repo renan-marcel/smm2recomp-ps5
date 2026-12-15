@@ -1,0 +1,370 @@
+// The PS5 settings preview (runtime/ui/ps5_menu.mm) on the host, without a GPU: real ImGui frames - the tab rule
+// with L1 / R1 key events (one step a press, around the ends, held: no repeat, both: none), the fonts' glyphs for
+// every text of both languages - then the draw lists rasterized in software over a stand-in scene, written as PPM
+// images: every tab at 1080p, Gráficos at 720p / 2160p / ultrawide / a narrow window, the body scrolled, frame
+// generation's modes, the slider editor, an eight-row list, en-US, the Amiibo reader's states and an empty catalog.
+// Then the pad driver's way (ps5_menu_pad_route, as the PS5's gamepad.c calls it): the shortcut, the touchpad
+// pointer over a card, its click opening the choice popup, Confirmar, and the HUD over the game once closed (the
+// model's rules in detail: tools/test_ps5_cursor.cpp). From recomp/:
+//   clang -O2 -c runtime/ps5_menu_assets.c -o build/ps5_menu_assets.o
+//   clang -O2 -c runtime/zstd_lib.c -o build/zstd_lib.o
+//   clang++ -std=c++17 -O2 -Ithird_party/imgui tools/test_ps5_menu.cpp -x c++ runtime/ui/ps5_menu.mm -x none \
+//       third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp \
+//       third_party/imgui/imgui_widgets.cpp build/ps5_menu_assets.o build/zstd_lib.o -o build/test_ps5_menu
+//   build/test_ps5_menu [output folder]
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <vector>
+
+#include "imgui.h"
+#include "../runtime/ui/ps5_menu.h"
+#include "../runtime/platform/ps5/pad_sample.h"
+#include "../runtime/ui/ps5menu/MenuModel.hpp"
+
+extern "C" const unsigned int g_ps5_menu_figures_bytes;  // (runtime/ps5_menu_assets.c)
+static std::vector<unsigned char> g_atlas, g_figures;  // (what the preview gave the "renderer")
+static int g_fig_w, g_fig_h;
+extern "C" uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h) {
+    const unsigned char *p = (const unsigned char *)rgba;
+    if (w == 1024 && h == 1024) {
+        g_atlas.assign(p, p + (size_t)w * h * 4);
+        return 2;
+    }
+    g_figures.assign(p, p + (size_t)w * h * 4), g_fig_w = w, g_fig_h = h;
+    return 3;
+}
+menu_ps5::Model &ps5_menu_model(void);  // runtime/ui/ps5_menu.mm (the tests' way in)
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+struct Tex { const unsigned char *px; int w, h; };
+static Tex g_font_tex;
+
+static void frame(float w, float h, bool l1 = false, bool r1 = false) {
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(w, h);
+    io.DeltaTime = 1.0f / 60;
+    io.AddKeyEvent(ImGuiKey_GamepadL1, l1);
+    io.AddKeyEvent(ImGuiKey_GamepadR1, r1);
+    ImGui::NewFrame();
+    ps5_menu_frame(w, h);
+    ImGui::Render();
+}
+
+// ---- a software rasterizer for ImGui's draw data (textured, vertex-coloured triangles, clip rects, alpha over)
+static void sample(const Tex &t, float u, float v, float out[4]) {
+    float x = u * t.w - 0.5f, y = v * t.h - 0.5f;
+    int x0 = (int)floorf(x), y0 = (int)floorf(y);
+    float fx = x - x0, fy = y - y0;
+    for (int c = 0; c < 4; c++) out[c] = 0;
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < 2; i++) {
+            int xx = x0 + i < 0 ? 0 : x0 + i >= t.w ? t.w - 1 : x0 + i, yy = y0 + j < 0 ? 0 : y0 + j >= t.h ? t.h - 1 : y0 + j;
+            float k = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
+            const unsigned char *p = t.px + ((size_t)yy * t.w + xx) * 4;
+            for (int c = 0; c < 4; c++) out[c] += k * p[c] / 255.0f;
+        }
+}
+
+static void raster(std::vector<float> &img, int W, int H, const ImDrawData *dd) {
+    for (const ImDrawList *dl : dd->CmdLists) {
+        for (const ImDrawCmd &cmd : dl->CmdBuffer) {
+            if (cmd.UserCallback) continue;
+            Tex t = cmd.GetTexID() == 2 ? Tex{g_atlas.data(), 1024, 1024}
+                  : cmd.GetTexID() == 3 ? Tex{g_figures.data(), g_fig_w, g_fig_h} : g_font_tex;
+            int cx0 = (int)fmaxf(0, cmd.ClipRect.x), cy0 = (int)fmaxf(0, cmd.ClipRect.y);
+            int cx1 = (int)fminf((float)W, cmd.ClipRect.z), cy1 = (int)fminf((float)H, cmd.ClipRect.w);
+            for (unsigned e = 0; e < cmd.ElemCount; e += 3) {
+                const ImDrawVert *v[3];
+                for (int k = 0; k < 3; k++) v[k] = &dl->VtxBuffer[cmd.VtxOffset + dl->IdxBuffer[cmd.IdxOffset + e + k]];
+                float area = (v[1]->pos.x - v[0]->pos.x) * (v[2]->pos.y - v[0]->pos.y) -
+                             (v[2]->pos.x - v[0]->pos.x) * (v[1]->pos.y - v[0]->pos.y);
+                if (fabsf(area) < 1e-6f) continue;
+                int x0 = (int)fmaxf((float)cx0, floorf(fminf(v[0]->pos.x, fminf(v[1]->pos.x, v[2]->pos.x))));
+                int x1 = (int)fminf((float)cx1, ceilf(fmaxf(v[0]->pos.x, fmaxf(v[1]->pos.x, v[2]->pos.x))));
+                int y0 = (int)fmaxf((float)cy0, floorf(fminf(v[0]->pos.y, fminf(v[1]->pos.y, v[2]->pos.y))));
+                int y1 = (int)fminf((float)cy1, ceilf(fmaxf(v[0]->pos.y, fmaxf(v[1]->pos.y, v[2]->pos.y))));
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++) {
+                        float px = x + 0.5f, py = y + 0.5f, b[3];
+                        for (int k = 0; k < 3; k++) {
+                            const ImDrawVert *a = v[(k + 1) % 3], *c = v[(k + 2) % 3];
+                            b[k] = ((c->pos.x - a->pos.x) * (py - a->pos.y) - (px - a->pos.x) * (c->pos.y - a->pos.y)) / area;
+                        }
+                        if (b[0] < 0 || b[1] < 0 || b[2] < 0) continue;
+                        float u = 0, vv = 0, col[4] = {0, 0, 0, 0}, tx[4];
+                        for (int k = 0; k < 3; k++) {
+                            u += b[k] * v[k]->uv.x, vv += b[k] * v[k]->uv.y;
+                            for (int c = 0; c < 4; c++) col[c] += b[k] * ((v[k]->col >> (8 * c)) & 255) / 255.0f;
+                        }
+                        sample(t, u, vv, tx);
+                        float a = col[3] * tx[3];
+                        float *d = &img[((size_t)y * W + x) * 3];
+                        for (int c = 0; c < 3; c++) d[c] = d[c] * (1 - a) + col[c] * tx[c] * a;
+                    }
+            }
+        }
+    }
+}
+
+// a stand-in for the game behind the menu: sky, hills, ground
+static std::vector<float> scene(int W, int H) {
+    std::vector<float> img((size_t)W * H * 3);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float fy = (float)y / H, *d = &img[((size_t)y * W + x) * 3];
+            bool ground = fy > 0.8f, hill = fy > 0.68f + 0.06f * sinf(x * 6.0f / W);
+            d[0] = ground ? 0.82f : hill ? 0.29f : 0.46f + 0.05f * fy;
+            d[1] = ground ? 0.45f : hill ? 0.75f : 0.57f + 0.2f * fy;
+            d[2] = ground ? 0.22f : hill ? 0.60f : 0.99f - 0.03f * fy;
+        }
+    return img;
+}
+
+static void save_ppm(const char *path, const std::vector<float> &img, int W, int H) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); failures++; return; }
+    fprintf(f, "P6\n%d %d\n255\n", W, H);
+    std::vector<unsigned char> row((size_t)W * 3);
+    for (int y = 0; y < H; y++) {
+        for (int i = 0; i < W * 3; i++) {
+            float c = img[(size_t)y * W * 3 + i];
+            row[i] = (unsigned char)(c <= 0 ? 0 : c >= 1 ? 255 : c * 255 + 0.5f);
+        }
+        fwrite(row.data(), 1, row.size(), f);
+    }
+    fclose(f);
+}
+
+static void shot(const char *dir, const char *name, int W, int H) {
+    frame((float)W, (float)H, false, false);
+    std::vector<float> img = scene(W, H);
+    raster(img, W, H, ImGui::GetDrawData());
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    save_ppm(path, img, W, H);
+    printf("wrote %s\n", path);
+}
+
+// one sample of pad 1 through the driver's route (a finger at x, y on a 1920 x 1080 touchpad)
+static bool send(uint32_t b, int fingers = 0, float x = 0, float y = 0) {
+    Smm2PS5PadSample s = {};
+    s.buttons = b, s.rx = s.ry = 128, s.connected = 1, s.fingers = (uint8_t)fingers;
+    s.touch[0].x = (uint16_t)x, s.touch[0].y = (uint16_t)y, s.touch[0].id = 1;
+    s.touch_w = 1920, s.touch_h = 1080;
+    bool toggled;
+    ps5_menu_pad_route(0, &s, &toggled);
+    return toggled;
+}
+// a gamepad key pressed and let go (the PC's way in, ImGui's keys)
+static void key(ImGuiKey k) {
+    ImGui::GetIO().AddKeyEvent(k, true);
+    frame(1920, 1080);
+    ImGui::GetIO().AddKeyEvent(k, false);
+    frame(1920, 1080);
+}
+// the pointer's tip to (x, y), reference units, by a touch stroke
+static void point(float x, float y) {
+    float px, py;
+    ps5_menu_pointer(&px, &py);
+    float dx = x - px, dy = y - py, sx = 960 - dx * 0.5f, sy = 540 - dy * 0.5f;
+    for (int i = 0; i <= 8; i++) {
+        send(0, 1, sx + dx * i / 8, sy + dy * i / 8);
+        frame(1920, 1080, false, false);
+    }
+    send(0);
+    frame(1920, 1080, false, false);
+}
+
+int main(int argc, char **argv) {
+    const char *dir = argc > 1 ? argv[1] : "build";
+#ifdef _WIN32
+    _putenv("LARECOMP_PS5_MENU=1");  // (off by default off the PS5: on here, as LARECOMP_PS5_MENU=1 on a PC)
+#else
+    setenv("LARECOMP_PS5_MENU", "1", 1);
+#endif
+    CHECK(ps5_menu_preview(), "LARECOMP_PS5_MENU=1 turns the preview on off the PS5");
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = NULL;
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;  // (as menu.mm's init: without it ImGui drops the gamepad keys)
+    io.Fonts->AddFontDefault();
+    ps5_menu_fonts(io.Fonts, 2.0f);  // (2160p's atlas scale: the 720p / 1080p shots draw it smaller)
+    unsigned char *fpx;
+    int fw, fh;
+    io.Fonts->GetTexDataAsRGBA32(&fpx, &fw, &fh);
+    io.Fonts->SetTexID((ImTextureID)1);
+    g_font_tex = Tex{fpx, fw, fh};
+    CHECK(ps5_menu_missing_glyphs() == 0, "%d characters have no glyph", ps5_menu_missing_glyphs());
+
+    // the rule alone
+    const int n = ps5_menu_section_count();
+    CHECK(n == 7, "seven sections, not %d", n);
+    CHECK(ps5_menu_step(0, true, false, true, false) == 6, "L1 from Gráficos: Depuração");
+    CHECK(ps5_menu_step(6, false, true, false, true) == 0, "R1 from Depuração: Gráficos");
+    CHECK(ps5_menu_step(3, true, true, true, false) == 3, "L1 with R1 held: no step");
+    CHECK(ps5_menu_step(3, true, true, true, true) == 3, "both pressed together: no step");
+    CHECK(ps5_menu_step(3, false, false, false, false) == 3, "nothing pressed: no step");
+
+    // through ImGui's key events, as the menu feeds them
+    CHECK(ps5_menu_section() == 0, "starts on Gráficos");
+    frame(1920, 1080, false, true);
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 1, "one R1 press: Áudio, at %d", ps5_menu_section());
+    frame(1920, 1080, true, false);
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 0, "one L1 press: Gráficos, at %d", ps5_menu_section());
+    for (int i = 0; i < 7; i++) { frame(1920, 1080, false, true); frame(1920, 1080, false, false); }
+    CHECK(ps5_menu_section() == 0, "seven R1 presses come back to Gráficos, at %d", ps5_menu_section());
+    for (int i = 0; i < 7; i++) { frame(1920, 1080, true, false); frame(1920, 1080, false, false); }
+    CHECK(ps5_menu_section() == 0, "seven L1 presses come back to Gráficos, at %d", ps5_menu_section());
+    for (int i = 0; i < 120; i++) frame(1920, 1080, false, true);  // (two seconds held)
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 1, "R1 held: one step, at %d", ps5_menu_section());
+    frame(1920, 1080, true, true);
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 1, "L1 and R1 together: no step, at %d", ps5_menu_section());
+    frame(1920, 1080, true, false);
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 0, "back to Gráficos");
+    CHECK(!g_atlas.empty(), "the atlas went to the renderer");
+    {   // (runtime/ps5_menu_assets.c may be written without them: the PS5 title's size limit, gen_ps5_menu_assets.c)
+        if (g_ps5_menu_figures_bytes)
+            CHECK(g_fig_w == 896 && g_fig_h == 448, "the figures went to the renderer, %d x %d", g_fig_w, g_fig_h);
+        else CHECK(g_fig_w == 0 && g_fig_h == 0, "no figures, yet %d x %d went to the renderer", g_fig_w, g_fig_h);
+    }
+
+    // the pictures: every tab at 1080p, Gráficos at 720p, 2160p, ultrawide and a narrow window
+    using namespace menu_ps5;
+    namespace data = menu_ps5::data;
+    Model &m = ps5_menu_model();
+    const char *names[] = {"graficos", "audio", "jogo", "controles", "amiibo", "mods", "depuracao"};
+    for (int i = 0; i < n; i++) {
+        char name[64];
+        snprintf(name, sizeof name, "ps5_menu_1080p_%d_%s", i + 1, names[i]);
+        shot(dir, name, 1920, 1080);
+        frame(1920, 1080, false, true);
+        frame(1920, 1080, false, false);
+    }
+    CHECK(ps5_menu_section() == 0, "the shots went around to Gráficos");
+    shot(dir, "ps5_menu_720p_1_graficos", 1280, 720);
+    shot(dir, "ps5_menu_2160p_1_graficos", 3840, 2160);
+    shot(dir, "ps5_menu_ultrawide_1_graficos", 2560, 1080);  // (pillarboxed: the panel centred, the veil everywhere)
+    shot(dir, "ps5_menu_narrow_1_graficos", 900, 1200);      // (below 5:4: one column)
+    CHECK(m.g.thin && m.g.columns == 1, "900 x 1200: the narrow layout");
+    m.set_tab(data::T_amiibo);
+    shot(dir, "ps5_menu_narrow_5_amiibo", 900, 1200);
+    m.set_tab(data::T_graphics);
+    shot(dir, "ps5_menu_1080p_1_graficos_wide_again", 1920, 1080);
+    CHECK(!m.g.thin, "1920 x 1080: wide again");
+
+    // the body scrolled by the D-pad (the focus revealed), frame generation's modes
+    for (int i = 0; i < 6; i++) key(ImGuiKey_GamepadDpadDown);
+    CHECK(m.scroll[0] > 0, "the D-pad scrolled the body: %.0f", m.scroll[0]);
+    shot(dir, "ps5_menu_1080p_1_graficos_scrolled", 1920, 1080);
+    auto mode = [&](const char *id) {
+        for (int i = 0; i < data::kFields[data::F_generation].count; i++)
+            if (!strcmp(data::kFields[data::F_generation].options[i].id, id)) m.commit(data::F_generation, i);
+    };
+    mode("to60");
+    m.focus[0] = data::F_generation, m.reveal();
+    shot(dir, "ps5_menu_1080p_1_generation_to60", 1920, 1080);
+    mode("fixed");
+    shot(dir, "ps5_menu_1080p_1_generation_fixed", 1920, 1080);
+    mode("off");
+    // the slider editor (Nitidez), an eight-row list (Resolução interna)
+    m.focus[0] = data::F_sharpness, m.reveal();
+    key(ImGuiKey_GamepadFaceDown);
+    CHECK(ps5_menu_choosing() == data::F_sharpness, "cross: Nitidez's editor");
+    key(ImGuiKey_GamepadDpadLeft);
+    shot(dir, "ps5_menu_1080p_slider", 1920, 1080);
+    key(ImGuiKey_GamepadFaceRight);
+    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_sharpness) == 35, "circle: 35%% kept");
+    m.focus[0] = data::F_internal, m.reveal();
+    key(ImGuiKey_GamepadFaceDown);
+    CHECK(ps5_menu_choosing() == data::F_internal, "Resolução interna's list");
+    for (int i = 0; i < 3; i++) key(ImGuiKey_GamepadDpadUp);
+    shot(dir, "ps5_menu_1080p_list8", 1920, 1080);
+    shot(dir, "ps5_menu_narrow_list8", 900, 1200);
+    key(ImGuiKey_GamepadFaceRight);
+    // Áudio with the microphone on (the meter), Jogo in en-US
+    m.set_tab(data::T_audio);
+    m.commit(data::F_mic, 1);
+    for (int i = 0; i < 10; i++) frame(1920, 1080);
+    shot(dir, "ps5_menu_1080p_2_audio_mic", 1920, 1080);
+    m.set_tab(data::T_game);
+    m.commit(data::F_locale, 1);
+    shot(dir, "ps5_menu_1080p_3_jogo_en", 1920, 1080);
+    shot(dir, "ps5_menu_720p_3_jogo_en", 1280, 720);
+    m.commit(data::F_locale, 0);
+    // the Amiibo reader: seeking, mounted (another figure selected), emulation off, an empty catalog
+    m.set_tab(data::T_amiibo);
+    m.action(data::F_simulate);
+    m.focus[data::T_amiibo] = data::F_touch_remove;
+    shot(dir, "ps5_menu_1080p_5_amiibo_seeking", 1920, 1080);
+    m.action(data::F_touch_remove);
+    m.set_figure(2);
+    shot(dir, "ps5_menu_1080p_5_amiibo_mounted", 1920, 1080);
+    shot(dir, "ps5_menu_2160p_5_amiibo_mounted", 3840, 2160);
+    m.commit(data::F_amiibo_emulation, 0);
+    shot(dir, "ps5_menu_1080p_5_amiibo_off", 1920, 1080);
+    m.commit(data::F_amiibo_emulation, 1);
+    m.set_catalog(nullptr, 0, "0000000000000001");
+    shot(dir, "ps5_menu_1080p_5_amiibo_empty", 1920, 1080);
+    m.set_catalog(data::kFigures, 3, "0000000000000001");
+    m.set_tab(data::T_graphics);
+    m.focus[0] = data::F_output, m.scroll[0] = 0;
+
+    // ---- the pad driver's way: touchpad + Options, the pointer, a click on a card, the popup, Confirmar
+    send(0);  // (the shortcut arms on a sample without either: held since the start, it does nothing)
+    CHECK(send(pad::Touch | pad::Options), "touchpad + Options: the menu toggles");
+    CHECK(!send(pad::Touch | pad::Options), "held: once");
+    send(0);
+    frame(1920, 1080, false, false);
+    CHECK(!ps5_menu_pointer(NULL, NULL) && ps5_menu_focus() == data::F_output, "opened: the pointer hidden, the focus on the first card");
+    frame(1920, 1080, true, false), frame(1920, 1080, false, false);
+    CHECK(ps5_menu_section() == 0, "the ImGui keys no longer drive it once the pad driver does");
+    const Rect c2 = m.shown(m.slot_of(data::F_upscaler)->card);
+    point(c2.x + 140, c2.y + 30);
+    float px, py;
+    CHECK(ps5_menu_pointer(&px, &py) && fabsf(px - (c2.x + 140)) < 1 && ps5_menu_focus() == data::F_upscaler,
+          "the touch moved the pointer onto Upscaler (%.1f, %.1f), outlined", px, py);
+    shot(dir, "ps5_cursor_1080p_1_card", 1920, 1080);
+    send(pad::Touch);
+    shot(dir, "ps5_cursor_1080p_2_pressed", 1920, 1080);
+    CHECK(ps5_menu_choosing() < 0, "pressed: nothing yet");
+    send(0);
+    frame(1920, 1080, false, false);
+    CHECK(ps5_menu_choosing() == data::F_upscaler, "released: the choices of Upscaler, not %d", ps5_menu_choosing());
+    const Rect row = popup_geo(m.g, 4).row(1);
+    point(row.x + 200, row.cy());
+    shot(dir, "ps5_cursor_1080p_3_popup", 1920, 1080);
+    shot(dir, "ps5_cursor_720p_3_popup", 1280, 720);
+    shot(dir, "ps5_cursor_2160p_3_popup", 3840, 2160);
+    send(pad::R3), frame(1920, 1080, false, false), send(0), frame(1920, 1080, false, false);
+    CHECK(ps5_menu_choosing() == data::F_upscaler && ps5_menu_choice(data::F_upscaler) == 3, "a row's click picks, confirms nothing");
+    const Rect ok = popup_geo(m.g, 4).confirm();
+    point(ok.cx(), ok.cy());
+    shot(dir, "ps5_cursor_1080p_4_confirm", 1920, 1080);
+    send(pad::Touch), frame(1920, 1080, false, false), send(0), frame(1920, 1080, false, false);
+    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_upscaler) == 1, "Confirmar: the second upscaler, %d", ps5_menu_choice(data::F_upscaler));
+    shot(dir, "ps5_cursor_1080p_5_after", 1920, 1080);
+    // closed with the memory graph and the FPS counter on: the HUD alone over the game
+    m.commit(data::F_graph, 1), m.commit(data::F_fpsCounter, 1);
+    CHECK(send(pad::Options | pad::Touch), "Options + touchpad: the menu toggles (closes)");
+    send(0);
+    CHECK(ps5_menu_hud_active(), "the HUD wants frames while closed");
+    for (int i = 0; i < 70; i++) frame(1920, 1080);
+    CHECK(!m.open_ && m.hud_memory() && m.hud_fps() && m.hud_time > 1, "closed: the HUD, its clock %.2f", m.hud_time);
+    shot(dir, "ps5_hud_1080p", 1920, 1080);
+    m.commit(data::F_locale, 1);
+    shot(dir, "ps5_hud_720p_en", 1280, 720);
+    ImGui::DestroyContext();
+    printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+    return failures ? 1 : 0;
+}

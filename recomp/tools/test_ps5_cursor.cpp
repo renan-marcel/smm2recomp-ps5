@@ -1,0 +1,382 @@
+// The PS5 settings preview's model (runtime/ui/ps5menu/MenuModel.hpp) on synthetic DualSense samples, without ImGui:
+// docs/Menu-04/Prompt-04's acceptance - the descriptors' defaults, frame generation's visibility (values kept while
+// hidden), the per-tab focus and scroll, hit tests only inside the body's clip, the scroll bar's drag (no click), the
+// slider editor (a copy: confirm or cancel, held arrows, the track), toggles in place, the choice popup with L1 / R1
+// blocked, the microphone meter's formula, the Amiibo reader's states and catalog rules, the HUD's conditions, the
+// narrow layout - over Prompt 03's pointer rules (a click on release over the same target, the dead zone, the rate).
+// From recomp/:
+//   clang++ -std=c++17 -O2 -Wall -Wextra tools/test_ps5_cursor.cpp -o build/test_ps5_cursor && build/test_ps5_cursor
+#include <math.h>
+#include <stdio.h>
+
+#include "../runtime/ui/ps5menu/MenuModel.hpp"
+
+using namespace menu_ps5;
+
+static int failures, checks;
+#define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+// a sample: buttons, the right stick, one finger at (x, y) in a 1920 x 1080 touchpad (one unit a reference unit)
+static PadSample S(uint32_t b, int fingers = 0, float x = 0, float y = 0, uint8_t id = 1, uint8_t rx = 128, uint8_t ry = 128) {
+    PadSample s;
+    s.buttons = b, s.rx = rx, s.ry = ry, s.fingers = (uint8_t)fingers;
+    s.touch[0].x = (uint16_t)x, s.touch[0].y = (uint16_t)y, s.touch[0].id = id;
+    s.touch_w = 1920, s.touch_h = 1080;
+    return s;
+}
+static void lay_tabs(Model &m) {  // (ps5_menu.mm records them as drawn)
+    for (int i = 0; i < data::T_count; i++) m.tab_x[i] = 278 + i * 196.f, m.tab_w[i] = 180;
+}
+static Model *fresh() {
+    Model *m = new Model;
+    lay_tabs(*m);
+    m->open();
+    m->sample(S(0));  // (in sync: nothing held)
+    m->advance(1 / 60.f);
+    return m;
+}
+static void step(Model &m, uint32_t b = 0) { m.sample(S(b)); m.advance(1 / 60.f); }
+static void press(Model &m, uint32_t b) { step(m, b); step(m, 0); }
+static void slide(Model &m, float x, float y, float tx, float ty, uint32_t held = 0, int steps = 8, uint8_t id = 1) {
+    for (int i = 0; i <= steps; i++) {
+        float k = (float)i / steps;
+        m.sample(S(held, 1, x + (tx - x) * k, y + (ty - y) * k, id));
+        m.advance(1 / 60.f);
+    }
+}
+static void lift(Model &m, uint32_t held = 0) { step(m, held); }
+// put the pointer's tip on (x, y) by touch (from where it is)
+static void point(Model &m, float x, float y) {
+    float dx = x - m.px, dy = y - m.py;
+    float sx = 960 - dx * 0.5f, sy = 540 - dy * 0.5f;  // (a stroke centred on the pad)
+    slide(m, sx, sy, sx + dx, sy + dy);
+    lift(m);
+}
+static void click(Model &m, uint32_t button = pad::Touch) { press(m, button); }
+static Rect card_of(const Model &m, int f) { const Slot *s = m.slot_of(f); return s ? m.shown(s->card) : Rect{0, 0, 0, 0}; }
+static bool shows(const Model &m, int f) { return m.slot_of(f) != nullptr; }
+static int option_index(int f, const char *id) {
+    for (int i = 0; i < data::kFields[f].count; i++)
+        if (!strcmp(data::kFields[f].options[i].id, id)) return i;
+    return -1;
+}
+
+int main() {
+    // ---- the descriptors: seven tabs (Jogo, not Jogabilidade), the defaults of Prompt 04
+    {
+        CHECK(data::T_count == 7, "tabs %d", (int)data::T_count);
+        CHECK(!strcmp(data::kStrings[data::kTabNames[data::T_game]][0], "Jogo"), "the third tab: %s", data::kStrings[data::kTabNames[2]][0]);
+        CHECK(!strcmp(data::kStrings[data::kTabNames[data::T_game]][1], "Game"), "en: %s", data::kStrings[data::kTabNames[2]][1]);
+        int missing = 0;
+        for (int k = 0; k < data::S_count; k++) missing += !data::kStrings[k][0] || !data::kStrings[k][1];
+        CHECK(missing == 0, "%d keys without a text in one language", missing);
+        Model *m = fresh();
+        CHECK(m->tab == 0 && m->focus[0] == data::F_output, "opens on Gráficos, output focused: %d %d", m->tab, m->focus[0]);
+        CHECK(data::kFields[data::F_internal].count == 8, "8 internal presets");
+        CHECK(!strcmp(data::kFields[data::F_internal].options[m->val[data::F_internal]].badge, "1280 \xc3\x97 720"),
+              "Native 100%%: 1280 x 720");
+        CHECK(m->val[data::F_sharpness] == 35 && m->val[data::F_micGain] == 45, "sharpness %d gain %d", m->val[data::F_sharpness], m->val[data::F_micGain]);
+        CHECK(!m->on(data::F_mic) && !m->on(data::F_graph) && !m->on(data::F_fpsCounter), "mic, graph, FPS off");
+        CHECK(m->locked(data::F_size) && data::kFields[data::F_size].type == data::Type::Future, "Tamanho do menu: Em breve, locked");
+        CHECK(data::kFields[data::F_multiple].count == 7 && !strcmp(data::kFields[data::F_multiple].options[0].id, "2x"), "2x..8x");
+        CHECK(m->figure == 0 && !strcmp(m->catalog[0].id, "0000000000000001"), "figure: Nico");
+        delete m;
+    }
+    // ---- frame generation: Off hides method, multiplier and limit; to60 shows method and limit; Fixo all three;
+    // the hidden ones keep their values; a focus on a hidden field goes to the mode
+    {
+        Model *m = fresh();
+        const int off = option_index(data::F_generation, "off"), to60 = option_index(data::F_generation, "to60"),
+                  fixed = option_index(data::F_generation, "fixed");
+        CHECK(off >= 0 && to60 >= 0 && fixed >= 0, "generation's modes");
+        m->commit(data::F_generation, off);
+        CHECK(!shows(*m, data::F_fgMethod) && !shows(*m, data::F_multiple) && !shows(*m, data::F_limit), "off: none");
+        m->commit(data::F_generation, to60);
+        CHECK(shows(*m, data::F_fgMethod) && !shows(*m, data::F_multiple) && shows(*m, data::F_limit), "to60: method, limit");
+        m->commit(data::F_generation, fixed);
+        CHECK(shows(*m, data::F_fgMethod) && shows(*m, data::F_multiple) && shows(*m, data::F_limit), "fixed: all three");
+        m->commit(data::F_multiple, 3);
+        m->focus[0] = data::F_multiple;
+        m->commit(data::F_generation, to60);
+        CHECK(m->focus[0] == data::F_generation, "the hidden focus goes to the mode: %d", m->focus[0]);
+        m->commit(data::F_generation, fixed);
+        CHECK(m->val[data::F_multiple] == 3, "the multiplier kept while hidden: %d", m->val[data::F_multiple]);
+        delete m;
+    }
+    // ---- the body scrolls; the D-pad reveals the focus; each tab keeps its scroll and focus
+    {
+        Model *m = fresh();
+        CHECK(m->max_scroll() > 0, "Gráficos is taller than its body: %.0f", m->max_scroll());
+        for (int i = 0; i < 12; i++) press(*m, pad::Down);
+        const Slot *s = m->slot_of(m->focus[0]);
+        Rect r = m->shown(s->item), c = m->clip();
+        CHECK(m->scroll[0] > 0, "scrolled: %.0f", m->scroll[0]);
+        CHECK(r.y >= c.y - 0.5f && r.bottom() <= c.bottom() + 0.5f, "the focus whole in view: %.0f..%.0f in %.0f..%.0f", r.y, r.bottom(), c.y, c.bottom());
+        const float kept = m->scroll[0];
+        const int kept_focus = m->focus[0];
+        press(*m, pad::R1);
+        CHECK(m->tab == 1 && m->scroll[1] == 0, "Áudio: its own scroll");
+        press(*m, pad::L1);
+        CHECK(m->tab == 0 && m->scroll[0] == kept && m->focus[0] == kept_focus, "back: scroll %.0f focus %d", m->scroll[0], m->focus[0]);
+        // a card scrolled out of the clip: the pointer over where it would be finds nothing of it
+        const Rect out = card_of(*m, data::F_output);
+        CHECK(out.bottom() < c.y || out.y < c.y, "the first card is above the clip");
+        Target t = m->target_at(out.cx(), fmaxf(out.y + 5, m->g.nav.y + 20));
+        CHECK(t.kind != Kind::Item || t.index != data::F_output, "no hit outside the clip");
+        // D-pad up all the way: back to the top
+        for (int i = 0; i < 16; i++) press(*m, pad::Up);
+        CHECK(m->scroll[0] == 0 && m->focus[0] == data::F_output, "top again: %.0f %d", m->scroll[0], m->focus[0]);
+        delete m;
+    }
+    // ---- the scroll bar: dragging its thumb scrolls, its release clicks nothing
+    {
+        Model *m = fresh();
+        Rect th;
+        CHECK(m->thumb(&th), "a thumb");
+        point(*m, th.cx(), th.cy());
+        CHECK(m->hover.kind == Kind::Thumb, "over the thumb: %d", (int)m->hover.kind);
+        step(*m, pad::Touch);  // (held)
+        m->sample(S(pad::Touch, 1, 900, 300, 7)); m->advance(1 / 60.f);
+        for (int i = 1; i <= 10; i++) { m->sample(S(pad::Touch, 1, 900, 300 + i * 20.f, 7)); m->advance(1 / 60.f); }
+        CHECK(m->scroll[0] > 0, "dragged: scroll %.0f", m->scroll[0]);
+        const int focus = m->focus[0];
+        step(*m, 0);
+        CHECK(!m->editing() && m->focus[0] == focus, "the release opened nothing");
+        delete m;
+    }
+    // ---- the slider editor: a copy, ←/→ one step, held arrows repeat, the track, cancel restores, confirm applies
+    {
+        Model *m = fresh();
+        m->focus[0] = data::F_sharpness;
+        press(*m, pad::Cross);
+        CHECK(m->edit == Model::Edit::Slider && m->edit_f == data::F_sharpness, "the slider's editor");
+        press(*m, pad::Right);
+        CHECK(m->slider == 36 && m->val[data::F_sharpness] == 35, "a copy: %d / %d", m->slider, m->val[data::F_sharpness]);
+        press(*m, pad::Circle);
+        CHECK(!m->editing() && m->val[data::F_sharpness] == 35 && m->focus[0] == data::F_sharpness, "cancelled");
+        press(*m, pad::Cross);
+        step(*m, pad::Right);
+        for (int i = 0; i < 60; i++) { m->sample(S(pad::Right)); m->advance(1 / 60.f); }  // (held one second)
+        const int held = m->slider;
+        CHECK(held > 40 && held < 60, "held: %d", held);
+        step(*m, 0);
+        for (int i = 0; i < 30; i++) m->advance(1 / 60.f);
+        CHECK(m->slider == held, "let go: stops at %d", m->slider);
+        press(*m, pad::Cross);
+        CHECK(m->val[data::F_sharpness] == held, "confirmed: %d", m->val[data::F_sharpness]);
+        // the pointer: the track's left end is 0, the plus button one step up, Confirmar applies
+        m->focus[0] = data::F_sharpness;
+        Rect c = card_of(*m, data::F_sharpness);
+        point(*m, c.cx(), c.cy());
+        click(*m);
+        CHECK(m->edit == Model::Edit::Slider, "a click opened it");
+        SliderGeo sg = slider_geo(m->g);
+        point(*m, sg.track().x + 1, sg.track().cy());
+        click(*m);
+        CHECK(m->slider == 0, "the track's start: %d", m->slider);
+        point(*m, sg.plus().cx(), sg.plus().cy());
+        click(*m);
+        CHECK(m->slider == 1, "plus: %d", m->slider);
+        point(*m, sg.confirm().cx(), sg.confirm().cy());
+        click(*m);
+        CHECK(!m->editing() && m->val[data::F_sharpness] == 1, "Confirmar: %d", m->val[data::F_sharpness]);
+        delete m;
+    }
+    // ---- toggles switch in place; a choice goes through the popup (L1 / R1 do nothing there)
+    {
+        Model *m = fresh();
+        m->focus[0] = data::F_hdr;
+        press(*m, pad::Cross);
+        CHECK(!m->editing() && m->val[data::F_hdr] == 0, "HDR off: %d", m->val[data::F_hdr]);
+        m->focus[0] = data::F_output;
+        press(*m, pad::Cross);
+        CHECK(m->edit == Model::Edit::Choice && m->popup.count == 4, "output's list");
+        press(*m, pad::R1);
+        CHECK(m->tab == 0 && m->editing(), "R1 blocked in the popup");
+        press(*m, pad::Down), press(*m, pad::Down);
+        press(*m, pad::Cross);
+        CHECK(!m->editing() && m->val[data::F_output] == 3, "2160p: %d", m->val[data::F_output]);
+        // the language: en-US at once (the model's locale; the drawing reads it)
+        m->set_tab(data::T_game);
+        m->focus[data::T_game] = data::F_locale;
+        press(*m, pad::Cross), press(*m, pad::Down), press(*m, pad::Cross);
+        CHECK(m->locale() == 1, "en-US: %d", m->locale());
+        delete m;
+    }
+    // ---- the microphone's meter: lit = clamp(round(12 * signal * gain / 100)), none while off
+    {
+        Model *m = fresh();
+        CHECK(m->meter_lit() == 0, "mic off: dark");
+        m->commit(data::F_mic, 1);
+        int lo = 12, hi = 0;
+        for (int i = 0; i < 120; i++) {
+            m->advance(1 / 60.f);
+            int n = m->meter_lit();
+            lo = n < lo ? n : lo, hi = n > hi ? n : hi;
+        }
+        CHECK(lo >= 1 && hi <= 6 && hi > lo, "gain 45: %d..%d", lo, hi);
+        m->val[data::F_micGain] = 0;
+        CHECK(m->meter_lit() == 0, "gain 0: dark");
+        m->val[data::F_micGain] = 100;
+        hi = 0;
+        for (int i = 0; i < 120; i++) { m->advance(1 / 60.f); int n = m->meter_lit(); hi = n > hi ? n : hi; }
+        CHECK(hi == 12, "gain 100 reaches 12: %d", hi);
+        CHECK(data::kFields[data::F_level].segments == 12 && m->locked(data::F_level), "12 cells, not a button");
+        delete m;
+    }
+    // ---- the Amiibo reader: ready -> seeking -> mounted -> read; remove; emulation off; auto touch at the close
+    {
+        Model *m = fresh();
+        m->set_tab(data::T_amiibo);
+        CHECK(m->reader.state == Reader::Ready && m->locked(data::F_touch_remove), "ready, touch locked");
+        m->action(data::F_simulate);
+        CHECK(m->reader.state == Reader::Seeking && !m->locked(data::F_touch_remove), "seeking: touch free");
+        m->action(data::F_touch_remove);
+        CHECK(m->reader.state == Reader::Mounted && m->reader.mounted == 0, "mounted Nico");
+        m->set_figure(2);
+        CHECK(m->reader.mounted == 0, "a new selection leaves the mounted one");
+        m->action(data::F_simulate);
+        CHECK(m->reader.state == Reader::Read && m->locked(data::F_simulate), "read");
+        m->action(data::F_touch_remove);
+        CHECK(m->reader.state == Reader::Removed && m->reader.mounted < 0, "removed");
+        m->commit(data::F_amiibo_emulation, 0);
+        CHECK(m->reader.state == Reader::Inactive && m->locked(data::F_simulate) && m->locked(data::F_touch_remove), "inactive");
+        m->commit(data::F_amiibo_emulation, 1);
+        CHECK(m->reader.state == Reader::Ready, "on again: ready");
+        // closing while seeking: the selection once, if automatic
+        m->action(data::F_simulate);
+        m->close();
+        CHECK(m->reader.state == Reader::Mounted && m->reader.mounted == 2, "auto touch: %d %d", m->reader.state, m->reader.mounted);
+        m->open();
+        m->action(data::F_touch_remove);
+        m->commit(data::F_touch_when_the_game_asks, 0);
+        m->action(data::F_simulate);
+        m->close();
+        CHECK(m->reader.state == Reader::Seeking, "manual: still seeking");
+        delete m;
+    }
+    // ---- the catalog: series filter, surprise avoiding the current figure, empty catalog, a missing ID
+    {
+        Model *m = fresh();
+        m->set_tab(data::T_amiibo);
+        m->commit(data::F_series, 2);  // (polar)
+        CHECK(m->figure == 2, "polar: Pico first: %d", m->figure);
+        m->commit(data::F_series, 1);  // (orbit)
+        CHECK(m->figure == 0, "orbit: Nico first: %d", m->figure);
+        for (int i = 0; i < 6; i++) {
+            int before = m->figure;
+            m->action(data::F_surprise_me);
+            CHECK(m->figure != before && (m->figure == 0 || m->figure == 1), "surprise: another of orbit: %d", m->figure);
+        }
+        m->focus[data::T_amiibo] = data::F_figure;
+        press(*m, pad::Cross);
+        CHECK(m->edit == Model::Edit::Choice && m->popup.count == 2, "the figure list: the series' two");
+        press(*m, pad::Circle);
+        m->commit(data::F_series, 2);
+        m->restore_figure("0000000000000001");
+        CHECK(m->figure == 0 && m->val[data::F_series] == 0, "an ID of another series: the filter to Todas");
+        m->set_catalog(nullptr, 0, "0000000000000001");
+        CHECK(m->figure < 0 && m->locked(data::F_figure) && m->locked(data::F_surprise_me) && m->locked(data::F_simulate),
+              "empty catalog: nothing to choose or simulate");
+        m->set_catalog(data::kFigures, 3, "00000000000000ff");
+        CHECK(m->figure < 0, "a missing ID: none");
+        delete m;
+    }
+    // ---- the HUD: memory with the menu closed and the graph on (under the FPS block); its clock stops while hidden
+    {
+        Model *m = fresh();
+        m->commit(data::F_graph, 1);
+        CHECK(!m->hud_memory(), "open: no HUD");
+        m->close();
+        CHECK(m->hud_memory() && !m->hud_fps(), "closed: the memory");
+        m->hud_advance(0.5f);
+        float a[53], b[53];
+        m->hud_samples(a, 53);
+        m->hud_advance(0.5f);
+        m->hud_samples(b, 53);
+        CHECK(fabsf(a[52] - b[51]) < 1e-5f, "one sample each 500 ms");
+        CHECK(a[0] > 3.9f && a[0] < 5.1f, "around 4.5 GiB: %.2f", a[0]);
+        m->open();
+        float t = m->hud_time;
+        m->hud_advance(1);
+        CHECK(m->hud_time == t, "hidden: no samples");
+        m->commit(data::F_fpsCounter, 1);
+        m->close();
+        CHECK(m->hud_fps() && m->hud_memory(), "both");
+        delete m;
+    }
+    // ---- the pointer over a locked control: the blocked cursor, no click; the tabs and the shoulder keys click
+    {
+        Model *m = fresh();
+        m->set_tab(data::T_game);
+        Rect c = card_of(*m, data::F_size);
+        point(*m, c.cx(), c.cy());
+        CHECK(m->cursor() == Model::Cursor::Blocked, "Em breve: blocked");
+        click(*m);
+        CHECK(!m->editing(), "nothing opens");
+        point(*m, m->tab_x[4] + 50, m->g.tab_y + 30);
+        click(*m);
+        CHECK(m->tab == data::T_amiibo, "a tab's click: %d", m->tab);
+        point(*m, m->g.keyR1.cx(), m->g.keyR1.cy());
+        click(*m);
+        CHECK(m->tab == data::T_mods, "R1's key: %d", m->tab);
+        point(*m, m->g.keyL1.cx(), m->g.keyL1.cy());
+        click(*m);
+        CHECK(m->tab == data::T_amiibo, "L1's key: %d", m->tab);
+        delete m;
+    }
+    // ---- Prompt 03 still: a click acts on release over the same target; off it nothing; a disconnection drops it
+    {
+        Model *m = fresh();
+        m->focus[0] = data::F_hdr;
+        Rect c = card_of(*m, data::F_hdr);
+        point(*m, c.cx(), c.cy());
+        step(*m, pad::Touch);
+        CHECK(m->val[data::F_hdr] == 1, "not on the press");
+        step(*m, 0);
+        CHECK(m->val[data::F_hdr] == 0, "on the release");
+        step(*m, pad::Touch);
+        slide(*m, 960, 540, 960, 300, pad::Touch, 8, 9);
+        step(*m, 0);
+        CHECK(m->val[data::F_hdr] == 0, "released off it: nothing");
+        Rect u = card_of(*m, data::F_upscaler);
+        point(*m, u.cx(), u.cy());
+        step(*m, pad::Touch);
+        PadSample d = S(0);
+        d.connected = false;
+        m->sample(d);
+        m->sample(S(0));
+        step(*m, 0);
+        CHECK(!m->editing(), "disconnected: no click");
+        // the stick: nothing inside the dead zone, the same travel at 30 and 120 Hz
+        Model *a = fresh(), *b = fresh();
+        a->sample(S(0, 0, 0, 0, 1, 128 + 18, 128)); b->sample(S(0, 0, 0, 0, 1, 128 + 18, 128));
+        for (int i = 0; i < 30; i++) a->advance(1 / 30.f);
+        CHECK(!a->pointer, "dead zone");
+        a->sample(S(0, 0, 0, 0, 1, 230, 128)); b->sample(S(0, 0, 0, 0, 1, 230, 128));
+        float ax = a->px, bx = b->px;
+        for (int i = 0; i < 6; i++) a->advance(1 / 30.f);
+        for (int i = 0; i < 24; i++) b->advance(1 / 120.f);
+        CHECK(fabsf((a->px - ax) - (b->px - bx)) < 1, "30 vs 120 Hz: %.1f / %.1f", a->px - ax, b->px - bx);
+        delete a, delete b, delete m;
+    }
+    // ---- narrow: one column, the cards across the body's width
+    {
+        Model *m = fresh();
+        m->set_view(true);
+        bool one = true;
+        for (int i = 0; i < m->nslots; i++)
+            if (m->slots[i].f >= 0 && m->slots[i].card.x != m->g.content_x) one = false;
+        CHECK(one && m->g.columns == 1, "one column");
+        CHECK(m->slot_of(data::F_output)->card.w == m->g.content_w, "full width");
+        for (int i = 0; i < 20; i++) press(*m, pad::Down);
+        const Slot *s = m->slot_of(m->focus[0]);
+        Rect r = m->shown(s->item), c = m->clip();
+        CHECK(r.y >= c.y - 0.5f && r.bottom() <= c.bottom() + 0.5f, "narrow: the focus in view");
+        m->set_view(false);
+        CHECK(m->g.columns == 2, "wide again");
+        delete m;
+    }
+    printf("%s: %d checks, %d failed\n", failures ? "FAILED" : "all passed", checks, failures);
+    return failures ? 1 : 0;
+}

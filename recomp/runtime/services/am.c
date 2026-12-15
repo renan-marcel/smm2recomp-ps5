@@ -282,6 +282,11 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
         resp_size(resp, 8);
         break;
     }
+    case 22:  // SetTerminateResult(result): the game is about to stop with an error (its lm lines say why)
+        rt_boot_trace("boot.terminate_result=0x%x (module %u, description %u)", IN(uint32_t, 0), IN(uint32_t, 0) & 0x1ff,
+                      (IN(uint32_t, 0) >> 9) & 0x1fff);
+        LOG("[am] SetTerminateResult 0x%x\n", IN(uint32_t, 0));
+        break;
     case 23:  // GetDisplayVersion (the title screen shows it)
         memset(resp->data, 0, 0x10);
         snprintf((char *)resp->data, 0x10, "%s", GAME_DISPLAY_VERSION);
@@ -355,7 +360,7 @@ static void lm_logger(Service *s, IpcReq *req, IpcResp *resp) {
         }
         p += len;
     }
-    if (n) LOG("[lm] %s\n", line);
+    if (n) LOG("[lm] %s\n", line), rt_boot_trace("boot.lm %s", line);  // (the boot trace: on the PS5 the only log)
 }
 
 SERVICE("lm", lm) {

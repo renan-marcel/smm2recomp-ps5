@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Generate the PS5 settings preview's tables from docs/Menu-04/data (Prompt 04): the console reads no JSON.
+
+  python -I tools/gen_ps5_menu_data.py ../docs/Menu-04 runtime/ui/ps5menu/MenuData.inc build/ps5_menu_figures.rgba
+
+Writes:
+  - MenuData.inc: the tabs, the field descriptors (stable ids, translation keys, types, initial values, choices,
+    visibility, groups, help), the pt-BR / en-US strings (pt-BR the fallback) and the synthetic Amiibo catalog;
+  - the figures' picture (assets/figures.png, two 887 x 887 cells) reduced to two CELL x CELL cells, RGBA8 straight
+    alpha, side by side - tools/gen_ps5_menu_assets.c packs it with the atlas into runtime/ps5_menu_assets.c.
+Run from recomp/ after a change to the data or the picture, then gen_ps5_menu_assets.
+"""
+import json
+import re
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+CELL = 448  # (the art shows at 249 units: sharp at 1080p, a little soft at 2160p)
+
+SPRITES = {"Display", "Upscale", "Frames", "Hdr", "Volume", "Microphone", "Waveform", "Language", "Text",
+           "Controller", "Vibration", "Tag", "Mods", "List", "Chart"}
+TYPES = {"choice": "Choice", "toggle": "Toggle", "slider": "Slider", "meter": "Meter", "action": "Action",
+         "read": "Read", "future": "Future", "dynamic": "Dynamic"}
+# fields drawn across both columns (the reference's #i-generation, #i-mic)
+FULL = {"generation", "mic"}
+
+
+def c_str(s):
+    out = []
+    for ch in s.encode("utf-8"):
+        if ch in (0x22, 0x5C):
+            out.append("\\" + chr(ch))
+        elif 0x20 <= ch < 0x7F:
+            out.append(chr(ch))
+        else:
+            out.append("\\x%02x\"\"" % ch)  # (closed and reopened: a hex escape must not run into the next digit)
+    return '"' + "".join(out) + '"'
+
+
+def ident(key):
+    return "S_" + re.sub(r"[^A-Za-z0-9]", "_", key)
+
+
+def png_rgba(path):
+    d = Path(path).read_bytes()
+    assert d[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, idat, w = 8, b"", 0
+    while pos < len(d):
+        n, t = struct.unpack(">I4s", d[pos:pos + 8])
+        body = d[pos + 8:pos + 8 + n]
+        if t == b"IHDR":
+            w, h, depth, ctype, _, _, inter = struct.unpack(">IIBBBBB", body)
+            assert depth == 8 and ctype == 6 and inter == 0, "RGBA8, not interlaced"
+        elif t == b"IDAT":
+            idat += body
+        pos += 12 + n
+    raw = zlib.decompress(idat)
+    stride, bpp = w * 4, 4
+    out = bytearray(h * stride)
+    prev = bytearray(stride)
+    for y in range(h):
+        f = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        if f == 1:
+            for i in range(bpp, stride): line[i] = (line[i] + line[i - bpp]) & 255
+        elif f == 2:
+            for i in range(stride): line[i] = (line[i] + prev[i]) & 255
+        elif f == 3:
+            for i in range(stride): line[i] = (line[i] + ((line[i - bpp] if i >= bpp else 0) + prev[i]) // 2) & 255
+        elif f == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        out[y * stride:(y + 1) * stride] = line
+        prev = line
+    return w, h, out
+
+
+def reduce_cell(w, px, x0, size, cell):
+    """One size x size cell from x0, box-filtered to cell x cell, colours weighted by alpha (no dark fringe)."""
+    out = bytearray(cell * cell * 4)
+    for cy in range(cell):
+        ya, yb = cy * size // cell, max(cy * size // cell + 1, (cy + 1) * size // cell)
+        for cx in range(cell):
+            xa, xb = x0 + cx * size // cell, x0 + max(cx * size // cell + 1, (cx + 1) * size // cell)
+            r = g = b = a = n = 0
+            for y in range(ya, yb):
+                row = y * w * 4
+                for x in range(xa, xb):
+                    i = row + x * 4
+                    al = px[i + 3]
+                    r += px[i] * al; g += px[i + 1] * al; b += px[i + 2] * al; a += al; n += 1
+            o = (cy * cell + cx) * 4
+            if a:
+                out[o:o + 4] = bytes((r // a, g // a, b // a, a // n))
+    return out
+
+
+def main():
+    src, inc, rgba_out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+    menu = json.loads((src / "data/menu.json").read_text(encoding="utf-8"))
+    pt = json.loads((src / "data/pt-BR.json").read_text(encoding="utf-8"))
+    en = json.loads((src / "data/en-US.json").read_text(encoding="utf-8"))
+    ami = json.loads((src / "data/amiibo.json").read_text(encoding="utf-8"))
+
+    keys = list(pt.keys()) + [k for k in en if k not in pt]
+    # keys the descriptors use must exist in pt-BR (the fallback)
+    used = set(menu["tabs"])
+    for f in menu["fields"]:
+        used.add(f["label"])
+        for o in f["options"]: used.add(o["key"])
+        for k in ("group", "help"):
+            if f.get(k): used.add(f[k])
+    for s in ami["series"]: used.add(s["key"])
+    missing = sorted(k for k in used if k not in pt)
+    assert not missing, "keys without pt-BR text: %s" % missing
+    names = {}
+    for k in keys:
+        n = ident(k)
+        while n in names.values(): n += "_"
+        names[k] = n
+    tabs = menu["tabs"]
+
+    L = []
+    L.append("// Generated by tools/gen_ps5_menu_data.py from docs/Menu-04/data - do not edit.")
+    L.append("// The PS5 settings preview's tables (Prompt 04): strings, tabs, fields, the synthetic Amiibo catalog.")
+    L.append("namespace menu_ps5 {\nnamespace data {\n")
+    L.append("enum Str : uint16_t {")
+    L.append("    " + ", ".join(names[k] for k in keys) + ",\n    S_count, S_nil = 0xFFFF\n};")
+    L.append("// [key][0] pt-BR, [1] en-US (NULL: not translated - pt-BR is drawn, and the absence logged once)")
+    L.append("inline constexpr const char *kStrings[S_count][2] = {")
+    for k in keys:
+        L.append("    {%s, %s},  // %s" % (c_str(pt[k]) if k in pt else "nullptr",
+                                           c_str(en[k]) if k in en else "nullptr", k.replace("*/", "")))
+    L.append("};")
+    L.append("inline constexpr const char *kStringKeys[S_count] = {" + ", ".join(c_str(k) for k in keys) + "};\n")
+    L.append("enum Tab : uint8_t { " + ", ".join("T_" + t for t in tabs) + ", T_count };")
+    L.append("inline constexpr Str kTabNames[T_count] = {" + ", ".join(names[t] for t in tabs) + "};\n")
+    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic };")
+    L.append("enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)")
+    L.append("struct Option { const char *id; Str key; const char *badge; };")
+    L.append("struct Field {\n    const char *id;\n    Tab page;\n    Str label;\n    Id icon;\n    Type type;\n"
+             "    const Option *options;\n    uint8_t count;\n    int16_t initial;  // (a choice / toggle: its option's index; a slider: the value)\n"
+             "    When when;\n    Str group;  // (a group header above it: S_nil for none)\n    Str help;\n"
+             "    bool full;  // (across both columns)\n    bool preview_only;\n    int16_t min, max;\n    uint8_t segments;\n};")
+    for i, f in enumerate(menu["fields"]):
+        if f["options"]:
+            L.append("inline constexpr Option kOpt_%s[] = {" % re.sub(r"\W", "_", f["id"]))
+            for o in f["options"]:
+                L.append("    {%s, %s, %s}," % (c_str(o["id"]), names[o["key"]], c_str(o["badge"]) if o.get("badge") else "nullptr"))
+            L.append("};")
+    L.append("enum Fid : uint8_t { " + ", ".join("F_" + re.sub(r"\W", "_", f["id"]) for f in menu["fields"]) + ", F_count };")
+    L.append("inline constexpr Field kFields[F_count] = {")
+    for f in menu["fields"]:
+        fid = re.sub(r"\W", "_", f["id"])
+        icon = f["icon"] if f["icon"] in SPRITES else "List"
+        if f["type"] in ("choice", "toggle"):
+            init = [o["id"] for o in f["options"]].index(f["initial"])
+        elif f["type"] == "slider":
+            init = int(f["initial"])
+        else:
+            init = 0
+        when = {"enabled": "When::Enabled", "fixed": "When::Fixed"}.get(f.get("when"), "When::Always")
+        L.append("    {%s, T_%s, %s, Id::%s, Type::%s, %s, %d, %d, %s, %s, %s, %s, %s, %d, %d, %d}," % (
+            c_str(f["id"]), f["page"], names[f["label"]], icon, TYPES[f["type"]],
+            ("kOpt_" + fid) if f["options"] else "nullptr", len(f["options"]), init, when,
+            names[f["group"]] if f.get("group") else "S_nil", names[f["help"]] if f.get("help") else "S_nil",
+            "true" if f["id"] in FULL else "false", "true" if f.get("previewOnly") else "false",
+            int(f.get("min", 0)), int(f.get("max", 100)), int(f.get("segments", 0))))
+    L.append("};\n")
+    L.append("struct Series { const char *id; Str key; };")
+    L.append("inline constexpr Series kSeries[] = {" + ", ".join("{%s, %s}" % (c_str(s["id"]), names[s["key"]]) for s in ami["series"]) + "};")
+    L.append("struct Figure { const char *id; const char *name; const char *series; int8_t art; };  // (art: the picture's cell, -1 none)")
+    L.append("inline constexpr Figure kFigures[] = {")
+    for g in ami["figures"]:
+        L.append("    {%s, %s, %s, %d}," % (c_str(g["id"]), c_str(g["name"]), c_str(g["series"]), -1 if g["art"] is None else g["art"]))
+    L.append("};")
+    L.append("constexpr int kFigureCell = %d, kFigureCells = %d;  // (the picture: cells of kFigureCell, side by side)" % (CELL, ami["columns"]))
+    L.append("\n}  // namespace data\n}  // namespace menu_ps5")
+    inc.write_text("\n".join(L) + "\n", encoding="utf-8", newline="\n")
+
+    w, h, px = png_rgba(src / ami["image"])
+    cells = ami["columns"]
+    size = w // cells
+    assert size == h, "square cells"
+    reduced = [reduce_cell(w, px, i * size, size, CELL) for i in range(cells)]
+    out = bytearray(CELL * cells * CELL * 4)
+    for y in range(CELL):
+        for i in range(cells):
+            out[(y * CELL * cells + i * CELL) * 4:(y * CELL * cells + (i + 1) * CELL) * 4] = reduced[i][y * CELL * 4:(y + 1) * CELL * 4]
+    rgba_out.write_bytes(out)
+    print("%s: %d strings, %d fields, %d figures; %s: %d x %d RGBA" % (inc, len(keys), len(menu["fields"]),
+                                                                      len(ami["figures"]), rgba_out, CELL * cells, CELL))
+
+
+if __name__ == "__main__":
+    main()

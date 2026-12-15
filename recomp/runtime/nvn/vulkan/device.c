@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../../log_limit.h"
@@ -19,9 +20,13 @@
 #include "../../settings.h"
 #include "../../ui/menu.h"
 #include "vk.h"
+#include "pipeline_catalog.h"
 #include "../output_scale.h"
 #include "../framegen.h"
 #include "../renderer.h"
+#ifdef __PROSPERO__
+#include "../../romfs_build.h"
+#endif
 
 VkG g_vk;
 #define X(n) PFN_vk##n vkl_##n;
@@ -42,6 +47,11 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_cb(VkDebugUtilsMessageSeverityFlagBi
 
 // LARECOMP_VK_VALIDATION=1: Khronos validation layer (MSYS2 package vulkan-validation-layers)
 static void create_instance(void) {
+#ifdef __PROSPERO__
+    extern PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance, const char *);
+    volkInitializeCustom(vk_icdGetInstanceProcAddr);
+    if (!SDL_Vulkan_LoadLibrary(NULL)) FATAL("SDL could not initialize the statically linked RADV driver: %s\n", SDL_GetError());
+#endif
     Uint32 n_sdl = 0;
     const char *const *sdl_ext = SDL_Vulkan_GetInstanceExtensions(&n_sdl);
     const char *ext[16];
@@ -64,6 +74,9 @@ static void create_instance(void) {
         r = vkCreateInstance(&ci, NULL, &g_vk.inst);
     }
     if (r != VK_SUCCESS) FATAL("vkCreateInstance: %d (is a Vulkan 1.3 driver installed?)\n", r);
+#ifdef __PROSPERO__
+    volkLoadInstance(g_vk.inst);
+#endif
     if (validate) {
         PFN_vkCreateDebugUtilsMessengerEXT f =
             (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(g_vk.inst, "vkCreateDebugUtilsMessengerEXT");
@@ -287,6 +300,9 @@ static void create_device(void) {
     VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &f, .queueCreateInfoCount = 1,
                              .pQueueCreateInfos = &qi, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext};
     VK_CHECK(vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.dev));
+#ifdef __PROSPERO__
+    volkLoadDevice(g_vk.dev);
+#endif
     maxwell_glsl_bda = g_vk.bda;
     maxwell_glsl_gmap_gfx = no_gmem;
     LOG("[vk] shader global memory: %s\n", g_vk.bda ? "the heap through its device address" :
@@ -311,41 +327,153 @@ static void create_device(void) {
                                   .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = g_vk.qfam};
     VK_CHECK(vkCreateCommandPool(g_vk.dev, &pi, NULL, &g_vk.pool));
 
-    // pipeline cache: cache/vk_pipelines.bin (written by vk_pipeline_cache_save)
+    vk_pipeline_cache_open();
+}
+
+// ================================================================== the VkPipelineCache, kept between runs
+// cache/vk/<vendor>-<device>-<driver>-<uuid>/pipelines.vkcache (nvn/vulkan/pipeline_catalog.h): read only when it was
+// written for this device and driver (our header and Vulkan's both checked), else the cache starts empty and fills
+// again. Saved by replacing the file whole: by a thread after a batch of new pipelines (the console never runs the
+// exit handler: the title is closed by the system), and at exit where there is one.
+static char pc_path[700];
+static PcatDevice pc_dev;
+static pthread_mutex_t pc_save_lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_uint pc_new;        // pipelines created since the last save
+static atomic_bool pc_saver_up;
+#ifdef __PROSPERO__
+static bool pc_loaded;
+static bool pc_needs_initial_save;
+static uint64_t pc_generation;
+#endif
+
+void vk_pipeline_cache_open(void) {
+    pc_dev.vendor_id = g_vk.props.vendorID, pc_dev.device_id = g_vk.props.deviceID;
+    pc_dev.driver_version = g_vk.props.driverVersion;
+    memcpy(pc_dev.uuid, g_vk.props.pipelineCacheUUID, 16);
+    char name[128], rel[200], dir[600];
+    pcat_device_dir(&pc_dev, name, sizeof name);
+    snprintf(rel, sizeof rel, "cache/vk/%s", name);
+    rt_data_file(dir, sizeof dir, rel);
+    pcat_mkdirs(dir);
+#ifdef __PROSPERO__
+    bool shaders_only = getenv("SMM2_PS5_SHADER_CACHE_ONLY") != NULL;
+    bool pipeline_test = getenv("SMM2_PS5_PIPELINE_CACHE_TEST") != NULL;
+    if (shaders_only) LOG("[startup] shader-cache-only profile\n");
+    if (pipeline_test) LOG("[startup] pipeline cache test, loose RomFS\n");
+    snprintf(pc_path, sizeof pc_path, "%s/%s", dir, shaders_only ? "pipelines.vkcache" : "pipelines_smm2.bin");
+#else
+    snprintf(pc_path, sizeof pc_path, "%s/pipelines.vkcache", dir);
+#endif
     size_t sz = 0;
-    void *data = NULL;
-    FILE *fp = fopen("cache/vk_pipelines.bin", "rb");
-    if (fp) {
-        fseek(fp, 0, SEEK_END);
-        sz = (size_t)ftell(fp);
-        fseek(fp, 0, SEEK_SET);
-        data = malloc(sz);
-        if (fread(data, 1, sz, fp) != sz) sz = 0;
-        fclose(fp);
+#ifdef __PROSPERO__
+    uint8_t *data = getenv("LARECOMP_VK_NO_PCACHE") ? NULL : pcat_vkcache_read_generation(pc_path, &pc_dev, &sz, &pc_generation);
+    bool loaded_native = data != NULL;
+    if (!data && !shaders_only && !getenv("LARECOMP_VK_NO_PCACHE")) {
+        char old[700];
+        snprintf(old, sizeof old, "%s/pipelines.vkcache", dir);
+        data = pcat_vkcache_read(old, &pc_dev, &sz);
     }
-    VkPipelineCacheCreateInfo pc = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = sz,
+#else
+    uint8_t *data = getenv("LARECOMP_VK_NO_PCACHE") ? NULL : pcat_vkcache_read(pc_path, &pc_dev, &sz);
+#endif
+    VkPipelineCacheCreateInfo pc = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = data ? sz : 0,
                                     .pInitialData = data};
-    if (vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache) != VK_SUCCESS) {
-        pc.initialDataSize = 0;
-        VK_CHECK(vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache));
+    VkResult r = vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache);
+    if (r != VK_SUCCESS && data) {  // (the driver refused what it gave: start empty)
+        pc.initialDataSize = 0, pc.pInitialData = NULL;
+        r = vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache);
+        LOG("[vk] pipeline cache %s refused by the driver: starting empty\n", pc_path);
+        free(data);
+        data = NULL;
     }
+    VK_CHECK(r);
+    LOG("[vk] pipeline cache %s: %s (%zu KB)\n", pc_path, data ? "loaded" : "empty", data ? sz >> 10 : (size_t)0);
+#ifdef __PROSPERO__
+    pc_needs_initial_save = !data || !pc_generation;
+    pc_loaded = data != NULL && !pc_needs_initial_save;
+    if (!pc_loaded && !shaders_only) {
+        struct timespec when = {0};
+        clock_gettime(CLOCK_REALTIME, &when);
+        const uint64_t seed[] = {when.tv_sec, when.tv_nsec, plat_now_ns(), getpid()};
+        pc_generation = pcat_hash(seed, sizeof seed) | 1;
+    }
+    // Reuse the baseline run's compatible pipeline data during the comparison. Device setup runs before workers.
+    if (pipeline_test && loaded_native && data) {
+        char old[700];
+        snprintf(old, sizeof old, "%s/pipelines.vkcache", dir);
+        size_t old_size = 0;
+        uint8_t *old_blob = pcat_vkcache_read(old, &pc_dev, &old_size);
+        if (old_blob) {
+            uint64_t start = SDL_GetTicks();
+            VkPipelineCache legacy = VK_NULL_HANDLE;
+            VkPipelineCacheCreateInfo info = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+                                              .initialDataSize = old_size, .pInitialData = old_blob};
+            VkResult merged = vkCreatePipelineCache(g_vk.dev, &info, NULL, &legacy);
+            if (merged == VK_SUCCESS) {
+                merged = vkMergePipelineCaches(g_vk.dev, g_vk.pcache, 1, &legacy);
+                vkDestroyPipelineCache(g_vk.dev, legacy, NULL);
+            }
+            if (merged == VK_SUCCESS) pc_needs_initial_save = true;
+            LOG("[startup] baseline Vulkan cache merge: result=%d size=%zu KB time=%llu ms\n", merged, old_size >> 10,
+                (unsigned long long)(SDL_GetTicks() - start));
+            free(old_blob);
+        }
+    }
+#endif
     free(data);
 }
 
-void vk_pipeline_cache_save(void) {
+bool vk_pipeline_cache_save(void) {
+    if (!g_vk.dev || !g_vk.pcache || !pc_path[0] || getenv("LARECOMP_VK_NO_PCACHE")) return false;
+    pthread_mutex_lock(&pc_save_lock);
+    unsigned pending = atomic_exchange(&pc_new, 0);
+    void *data = NULL;
     size_t sz = 0;
-    if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS || !sz) return;
-    void *data = malloc(sz);
-    if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, data) == VK_SUCCESS) {
-        mkdir("cache", 0755);
-        FILE *f = fopen("cache/vk_pipelines.bin.tmp", "wb");
-        if (f) {
-            bool ok = fwrite(data, 1, sz, f) == sz;
-            fclose(f);
-            if (ok) { remove("cache/vk_pipelines.bin"); rename("cache/vk_pipelines.bin.tmp", "cache/vk_pipelines.bin"); }
+    VkResult r = VK_INCOMPLETE;
+    for (int tries = 0; tries < 3 && r == VK_INCOMPLETE; tries++) {  // (it may grow between the two calls)
+        free(data);
+        data = NULL;
+        if (vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, NULL) != VK_SUCCESS || !sz || sz > PCAT_VK_MAX_BLOB) {
+            r = VK_ERROR_UNKNOWN;
+            break;
         }
+        if (sz <= PCAT_VK_MAX_BLOB - (64 << 10)) sz += 64 << 10;
+        data = malloc(sz);
+        if (!data) { r = VK_ERROR_OUT_OF_HOST_MEMORY; break; }
+        r = vkGetPipelineCacheData(g_vk.dev, g_vk.pcache, &sz, data);
     }
+#ifdef __PROSPERO__
+    bool ok = r == VK_SUCCESS && pcat_vkcache_write_generation(pc_path, &pc_dev, data, sz, pc_generation);
+#else
+    bool ok = r == VK_SUCCESS && pcat_vkcache_write(pc_path, &pc_dev, data, sz);
+#endif
+    if (!ok) atomic_fetch_add(&pc_new, pending);  // (next time again; the old file stays)
+    LOG("[vk] pipeline cache saved: %s (%zu KB, %u new pipelines)\n", ok ? "yes" : "no", sz >> 10, pending);
     free(data);
+    pthread_mutex_unlock(&pc_save_lock);
+    return ok;
+}
+
+// After a batch of new pipelines, or a quiet moment after a few: written by this thread, not the renderer's.
+static void *pc_saver(void *arg) {
+    (void)arg;
+    unsigned waited = 0;
+    for (;;) {
+        SDL_Delay(2000);
+        unsigned n = atomic_load(&pc_new);
+        if (!n) { waited = 0; continue; }
+        waited += 2;
+        if (n >= 64 || waited >= 10) { vk_pipeline_cache_save(); waited = 0; }
+    }
+    return NULL;
+}
+
+void vk_pipeline_cache_note_new(void) {
+    atomic_fetch_add(&pc_new, 1);
+    if (!atomic_exchange(&pc_saver_up, true)) {
+        pthread_t t;
+        if (pthread_create(&t, NULL, pc_saver, NULL) == 0) pthread_detach(t);
+    }
 }
 
 // ================================================================== swapchain
@@ -796,7 +924,8 @@ void renderer_set_scale(float sx, float sy);
 uint64_t renderer_present_count(void);
 void renderer_save_texture_tex(TexBackend *b, const char *path);
 
-static uint64_t frames, total_frames, g_frame_counter;
+static uint64_t frames, g_frame_counter;
+static _Atomic uint64_t total_frames;
 uint64_t renderer_present_count(void) { return total_frames; }
 uint64_t vk_frame_counter(void) { return g_frame_counter; }
 static float g_shot_crop[4] = {0, 0, 1, 1};
@@ -994,7 +1123,8 @@ void backend_present(NvnTexture *t) {
     }
 presented:;  // (frame generation: no window image for this frame's own present)
     extern void vk_prof_frame(uint64_t frame, uint64_t present_ns);
-    vk_prof_frame(total_frames, SDL_GetTicksNS() - t0);
+    uint64_t present_ns = SDL_GetTicksNS() - t0;
+    vk_prof_frame(total_frames, present_ns);
     extern void prefetch_stats_tick(uint64_t presented);
     prefetch_stats_tick(total_frames);
     frames++;
@@ -1070,8 +1200,23 @@ presented:;  // (frame generation: no window image for this frame's own present)
     }
     double now = SDL_GetTicks() / 1000.0;
     static double fps_iv = -1, prev_present, max_gap;
+#ifdef __PROSPERO__
+    static uint64_t slow_frame, slow_present_ns, slow_acquire_ns, slow_guest_wait_ns, last_guest_wait_ns;
+    extern __thread uint64_t g_blocked_ns;
+#endif
     if (fps_iv < 0) fps_iv = getenv("LARECOMP_FPS_INTERVAL") ? atof(getenv("LARECOMP_FPS_INTERVAL")) : 2.0;
-    if (prev_present > 0 && now - prev_present > max_gap) max_gap = now - prev_present;
+    if (prev_present > 0 && now - prev_present > max_gap) {
+        max_gap = now - prev_present;
+#ifdef __PROSPERO__
+        slow_frame = total_frames;
+        slow_present_ns = present_ns;
+        slow_acquire_ns = nd;
+        slow_guest_wait_ns = g_blocked_ns >= last_guest_wait_ns ? g_blocked_ns - last_guest_wait_ns : 0;
+#endif
+    }
+#ifdef __PROSPERO__
+    last_guest_wait_ns = g_blocked_ns;
+#endif
     prev_present = now;
     if (now - last_fps_time >= fps_iv) {
         extern const char *game_level_name(void);
@@ -1084,6 +1229,14 @@ presented:;  // (frame generation: no window image for this frame's own present)
         if (last_fps_time > 0)
             LOG("[vk] t=%.1f frame %llu %.1f fps%s max %.0fms level %s (%s)\n", now, (unsigned long long)total_frames,
                 frames / (now - last_fps_time), fgs, max_gap * 1000.0, game_level_name(), renderer_stats());
+#ifdef __PROSPERO__
+        if (last_fps_time > 0 && max_gap >= 0.050)
+            LOG("[hitch] frame %llu: %.1fms, present %.1fms (acquire %.1fms), guest waits %.1fms\n",
+                (unsigned long long)slow_frame, max_gap * 1000.0, slow_present_ns / 1e6, slow_acquire_ns / 1e6,
+                slow_guest_wait_ns / 1e6);
+        extern void vk_spirv_archive_log(void);
+        vk_spirv_archive_log();
+#endif
         max_gap = 0;
         frames = 0;
         last_fps_time = now;
@@ -1108,7 +1261,7 @@ static void quick_exit_handler(void) {
     if (trace) LOG("[vk] exit: terminating\n");
     fflush(stdout);
     fflush(stderr);
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || defined(__linux__) || defined(__PROSPERO__)
     plat_terminate();
 #endif
 }
@@ -1116,6 +1269,12 @@ static void quick_exit_handler(void) {
 void ui_window_init(void) {
     if (window) return;
     atexit(quick_exit_handler);
+#ifdef __PROSPERO__
+    // The PS5 SDL3 video and audio drivers bind VK_KHR_display to the statically
+    // linked RADV ICD and AudioOut; no desktop window system or loader exists.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "ps5");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "ps5");
+#endif
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     settings_load();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) FATAL("SDL_Init: %s\n", SDL_GetError());
@@ -1148,6 +1307,139 @@ void ui_window_init(void) {
 }
 
 SDL_Window *ui_window(void) { return window; }
+
+#ifdef __PROSPERO__
+enum StartupPhase { START_SCAN, START_ROMFS, START_SHADERS, START_PIPELINES, START_SAVE, START_GAME };
+static const char *const startup_labels[] = {"READING GAME FILES", "BUILDING ROMFS", "PREPARING SHADERS",
+                                             "PREPARING PIPELINES", "SAVING CACHE", "STARTING GAME"};
+static atomic_uint startup_view;  // phase in high bits, 0..1000 in low bits; 1023 means an unknown total
+static atomic_bool startup_finished;
+
+static void startup_publish(enum StartupPhase phase, uint64_t done, uint64_t total) {
+    unsigned fraction = !total ? 1023 : done >= total ? 1000 : (unsigned)(1000.0 * done / total);
+    unsigned previous = atomic_exchange(&startup_view, (unsigned)phase * 1024 + fraction);
+    if (previous / 1024 != (unsigned)phase) LOG("[startup] %s\n", startup_labels[phase]);
+}
+
+static void startup_romfs(uint64_t done, uint64_t total) { startup_publish(START_ROMFS, done, total); }
+static void startup_shaders(unsigned done, unsigned total) { startup_publish(START_SHADERS, done, total); }
+static void startup_pipelines(unsigned done, unsigned total) { startup_publish(START_PIPELINES, done, total); }
+
+static void *startup_worker(void *arg) {
+    (void)arg;
+    extern void vk_ahead_prepare_startup(uint64_t, void (*)(unsigned, unsigned));
+    extern bool vk_warm_pipelines(const char *, uint64_t, bool, uint64_t, bool, void (*)(unsigned, unsigned));
+    extern bool vk_spirv_save(void);
+    bool pipeline_test = getenv("SMM2_PS5_PIPELINE_CACHE_TEST") != NULL;
+    uint64_t source = 0;
+    if (pipeline_test) {
+        static const char profile[] = "ps5-pipeline-test";
+        source = pcat_hash(profile, sizeof profile);
+    } else {
+        LOG("[startup] %s\n", startup_labels[START_SCAN]);
+        source = fs_prepare_ps5_romfs(startup_romfs);
+        vk_ahead_prepare_startup(source, startup_shaders);
+    }
+    char checkpoint[760];
+    snprintf(checkpoint, sizeof checkpoint, "%s.%s", pc_path, pipeline_test ? "test-prepared" : "prepared");
+    bool saved = vk_warm_pipelines(checkpoint, pc_generation, pc_loaded, source, pipeline_test, startup_pipelines);
+    startup_publish(START_SAVE, 0, 0);
+    if (!pipeline_test) vk_spirv_save();
+    if (pc_needs_initial_save && !saved) vk_pipeline_cache_save();
+    startup_publish(START_GAME, 1, 1);
+    atomic_store(&startup_finished, true);
+    return NULL;
+}
+
+// A small bitmap font for the boot screen. Clearing rectangles uses the swapchain and no shader pipelines.
+static const uint8_t startup_font[][7] = {
+    {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {14,17,16,16,16,17,14},
+    {30,17,17,17,17,17,30}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
+    {14,17,16,23,17,17,15}, {17,17,17,31,17,17,17}, {14,4,4,4,4,4,14},
+    {7,2,2,2,18,18,12}, {17,18,20,24,20,18,17}, {16,16,16,16,16,16,31},
+    {17,27,21,21,17,17,17}, {17,25,21,19,17,17,17}, {14,17,17,17,17,17,14},
+    {30,17,17,30,16,16,16}, {14,17,17,17,21,18,13}, {30,17,17,30,20,18,17},
+    {15,16,16,14,1,1,30}, {31,4,4,4,4,4,4}, {17,17,17,17,17,17,14},
+    {17,17,17,17,17,10,4}, {17,17,17,21,21,21,10}, {17,17,10,4,10,17,17},
+    {17,17,10,4,4,4,4}, {31,1,2,4,8,16,31}
+};
+
+static const uint8_t startup_digits[][7] = {
+    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31},
+    {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14}, {17,18,2,4,8,9,17}
+};
+
+static void startup_draw(unsigned view) {
+    static const float bg[4] = {0.025f, 0.033f, 0.048f, 1.0f};
+    if (!vk_frame_begin(bg)) return;
+    uint32_t w = g_vk.sc_extent.width, h = g_vk.sc_extent.height;
+    if (w < 160 || h < 100) { vk_frame_end(NULL); return; }
+    uint32_t scale = h / 125, width = w / 2, height = scale * 2;
+    if (!scale) scale = 1;
+    if (!height) height = 1;
+    unsigned phase = view / 1024, fraction = view % 1024;
+    static const unsigned weights[] = {0, 0, 500, 720, 970, 1000, 1000};
+    if (fraction != 1023) fraction = weights[phase] + (weights[phase + 1] - weights[phase]) * fraction / 1000;
+    char label[32];
+    if (fraction == 1023) snprintf(label, sizeof label, "%s", startup_labels[phase]);
+    else snprintf(label, sizeof label, "%s %u%%", startup_labels[phase], fraction / 10);
+    uint32_t len = (uint32_t)strlen(label);
+    if (len * 6 * scale > w) scale = w / (len * 6);
+    uint32_t left = (w - len * 6 * scale) / 2;
+    VkClearRect letters[sizeof label * 35];
+    unsigned n = 0;
+    for (uint32_t i = 0; i < len; i++) {
+        const uint8_t *glyph;
+        if (label[i] >= 'A' && label[i] <= 'Z') glyph = startup_font[label[i] - 'A'];
+        else if (label[i] >= '0' && label[i] <= '9') glyph = startup_digits[label[i] - '0'];
+        else if (label[i] == '%') glyph = startup_digits[10];
+        else continue;
+        for (uint32_t y = 0; y < 7; y++) {
+            for (uint32_t x = 0; x < 5; x++) {
+                if (glyph[y] & (16u >> x))
+                    letters[n++] = (VkClearRect){.rect = {{(int32_t)(left + (i * 6 + x) * scale),
+                        (int32_t)(h * 2 / 5 + y * scale)}, {scale, scale}}, .layerCount = 1};
+            }
+        }
+    }
+    VkClearAttachment ink = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .clearValue.color.float32 = {0.88f, 0.92f, 1.0f, 1.0f}};
+    if (n) vkCmdClearAttachments(vk_cmd(), 1, &ink, n, letters);
+    VkClearRect bar = {.rect = {{(int32_t)(w / 4), (int32_t)(h / 2)}, {width, height}}, .layerCount = 1};
+    ink.clearValue.color = (VkClearColorValue){.float32 = {0.14f, 0.18f, 0.25f, 1.0f}};
+    vkCmdClearAttachments(vk_cmd(), 1, &ink, 1, &bar);
+    if (fraction == 1023) {
+        bar.rect.extent.width = width / 5;
+        bar.rect.offset.x += (int32_t)((SDL_GetTicks() % 1600) * (width - bar.rect.extent.width) / 1600);
+    } else bar.rect.extent.width = width * fraction / 1000;
+    ink.clearValue.color = (VkClearColorValue){.float32 = {0.26f, 0.69f, 0.98f, 1.0f}};
+    if (bar.rect.extent.width) vkCmdClearAttachments(vk_cmd(), 1, &ink, 1, &bar);
+    vk_frame_end(NULL);
+}
+
+void ui_prepare_ps5_startup(void) {
+    if (getenv("SMM2_PS5_SHADER_CACHE_ONLY")) return;
+    if (atomic_load(&startup_finished)) return;
+    ui_window_init();
+    atomic_store(&startup_view, getenv("SMM2_PS5_PIPELINE_CACHE_TEST") ? START_PIPELINES * 1024 + 1023 : 1023);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, startup_worker, NULL)) {
+        startup_worker(NULL);
+        startup_draw(atomic_load(&startup_view));
+        return;
+    }
+    do {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+            if (e.type == SDL_EVENT_QUIT) _exit(0);
+        startup_draw(atomic_load(&startup_view));
+        SDL_Delay(66);
+    } while (!atomic_load(&startup_finished));
+    pthread_join(thread, NULL);
+    startup_draw(atomic_load(&startup_view));
+}
+#endif
 
 void backend_init(void) {
     while (!atomic_load(&ui_ready)) SDL_Delay(1);

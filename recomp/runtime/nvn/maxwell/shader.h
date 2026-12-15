@@ -129,6 +129,9 @@ extern bool maxwell_msl_tex_swizzle;
 // code: shader binary (with the 0x50-byte SPH header for graphics stages)
 ShaderInfo *maxwell_translate(const uint8_t *code, size_t max_size, int stage, const ShaderKey *key);
 void maxwell_free(ShaderInfo *s);
+// Bytes of the program at blob that translation reads (headers included, up to the end it finds): the part that
+// identifies it (the pipeline preparation names programs by the hash of these bytes)
+size_t maxwell_code_size(const uint8_t *blob, size_t max_size, int stage);
 // A whole program's MSL as the Metal renderer draws it (program.c): vertex (a geometry stage combined into it, as
 // above) and fragment; fkey->vs_out_mask is set from the vertex side. NULL when it worked, else why not (the infos
 // made so far are in *vi / *fi / *gi either way: the caller frees them). Thread-safe (as maxwell_translate is).

@@ -50,7 +50,11 @@ ifeq ($(PLATFORM),android)
 # over 0x7000000000; the window sits low instead, where nothing maps by default (DECISIONS.md, "Android").
 GUEST_ORIGIN ?= 0x800000000
 endif
+ifeq ($(PLATFORM),ps5)
+GUEST_ORIGIN ?= 0x1000000000
+else
 GUEST_ORIGIN ?= 0x7000000000
+endif
 
 IOS := $(filter ios iossim,$(PLATFORM))
 ifneq ($(IOS),)
@@ -74,6 +78,15 @@ CROSS_CC := $(NDK_BIN)/clang --target=aarch64-linux-android$(ANDROID_API)
 CROSS_CXX := $(NDK_BIN)/clang++ --target=aarch64-linux-android$(ANDROID_API)
 B        := build/$(GAME)-$(TARGET)
 GENSIMD  := --simd asm
+else ifeq ($(PLATFORM),ps5)
+PS5_PAYLOAD_SDK ?= $(CURDIR)/.local/ps5-deps/ps5-payload-sdk
+PS5_VULKAN ?= $(CURDIR)/ps5/deps/PS5_Vulkan
+CROSS_CC := $(PS5_VULKAN)/tooling/prospero-clang18
+CROSS_CXX := $(PS5_VULKAN)/tooling/prospero-clang18
+GEN      := work/generated/$(GAME)-ps5
+B        := work/ps5/runtime
+DEPS     ?= work/ps5/sdl
+GENSIMD  := --simd c
 else ifneq ($(TARGET),)
 ifeq ($(PLATFORM),macos)
 $(error macOS has no cross target - build it natively: make -C recomp smm2)
@@ -124,8 +137,10 @@ GAMEDEFS := -DGAME_TITLE_ID=$(GAME_TITLE_ID)ull -DGAME_ID='"$(GAME_ID)"' -DGAME_
             -DGAME_DISPLAY_VERSION='"$(GAME_DISPLAY_VERSION)"'
 
 ifneq ($(GUEST_ORIGIN),0x7000000000)
+ifneq ($(PLATFORM),ps5)
 GEN      := $(GEN)-$(GUEST_ORIGIN)
 B        := $(B)-$(GUEST_ORIGIN)
+endif
 GAMEDEFS += -DGUEST_ORIGIN=$(GUEST_ORIGIN)ull
 endif
 GEN_SRC  := $(wildcard $(GEN)/main/*.c) $(wildcard $(GEN)/sdk/*.c)
@@ -139,6 +154,10 @@ RT_SRC   += runtime/platform/windows_exports.c  # (what the game code DLL calls 
 endif
 ifneq ($(PLATFORM),macos)
 RT_SRC   := $(filter-out runtime/iosbuild.c,$(RT_SRC))  # (the Mac app's "Build for iPhone / iPad")
+endif
+ifeq ($(PLATFORM),ps5)
+RT_SRC   := $(filter-out runtime/gamebuild.c runtime/iosbuild.c,$(RT_SRC))
+RT_SRC   += runtime/platform/ps5_volk.c
 endif
 ifeq ($(strip $(GAME_MOVIES)),0)
 RT_SRC   := $(filter-out runtime/hle/movie.c,$(RT_SRC))
@@ -212,6 +231,19 @@ GAMELIB  := $(B)/lib$(GAME_ID)game.so
 GAMELIB_LDFLAGS := -shared -Wl,-soname,lib$(GAME_ID)game.so -Wl,-z,max-page-size=16384 $(EXE)
 GAMELIB_SHARED := -shared
 APK      := $(B)/SMM2Recomp.apk
+else ifeq ($(PLATFORM),ps5)
+EXE      := $(B)/smm2-ps5
+DEPINC   := -I$(DEPS)/include -I.local/deps/volk -I.local/deps/VulkanMemoryAllocator/include -I.local/deps/shaderc/libshaderc/include \
+            -I.local/deps/shaderc/third_party/glslang -I.local/deps/shaderc/third_party/spirv-tools/include \
+            -I.local/deps/shaderc/third_party/spirv-headers/include -I.local/ps5-build-20261208/radv-release/include
+OSFLAGS  := -D__PROSPERO__ -DVK_NO_PROTOTYPES -DGAMELIB_STATIC -DIMGUI_IMPL_VULKAN_USE_VOLK -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS  # (ImGui's Vulkan backend on volk's entry points, as the renderer; no fork/exec "open in shell": a title has no fork)
+CXXFLAGS += -D__PROSPERO__
+BACKEND_SRC := $(wildcard runtime/nvn/vulkan/*.c) $(wildcard runtime/nvn/vulkan/*.cpp)
+BACKEND_OBJ := $(patsubst runtime/%.cpp,$(B)/rt/%.o,$(patsubst runtime/%.c,$(B)/rt/%.o,$(BACKEND_SRC)))
+IMGUI_OBJ += $(B)/imgui/imgui_impl_vulkan.o
+UIFLAGS  := -x c++
+GAMELIB  :=
+LDFLAGS  :=
 else ifeq ($(PLATFORM),linux)
 EXE      := $(B)/$(GAME_ID)recomp
 DEPINC   := $(if $(DEPS),-I$(DEPS)/include)
@@ -272,6 +304,13 @@ GAMELIB_SRCS := tools/gen.py tools/lifter.py tools/analyze.py tools/nso.py tools
                 tools/simd_c.py tools/gamelib_entry.c $(GAME_HLE) $(wildcard $(GAME_PATCHES)) $(GAME_PATCH_DEPS) \
                 runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/gamelib.h
 GAMELIB_ID := $(shell (cat $(GAMELIB_SRCS); echo '$(GENFLAGS)') | (shasum -a 256 2>/dev/null || sha256sum) | cut -c1-16)
+ifeq ($(PLATFORM),ps5)
+PS5_GEN_STAMP := $(firstword $(wildcard $(GEN)/.gen-* ))
+ifneq ($(PS5_GEN_STAMP),)
+GAMELIB_ID := $(patsubst .gen-%,%,$(notdir $(PS5_GEN_STAMP)))
+endif
+OSFLAGS += -DGAMELIB_ID='"$(GAMELIB_ID)"'
+endif
 # The generated C must come from the same generator and patches: `make gen` stamps $(GEN)/.gen-<GAMELIB_ID>. Built from
 # older generated code, a library carried the new id without the new patches (the iPad's game code was from
 # 2026-10-18: no OpenCourse World handshake, no relaxed checks), so a stale tree stops the build instead.
@@ -297,6 +336,9 @@ endif
 MBEDTLS  := third_party/mbedtls
 MBEDTLS_FLAGS := -I$(MBEDTLS)/include -Iruntime/net -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"'
 MBEDTLS_OBJ := $(patsubst $(MBEDTLS)/library/%.c,$(B)/mbedtls/%.o,$(wildcard $(MBEDTLS)/library/*.c))
+ifeq ($(PLATFORM),ps5)
+ps5-runtime-objects: $(MBEDTLS_OBJ)
+endif
 # The course server inside the app (core/crates/embed, runtime/net/embed_server.h): linked when its library is built
 # (`make embed-server`: cargo; Windows / Linux cross builds compile its C parts with zig, tools/zigcc.sh) or
 # EMBED_SERVER=1; a build never needs Rust otherwise.
@@ -314,8 +356,15 @@ endif
 RTFLAGS  := -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Iruntime -Iruntime/nvn $(DEPINC) $(OSFLAGS) $(GAMEDEFS)
 CXXFLAGS := -O2 -g -std=c++17 -I$(IMGUI) -I$(IMGUI)/backends -Iruntime -Iruntime/nvn $(DEPINC) $(GAMEDEFS)
 CXXFLAGS += $(if $(filter android,$(PLATFORM)),-fPIC)  # (Android: everything goes into shared libraries)
+ifeq ($(PLATFORM),ps5)
+CXXFLAGS += $(OSFLAGS)
+endif
 
 all: $(EXE) $(if $(GEN_SRC),$(GAMELIB))
+
+ifeq ($(PLATFORM),ps5)
+ps5-runtime-objects: $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(MBEDTLS_OBJ)
+endif
 
 $(B)/obj/%.o: $(GEN)/%.c runtime/cpu.h
 	@mkdir -p $(dir $@)
@@ -351,6 +400,9 @@ $(B)/rt/net/http.o: runtime/net/mbedtls_user_config.h
 $(B)/rt/net/roots.o: RTFLAGS += $(MBEDTLS_FLAGS)
 $(B)/rt/net/nextendo.o: RTFLAGS += $(MBEDTLS_FLAGS)
 $(B)/rt/net/nextendo.o: runtime/net/mbedtls_user_config.h
+ifeq ($(PLATFORM),ps5)
+$(B)/rt/platform/ps5_volk.o: RTFLAGS += -ffunction-sections -fdata-sections -fno-omit-frame-pointer -march=znver2
+endif
 
 # a game's own glue (games/<game>/*.c), compiled like the runtime; its own headers too (a struct that grows in one
 # must rebuild every file that includes it)
@@ -538,6 +590,14 @@ test-buildsync: build/test_buildsync
 	./build/test_buildsync
 HOSTCC_TEST ?= cc
 
+# Pipeline preparation's file formats (runtime/nvn/vulkan/pipeline_catalog.c): recipes, programs, the VkPipelineCache
+# blob and its device, on synthetic data (no game files, no GPU)
+build/test_pipeline_catalog: tools/test_pipeline_catalog.c runtime/nvn/vulkan/pipeline_catalog.c runtime/nvn/vulkan/pipeline_catalog.h
+	@mkdir -p build
+	$(HOSTCC_TEST) -O1 -Wall -Wextra -pthread -o $@ tools/test_pipeline_catalog.c runtime/nvn/vulkan/pipeline_catalog.c
+test-pipeline-catalog: build/test_pipeline_catalog
+	./build/test_pipeline_catalog
+
 # Frame generation (runtime/nvn/framegen*): the per-frame decision, and the passes on synthetic images (Metal)
 build/test_framegen_logic: tools/test_framegen_logic.c runtime/nvn/framegen.c runtime/nvn/framegen.h
 	@mkdir -p build
@@ -708,4 +768,4 @@ build/test_shader_ahead: tools/test_shader_ahead.m runtime/nvn/shader_ahead.c ru
 build/test_shaders: tools/test_shaders.m runtime/nvn/maxwell/translate.c runtime/nvn/maxwell/shader.h
 	clang -O1 -fobjc-arc -framework Metal -framework Foundation -o $@ tools/test_shaders.m runtime/nvn/maxwell/translate.c
 
-.PHONY: all venv setup gen clean-gen run gen-objs runtime-objs test-tools test-buildsync test-framegen test-ui test-title-letters test-course-preload test-bg-mute smm2 run-smm2 package embed-server app ios-kit app-macos apk install push-data
+.PHONY: all venv setup gen clean-gen run gen-objs runtime-objs ps5-runtime-objects test-tools test-buildsync test-framegen test-ui test-title-letters test-course-preload test-bg-mute smm2 run-smm2 package embed-server app ios-kit app-macos apk install push-data

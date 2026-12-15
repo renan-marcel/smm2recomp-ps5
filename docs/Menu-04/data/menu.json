@@ -1,0 +1,785 @@
+{
+  "tabs": [
+    "graphics",
+    "audio",
+    "game",
+    "controls",
+    "amiibo",
+    "mods",
+    "debug"
+  ],
+  "fields": [
+    {
+      "page": "graphics",
+      "id": "output",
+      "label": "f.output",
+      "icon": "Display",
+      "type": "choice",
+      "initial": "1080p",
+      "options": [
+        {
+          "id": "720p",
+          "key": "o.720p",
+          "badge": "HD"
+        },
+        {
+          "id": "1080p",
+          "key": "o.1080p",
+          "badge": "FHD"
+        },
+        {
+          "id": "1440p",
+          "key": "o.1440p",
+          "badge": "QHD"
+        },
+        {
+          "id": "2160p",
+          "key": "o.2160p",
+          "badge": "4K"
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "internal",
+      "label": "f.internal",
+      "icon": "Upscale",
+      "type": "choice",
+      "initial": "scale100",
+      "options": [
+        {
+          "id": "scale33",
+          "key": "o.scale33",
+          "badge": "426 × 240",
+          "w": 426,
+          "h": 240,
+          "percent": 33
+        },
+        {
+          "id": "scale50",
+          "key": "o.scale50",
+          "badge": "640 × 360",
+          "w": 640,
+          "h": 360,
+          "percent": 50
+        },
+        {
+          "id": "scale58",
+          "key": "o.scale58",
+          "badge": "746 × 420",
+          "w": 746,
+          "h": 420,
+          "percent": 58
+        },
+        {
+          "id": "scale67",
+          "key": "o.scale67",
+          "badge": "854 × 480",
+          "w": 854,
+          "h": 480,
+          "percent": 67
+        },
+        {
+          "id": "scale75",
+          "key": "o.scale75",
+          "badge": "960 × 540",
+          "w": 960,
+          "h": 540,
+          "percent": 75
+        },
+        {
+          "id": "scale83",
+          "key": "o.scale83",
+          "badge": "1066 × 600",
+          "w": 1066,
+          "h": 600,
+          "percent": 83
+        },
+        {
+          "id": "scale92",
+          "key": "o.scale92",
+          "badge": "1174 × 660",
+          "w": 1174,
+          "h": 660,
+          "percent": 92
+        },
+        {
+          "id": "scale100",
+          "key": "o.scale100",
+          "badge": "1280 × 720",
+          "w": 1280,
+          "h": 720,
+          "percent": 100
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "profile",
+      "label": "f.profile",
+      "icon": "Controller",
+      "type": "toggle",
+      "initial": "tv",
+      "options": [
+        {
+          "id": "tv",
+          "key": "o.tv"
+        },
+        {
+          "id": "handheld",
+          "key": "o.handheld"
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "upscaler",
+      "label": "f.upscaler",
+      "icon": "Upscale",
+      "type": "choice",
+      "initial": "Bilinear",
+      "options": [
+        {
+          "id": "upOff",
+          "key": "o.upOff"
+        },
+        {
+          "id": "AMD FSR 3.1",
+          "key": "o.AMD FSR 3.1"
+        },
+        {
+          "id": "V-Upscale",
+          "key": "o.V-Upscale"
+        },
+        {
+          "id": "Bilinear",
+          "key": "o.Bilinear"
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "sharpness",
+      "label": "f.sharpness",
+      "icon": "Hdr",
+      "type": "slider",
+      "initial": 35,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "page": "graphics",
+      "id": "hdr",
+      "label": "f.hdr",
+      "icon": "Hdr",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "generation",
+      "label": "f.generation",
+      "icon": "Frames",
+      "type": "choice",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "to60",
+          "key": "o.to60"
+        },
+        {
+          "id": "to120",
+          "key": "o.to120"
+        },
+        {
+          "id": "fixed",
+          "key": "fixed"
+        }
+      ],
+      "group": "motion"
+    },
+    {
+      "page": "graphics",
+      "id": "fgMethod",
+      "label": "f.fgMethod",
+      "icon": "Waveform",
+      "type": "choice",
+      "initial": "MihawkGen",
+      "options": [
+        {
+          "id": "MihawkGen",
+          "key": "o.MihawkGen"
+        },
+        {
+          "id": "FSR 3.1 Frame Generation (AMD FidelityFX)",
+          "key": "o.FSR 3.1 Frame Generation (AMD FidelityFX)"
+        },
+        {
+          "id": "ZeroFG",
+          "key": "o.ZeroFG"
+        },
+        {
+          "id": "FidelityFX Optical Flow",
+          "key": "o.FidelityFX Optical Flow"
+        },
+        {
+          "id": "MAKO FG",
+          "key": "o.MAKO FG"
+        }
+      ],
+      "when": "enabled"
+    },
+    {
+      "page": "graphics",
+      "id": "multiple",
+      "label": "f.multiple",
+      "icon": "Frames",
+      "type": "choice",
+      "initial": "2x",
+      "options": [
+        {
+          "id": "2x",
+          "key": "o.2x"
+        },
+        {
+          "id": "3x",
+          "key": "o.3x"
+        },
+        {
+          "id": "4x",
+          "key": "o.4x"
+        },
+        {
+          "id": "5x",
+          "key": "o.5x"
+        },
+        {
+          "id": "6x",
+          "key": "o.6x"
+        },
+        {
+          "id": "7x",
+          "key": "o.7x"
+        },
+        {
+          "id": "8x",
+          "key": "o.8x"
+        }
+      ],
+      "when": "fixed"
+    },
+    {
+      "page": "graphics",
+      "id": "limit",
+      "label": "f.limit",
+      "icon": "Chart",
+      "type": "choice",
+      "initial": "fps60",
+      "options": [
+        {
+          "id": "fps30",
+          "key": "o.fps30"
+        },
+        {
+          "id": "fps60",
+          "key": "o.fps60"
+        },
+        {
+          "id": "fps90",
+          "key": "o.fps90"
+        },
+        {
+          "id": "fps120",
+          "key": "o.fps120"
+        },
+        {
+          "id": "fps144",
+          "key": "o.fps144"
+        },
+        {
+          "id": "fps165",
+          "key": "o.fps165"
+        },
+        {
+          "id": "fps240",
+          "key": "o.fps240"
+        },
+        {
+          "id": "unlimited",
+          "key": "o.unlimited"
+        }
+      ],
+      "when": "enabled"
+    },
+    {
+      "page": "graphics",
+      "id": "scaleFilter",
+      "label": "f.scaleFilter",
+      "icon": "Upscale",
+      "type": "choice",
+      "initial": "off",
+      "options": [
+        {
+          "id": "Catmull-Rom",
+          "key": "o.Catmull-Rom"
+        },
+        {
+          "id": "Lanczos",
+          "key": "o.Lanczos"
+        },
+        {
+          "id": "Auto",
+          "key": "o.Auto"
+        },
+        {
+          "id": "off",
+          "key": "off"
+        }
+      ],
+      "group": "filters"
+    },
+    {
+      "page": "graphics",
+      "id": "crt",
+      "label": "f.crt",
+      "icon": "Display",
+      "type": "choice",
+      "initial": "off",
+      "options": [
+        {
+          "id": "Lottes aperture grille",
+          "key": "o.Lottes aperture grille"
+        },
+        {
+          "id": "Lottes consumer TV",
+          "key": "o.Lottes consumer TV"
+        },
+        {
+          "id": "Hyllian Fast",
+          "key": "o.Hyllian Fast"
+        },
+        {
+          "id": "zfast CRT",
+          "key": "o.zfast CRT"
+        },
+        {
+          "id": "off",
+          "key": "off"
+        }
+      ]
+    },
+    {
+      "page": "graphics",
+      "id": "aniso",
+      "label": "f.aniso",
+      "icon": "List",
+      "type": "choice",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "2×",
+          "key": "o.2×"
+        },
+        {
+          "id": "4×",
+          "key": "o.4×"
+        },
+        {
+          "id": "8×",
+          "key": "o.8×"
+        },
+        {
+          "id": "16×",
+          "key": "o.16×"
+        }
+      ],
+      "group": "details"
+    },
+    {
+      "page": "audio",
+      "id": "volume",
+      "label": "f.volume",
+      "icon": "Volume",
+      "type": "slider",
+      "initial": 80,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "page": "audio",
+      "id": "speakers",
+      "label": "f.speakers",
+      "icon": "Volume",
+      "type": "choice",
+      "initial": "Auto",
+      "options": [
+        {
+          "id": "Auto",
+          "key": "o.Auto"
+        },
+        {
+          "id": "stereo",
+          "key": "o.stereo"
+        },
+        {
+          "id": "5.1",
+          "key": "o.5.1"
+        },
+        {
+          "id": "Mono",
+          "key": "o.Mono"
+        }
+      ]
+    },
+    {
+      "page": "audio",
+      "id": "mic",
+      "label": "f.mic",
+      "icon": "Microphone",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "audioIn"
+    },
+    {
+      "page": "audio",
+      "id": "micGain",
+      "label": "f.micGain",
+      "icon": "Waveform",
+      "type": "slider",
+      "initial": 45,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "page": "audio",
+      "id": "level",
+      "label": "f.level",
+      "icon": "Waveform",
+      "type": "meter",
+      "initial": 0,
+      "options": [],
+      "segments": 12
+    },
+    {
+      "page": "game",
+      "id": "gameLang",
+      "label": "f.gameLang",
+      "icon": "Language",
+      "type": "choice",
+      "initial": "pt-BR",
+      "options": [
+        {
+          "id": "pt-BR",
+          "key": "o.pt-BR"
+        },
+        {
+          "id": "en-US",
+          "key": "o.en-US"
+        },
+        {
+          "id": "es",
+          "key": "o.es"
+        },
+        {
+          "id": "fr",
+          "key": "o.fr"
+        }
+      ]
+    },
+    {
+      "page": "game",
+      "id": "locale",
+      "label": "f.locale",
+      "icon": "Text",
+      "type": "choice",
+      "initial": "pt-BR",
+      "options": [
+        {
+          "id": "pt-BR",
+          "key": "o.pt-BR"
+        },
+        {
+          "id": "en-US",
+          "key": "o.en-US"
+        }
+      ]
+    },
+    {
+      "page": "game",
+      "id": "graph",
+      "label": "f.graph",
+      "icon": "Chart",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ]
+    },
+    {
+      "page": "game",
+      "id": "size",
+      "label": "f.size",
+      "icon": "Upscale",
+      "type": "future",
+      "initial": 100,
+      "options": []
+    },
+    {
+      "page": "controls",
+      "id": "map",
+      "label": "f.map",
+      "icon": "Controller",
+      "type": "choice",
+      "initial": "std",
+      "options": [
+        {
+          "id": "std",
+          "key": "std"
+        },
+        {
+          "id": "other",
+          "key": "other"
+        }
+      ]
+    },
+    {
+      "page": "controls",
+      "id": "vibration",
+      "label": "f.vibration",
+      "icon": "Vibration",
+      "type": "slider",
+      "initial": 70,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "page": "amiibo",
+      "id": "amiibo_emulation",
+      "label": "f.amiibo_emulation",
+      "icon": "Tag",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "emHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "series",
+      "label": "f.series",
+      "icon": "List",
+      "type": "choice",
+      "initial": "all",
+      "options": [
+        {
+          "id": "all",
+          "key": "all"
+        },
+        {
+          "id": "orbit",
+          "key": "o.orbit"
+        },
+        {
+          "id": "polar",
+          "key": "o.polar"
+        }
+      ],
+      "help": "seriesHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "figure",
+      "label": "f.figure",
+      "icon": "Tag",
+      "type": "dynamic",
+      "initial": "0000000000000001",
+      "options": [],
+      "help": "aHelp",
+      "binding": "amiibo_figure_id"
+    },
+    {
+      "page": "amiibo",
+      "id": "surprise_me",
+      "label": "f.surprise_me",
+      "icon": "List",
+      "type": "action",
+      "initial": null,
+      "options": [],
+      "help": "shuffleHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "random_tag_id",
+      "label": "f.random_tag_id",
+      "icon": "Tag",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "uidHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "touch_when_the_game_asks",
+      "label": "f.touch_when_the_game_asks",
+      "icon": "Controller",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "autoHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "touch_remove",
+      "label": "f.touch_remove",
+      "icon": "Tag",
+      "type": "action",
+      "initial": null,
+      "options": [],
+      "help": "tapHelp"
+    },
+    {
+      "page": "amiibo",
+      "id": "simulate",
+      "label": "f.simulate",
+      "icon": "Chart",
+      "type": "action",
+      "initial": null,
+      "options": [],
+      "help": "searchHelp",
+      "previewOnly": true
+    },
+    {
+      "page": "mods",
+      "id": "modsCount",
+      "label": "f.modsCount",
+      "icon": "Mods",
+      "type": "read",
+      "initial": "allMods",
+      "options": []
+    },
+    {
+      "page": "mods",
+      "id": "order",
+      "label": "f.order",
+      "icon": "List",
+      "type": "choice",
+      "initial": "manual",
+      "options": [
+        {
+          "id": "manual",
+          "key": "manual"
+        },
+        {
+          "id": "alpha",
+          "key": "alpha"
+        }
+      ]
+    },
+    {
+      "page": "debug",
+      "id": "fpsCounter",
+      "label": "f.fpsCounter",
+      "icon": "Chart",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ]
+    },
+    {
+      "page": "debug",
+      "id": "framePlot",
+      "label": "f.framePlot",
+      "icon": "Waveform",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ]
+    }
+  ],
+  "previewOnly": true
+}
