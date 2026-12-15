@@ -32,6 +32,11 @@ FLAGS = [
     "-ffunction-sections",
     "-fdata-sections",
     "-fno-omit-frame-pointer",
+    # (no unwind tables: guest threads end with longjmp and the crash log walks rbp, so nothing unwinds through game
+    # code; they were ~6.5 MB of an image that must end below 0xEC00000, CE-105773-3. Validated on the console
+    # 2026-12-15 with the same objects stripped of .eh_frame)
+    "-fno-asynchronous-unwind-tables",
+    "-fno-unwind-tables",
     "-ffp-contract=off",
     "-mcx16",
     "-march=znver2",
