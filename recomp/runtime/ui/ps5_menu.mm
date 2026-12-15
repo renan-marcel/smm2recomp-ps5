@@ -70,7 +70,10 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 11, "settings.h's settings_bind numbering follows data::Bind");
+static_assert(menu_ps5::data::B_count == 21 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+                  menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
+                  menu_ps5::data::B_mod_smw_goal == 20,
+              "settings.c's settings_bind numbering (and ps5_mods.c's) follows data::Bind");
 struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied and written at each save)
     int load(menu_ps5::data::Bind b) override { return settings_bind_get(b); }
     void save(menu_ps5::data::Bind b, int v) override { settings_bind_set(b, v); }

@@ -876,6 +876,205 @@
     },
     {
       "page": "mods",
+      "id": "modShellJumps",
+      "label": "f.modShellJumps",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modShellJumps",
+      "bind": "mod_shell_jumps"
+    },
+    {
+      "page": "mods",
+      "id": "modPoundHop",
+      "label": "f.modPoundHop",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modPoundHop",
+      "bind": "mod_pound_hop"
+    },
+    {
+      "page": "mods",
+      "id": "modSpinCatch",
+      "label": "f.modSpinCatch",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modSpinCatch",
+      "bind": "mod_spin_catch"
+    },
+    {
+      "page": "mods",
+      "id": "modOnewayLedge",
+      "label": "f.modOnewayLedge",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modOnewayLedge",
+      "bind": "mod_oneway_ledge"
+    },
+    {
+      "page": "mods",
+      "id": "modFireClimb",
+      "label": "f.modFireClimb",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modFireClimb",
+      "bind": "mod_fire_climb"
+    },
+    {
+      "page": "mods",
+      "id": "modMuncher",
+      "label": "f.modMuncher",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsMoves",
+      "help": "h.modMuncher",
+      "bind": "mod_muncher"
+    },
+    {
+      "page": "mods",
+      "id": "modOverlapPipes",
+      "label": "f.modOverlapPipes",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsEditor",
+      "help": "h.modOverlapPipes",
+      "bind": "mod_overlap_pipes"
+    },
+    {
+      "page": "mods",
+      "id": "modLongDown",
+      "label": "f.modLongDown",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsLook",
+      "help": "h.modLongDown",
+      "bind": "mod_long_down"
+    },
+    {
+      "page": "mods",
+      "id": "modSmwGoal",
+      "label": "f.modSmwGoal",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsLook",
+      "help": "h.modSmwGoal",
+      "bind": "mod_smw_goal"
+    },
+    {
+      "page": "mods",
+      "id": "installed",
+      "label": "f.installed",
+      "icon": "List",
+      "type": "modlist",
+      "initial": "",
+      "options": [],
+      "restart": true
+    },
+    {
+      "page": "mods",
       "id": "modsCount",
       "label": "f.modsCount",
       "icon": "Mods",
@@ -889,17 +1088,18 @@
       "label": "f.order",
       "icon": "List",
       "type": "choice",
-      "initial": "manual",
+      "initial": "priority",
       "options": [
         {
-          "id": "manual",
-          "key": "manual"
+          "id": "priority",
+          "key": "priority"
         },
         {
           "id": "alpha",
           "key": "alpha"
         }
-      ]
+      ],
+      "bind": "mods_order"
     },
     {
       "page": "debug",

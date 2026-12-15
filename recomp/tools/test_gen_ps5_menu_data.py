@@ -57,6 +57,33 @@ with tempfile.TemporaryDirectory() as tmp:
         check(", B_none, " in field_line(text, fid), "%s: a preview until the title reads it" % fid)
     check(field_line(text, "speakers").endswith("B_none, 1, false},"), "speakers: no bind")
 
+    # the Mods tab (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 1)
+    MODS = [("modShellJumps", "B_mod_shell_jumps", "S_g_modsMoves"), ("modPoundHop", "B_mod_pound_hop", "S_g_modsMoves"),
+            ("modSpinCatch", "B_mod_spin_catch", "S_g_modsMoves"), ("modOnewayLedge", "B_mod_oneway_ledge", "S_g_modsMoves"),
+            ("modFireClimb", "B_mod_fire_climb", "S_g_modsMoves"), ("modMuncher", "B_mod_muncher", "S_g_modsMoves"),
+            ("modOverlapPipes", "B_mod_overlap_pipes", "S_g_modsEditor"), ("modLongDown", "B_mod_long_down", "S_g_modsLook"),
+            ("modSmwGoal", "B_mod_smw_goal", "S_g_modsLook")]
+    for fid, b, g in MODS:
+        ln = field_line(text, fid)
+        check(", T_mods, " in ln and "Type::Toggle" in ln and (", %s, 1, false}," % b) in ln, "%s: mods tab, %s: %r" % (fid, b, ln))
+        init = 1 if fid == "modSmwGoal" else 0
+        check(re.search(r"kOpt_%s, 2, %d, When::" % (fid, init), ln) is not None, "%s: starts %d" % (fid, init))
+        check((", %s, S_" % g) in ln and ", S_nil, false, false" not in ln.split(g)[-1][:12], "%s: group %s, a help: %r" % (fid, g, ln))
+    inst = field_line(text, "installed")
+    check(", T_mods, " in inst and "Type::ModList" in inst and inst.endswith("B_none, 1, true},"), "installed: modlist, restart: %r" % inst)
+    order = field_line(text, "order")
+    check("B_mods_order" in order and re.search(r"kOpt_order, 2, 0, When::", order), "order: bound, 2 options: %r" % order)
+    enum = re.search(r"enum Bind[^{]*\{([^}]*)\}", text)
+    names = [x.strip() for x in enum.group(1).split(",")] if enum else []
+    check(names[-12:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
+                          "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
+                          "B_mod_long_down", "B_mod_smw_goal", "B_count"], "the Bind order: %r" % names[-12:])
+    for lang in ("pt-BR", "en-US"):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        for k in ["h." + fid for fid, _, _ in MODS] + ["modsNone", "modsSummary", "g.modsMoves", "g.modsEditor", "g.modsLook",
+                                                     "f.installed", "priority", "alpha"]:
+            check(strings.get(k), "%s: %s" % (lang, k))
+
     # an unknown bind stops the generator, naming it
     menu = json.loads((src / "data/menu.json").read_text(encoding="utf-8"))
     next(f for f in menu["fields"] if f["id"] == "speakers")["bind"] = "nope"

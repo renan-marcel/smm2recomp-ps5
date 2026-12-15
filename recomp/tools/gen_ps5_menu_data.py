@@ -22,7 +22,7 @@ CELL = 448  # (the art shows at 249 units: sharp at 1080p, a little soft at 2160
 SPRITES = {"Display", "Upscale", "Frames", "Hdr", "Volume", "Microphone", "Waveform", "Language", "Text",
            "Controller", "Vibration", "Tag", "Mods", "List", "Chart"}
 TYPES = {"choice": "Choice", "toggle": "Toggle", "slider": "Slider", "meter": "Meter", "action": "Action",
-         "read": "Read", "future": "Future", "dynamic": "Dynamic"}
+         "read": "Read", "future": "Future", "dynamic": "Dynamic", "modlist": "ModList"}
 # fields drawn across both columns (the reference's #i-generation, #i-mic)
 FULL = {"generation", "mic"}
 
@@ -105,7 +105,8 @@ def reduce_cell(w, px, x0, size, cell):
 # the runtime settings a field may be bound to (runtime/settings.c settings_bind_get / _set): the order is the Bind
 # enum's, and settings.h's numbering - add only at the end
 BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "skip_intro", "show_memory", "show_fps",
-         "prompts", "menu_ab_swap"]
+         "prompts", "menu_ab_swap", "mods_order", "mod_shell_jumps", "mod_pound_hop", "mod_spin_catch", "mod_oneway_ledge",
+         "mod_fire_climb", "mod_muncher", "mod_overlap_pipes", "mod_long_down", "mod_smw_goal"]
 
 
 def main():
@@ -148,7 +149,7 @@ def main():
     L.append("inline constexpr const char *kStringKeys[S_count] = {" + ", ".join(c_str(k) for k in keys) + "};\n")
     L.append("enum Tab : uint8_t { " + ", ".join("T_" + t for t in tabs) + ", T_count };")
     L.append("inline constexpr Str kTabNames[T_count] = {" + ", ".join(names[t] for t in tabs) + "};\n")
-    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic };")
+    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic, ModList };")
     L.append("enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)")
     L.append("struct Option { const char *id; Str key; const char *badge; };")
     L.append("// the runtime setting a field reads and writes (B_none: a preview field, simulated)")
