@@ -217,5 +217,7 @@
   "h.modMuncher": "O Muncher só machuca quando o jogador entra 2 px nele, como no SMM1: um vão de um bloco entre colunas de Muncher pode ser atravessado até 2 px fora do centro. Inimigos e itens continuam vendo o bloco inteiro. Vale na hora.",
   "h.modOverlapPipes": "Canos podem se sobrepor a outros canos, no editor e nos cursos, como no SMM1 (o SMM2 recusa e considera o curso quebrado). Vale no próximo início de curso.",
   "h.modLongDown": "A fanfarra de morte toca até o fim ao cair num buraco, como no SMM1; o SMM2 a corta depois de um segundo e meio. Vale na hora.",
-  "h.modSmwGoal": "No estilo Super Mario World, depois da fanfarra da fita de chegada, um círculo preto fecha sobre o Mario com o som do SMW. Desligado: o fade do SMM2. Só em jogo de verdade, não no teste do editor. Vale na hora."
+  "h.modSmwGoal": "No estilo Super Mario World, depois da fanfarra da fita de chegada, um círculo preto fecha sobre o Mario com o som do SMW. Desligado: o fade do SMM2. Só em jogo de verdade, não no teste do editor. Vale na hora.",
+  "modsMove": "Quadrado e Triângulo: mover",
+  "modsFlip": "Ligar / desligar"
 }

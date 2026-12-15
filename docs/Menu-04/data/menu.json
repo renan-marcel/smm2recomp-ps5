@@ -912,7 +912,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsMoves",
       "help": "h.modPoundHop",
       "bind": "mod_pound_hop"
     },
@@ -933,7 +932,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsMoves",
       "help": "h.modSpinCatch",
       "bind": "mod_spin_catch"
     },
@@ -954,7 +952,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsMoves",
       "help": "h.modOnewayLedge",
       "bind": "mod_oneway_ledge"
     },
@@ -975,7 +972,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsMoves",
       "help": "h.modFireClimb",
       "bind": "mod_fire_climb"
     },
@@ -996,7 +992,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsMoves",
       "help": "h.modMuncher",
       "bind": "mod_muncher"
     },
@@ -1059,7 +1054,6 @@
           "key": "on"
         }
       ],
-      "group": "g.modsLook",
       "help": "h.modSmwGoal",
       "bind": "mod_smw_goal"
     },

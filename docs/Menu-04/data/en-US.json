@@ -217,5 +217,7 @@
   "h.modMuncher": "Munchers hurt the player 2 px inside them, as in SMM1: a one-tile gap between Muncher columns can be passed up to 2 px off centre. Enemies and items still meet the whole block. Immediately.",
   "h.modOverlapPipes": "Pipes may overlap other pipes, in the Course Maker and in courses, as in SMM1 (SMM2 refuses and treats the course as broken). From the next course start.",
   "h.modLongDown": "The death fanfare plays to its end after a pit fall, as in SMM1; SMM2 cuts it after a second and a half. Immediately.",
-  "h.modSmwGoal": "Super Mario World style courses: after the goal tape's fanfare a black circle closes on Mario with SMW's sound. Off: SMM2's own fade. Real play only, not the Course Maker's test play. Immediately."
+  "h.modSmwGoal": "Super Mario World style courses: after the goal tape's fanfare a black circle closes on Mario with SMW's sound. Off: SMM2's own fade. Real play only, not the Course Maker's test play. Immediately.",
+  "modsMove": "Square and Triangle: move",
+  "modsFlip": "On / off"
 }

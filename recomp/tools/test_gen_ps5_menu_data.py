@@ -68,7 +68,9 @@ with tempfile.TemporaryDirectory() as tmp:
         check(", T_mods, " in ln and "Type::Toggle" in ln and (", %s, 1, false}," % b) in ln, "%s: mods tab, %s: %r" % (fid, b, ln))
         init = 1 if fid == "modSmwGoal" else 0
         check(re.search(r"kOpt_%s, 2, %d, When::" % (fid, init), ln) is not None, "%s: starts %d" % (fid, init))
-        check((", %s, S_" % g) in ln and ", S_nil, false, false" not in ln.split(g)[-1][:12], "%s: group %s, a help: %r" % (fid, g, ln))
+        # (a group on its first field only: the header goes above it, the layout's rule)
+        grp = g if fid in ("modShellJumps", "modOverlapPipes", "modLongDown") else "S_nil"
+        check((", When::Always, %s, S_h_%s, " % (grp, fid)) in ln, "%s: group %s, a help: %r" % (fid, grp, ln))
     inst = field_line(text, "installed")
     check(", T_mods, " in inst and "Type::ModList" in inst and inst.endswith("B_none, 1, true},"), "installed: modlist, restart: %r" % inst)
     order = field_line(text, "order")

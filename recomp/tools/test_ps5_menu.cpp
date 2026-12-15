@@ -40,10 +40,27 @@ extern "C" uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h) {
 menu_ps5::Model &ps5_menu_model(void);  // runtime/ui/ps5_menu.mm (the tests' way in)
 // runtime/settings.c's bridge, faked: the settings in memory (never the player's file), the saves counted
 namespace data = menu_ps5::data;
-static int g_fake[16], g_fake_saves;
+static int g_fake[32], g_fake_saves;
 static uint64_t g_fake_mem;
-extern "C" int settings_bind_get(int b) { return b >= 0 && b < 16 ? g_fake[b] : 0; }
-extern "C" void settings_bind_set(int b, int v) { if (b >= 0 && b < 16) g_fake[b] = v; g_fake_saves++; }
+extern "C" int settings_bind_get(int b) { return b >= 0 && b < 32 ? g_fake[b] : 0; }
+extern "C" void settings_bind_set(int b, int v) { if (b >= 0 && b < 32) g_fake[b] = v; g_fake_saves++; }
+// runtime/usermods.c, faked: the player's folders in memory (never the player's mods/)
+extern "C" {
+#include "../runtime/usermods.h"
+}
+static UserMod g_um[4];
+static int g_um_n, g_um_scans;
+extern "C" void usermods_scan(void) { g_um_scans++; }
+extern "C" int usermods_count(void) { return g_um_n; }
+extern "C" bool usermods_get(int i, UserMod *out) { if (i < 0 || i >= g_um_n) return false; *out = g_um[i]; return true; }
+extern "C" void usermods_set_enabled(int i, bool on, char *off, size_t cap) {
+    if (i >= 0 && i < g_um_n) g_um[i].enabled = on;
+    if (off && cap) off[0] = 0;
+}
+extern "C" void usermods_move(int i, int d) {
+    if (i < 0 || i >= g_um_n || i + d < 0 || i + d >= g_um_n) return;
+    UserMod t = g_um[i]; g_um[i] = g_um[i + d], g_um[i + d] = t;
+}
 extern "C" uint64_t settings_bind_memory(void) { return g_fake_mem; }
 
 static int failures;
@@ -338,6 +355,44 @@ int main(int argc, char **argv) {
     m.set_catalog(data::kFigures, 3, "0000000000000001");
     m.set_tab(data::T_graphics);
     m.focus[0] = data::F_output, m.scroll[0] = 0;
+
+    // ---- the Mods tab (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 5): the game mods' switches, the
+    // installed folders' card and list, the real count
+    {
+        snprintf(g_um[0].id, sizeof g_um[0].id, "skin"), snprintf(g_um[0].name, sizeof g_um[0].name, "Skin do Mario");
+        snprintf(g_um[1].id, sizeof g_um[1].id, "music"), snprintf(g_um[1].name, sizeof g_um[1].name, "Músicas novas");
+        g_um[0].enabled = true, g_um[1].enabled = false, g_um_n = 2;
+        g_fake[data::B_mod_smw_goal] = 1, g_fake[data::B_mod_shell_jumps] = 1;
+        m.close(), m.open();  // (read again: the values and the folders)
+        CHECK(g_um_scans >= 1, "the folders scanned at the open");
+        m.val[data::F_locale] = 0;
+        m.set_tab(data::T_mods);
+        frame(1920, 1080);
+        shot(dir, "ps5_mods_1080p", 1920, 1080);
+        m.focus[data::T_mods] = data::F_installed, m.reveal();  // (the end of the tab: the list's card and the count)
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("1 de 2 ligados"), "installed: 1 of 2");
+        CHECK(ps5_menu_drew("3 de 11 ligados"), "Mods ativos: 2 game mods + 1 folder of 11");
+        CHECK(!ps5_menu_drew("Prévia") && ps5_menu_drew("Reinicia"), "Mods: no preview; the installed card restarts");
+        shot(dir, "ps5_mods_end_1080p", 1920, 1080);
+        m.activate(data::F_installed);
+        frame(1920, 1080);
+        CHECK(m.edit == menu_ps5::Model::Edit::Mods && ps5_menu_drew("Skin do Mario") && ps5_menu_drew("Músicas novas"),
+              "the list: both folders drawn");
+        CHECK(ps5_menu_drew("Quadrado e Triângulo: mover"), "the list says how to move");
+        shot(dir, "ps5_mods_list_1080p", 1920, 1080);
+        shot(dir, "ps5_mods_list_720p", 1280, 720);
+        m.cancel_edit();
+        g_um_n = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_mods);
+        m.focus[data::T_mods] = data::F_installed, m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("Nenhum mod em /app0/mods"), "no folders: the note");
+        g_fake[data::B_mod_smw_goal] = 0, g_fake[data::B_mod_shell_jumps] = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+    }
 
     // ---- the pad driver's way: touchpad + Options, the pointer, a click on a card, the popup, Confirmar
     send(0);  // (the shortcut arms on a sample without either: held since the start, it does nothing)

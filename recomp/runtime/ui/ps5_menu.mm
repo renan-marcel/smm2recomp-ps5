@@ -37,6 +37,7 @@ extern const unsigned int g_ps5_menu_figures_zst_len, g_ps5_menu_figures_bytes;
 int settings_bind_get(int bind);
 void settings_bind_set(int bind, int value);
 uint64_t settings_bind_memory(void);
+#include "../usermods.h"  // the player's installed mods (the Mods tab's list)
 #ifndef __APPLE__
 uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h);  // runtime/nvn/vulkan/imgui_glue.cpp
 #endif
@@ -78,11 +79,26 @@ struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied an
     int load(menu_ps5::data::Bind b) override { return settings_bind_get(b); }
     void save(menu_ps5::data::Bind b, int v) override { settings_bind_set(b, v); }
 };
+struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders in /app0/mods on the PS5)
+    int count() override { return usermods_count(); }
+    bool get(int i, char *name, size_t cap, bool *on) override {
+        UserMod m;
+        if (!usermods_get(i, &m)) return false;
+        snprintf(name, cap, "%s", m.name[0] ? m.name : m.id);
+        *on = m.enabled;
+        return true;
+    }
+    void set_enabled(int i, bool on) override { usermods_set_enabled(i, on, nullptr, 0); }
+    void move(int i, int d) override { usermods_move(i, d); }
+    void rescan() override { usermods_scan(); }
+};
 menu_ps5::Model &model() {
     static SettingsStore store;
+    static UsermodsList mods;
     static menu_ps5::Model *m = [] {
         menu_ps5::Model *n = new menu_ps5::Model;
         n->store = &store;
+        n->mods = &mods;
         n->sync();
         return n;
     }();
@@ -329,6 +345,22 @@ const char *option_text(int f, int i) {
     return i >= 0 && i < d.count ? tr(d.options[i].key) : tr(data::S_none);
 }
 
+// the Mods tab's counts: the installed folders enabled / all of them, and with the game's mod switches too
+void mods_count(int *on, int *all, bool with_game) {
+    *on = *all = 0;
+    if (g_model.mods) {
+        const int n = g_model.mods->count();
+        char name[96];
+        bool en = false;
+        for (int i = 0; i < n; i++)
+            if (g_model.mods->get(i, name, sizeof name, &en)) ++*all, *on += en;
+    }
+    if (with_game)
+        for (int f = 0; f < data::F_count; f++)
+            if (data::kFields[f].page == data::T_mods && data::kFields[f].type == data::Type::Toggle && data::kFields[f].bind != data::B_none)
+                ++*all, *on += g_model.val[f] == 1;
+}
+
 // ---- a card of the grid: label above; the yellow slab with the icon; the value after its type
 void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
     const int f = sl.f;
@@ -392,7 +424,21 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
         L.text(36, x0, cy, kInk, "100%", end - x0);
         break;
     }
-    case data::Type::Read: L.text(36, x0, cy, kInk, tr(data::S_allMods), right - x0); break;
+    case data::Type::Read: {  // (Mods ativos: the game mods switched on and the folders enabled, of all of them)
+        int on = 0, all = 0;
+        mods_count(&on, &all, true);
+        snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
+        L.text(36, x0, cy, kInk, buf, right - x0);
+        break;
+    }
+    case data::Type::ModList: {
+        int on = 0, all = 0;
+        mods_count(&on, &all, false);
+        if (all) snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
+        float end = all ? L.caret(right, cy) - 18 : right;
+        L.text(36, x0, cy, kInk, all ? buf : tr(data::S_modsNone), end - x0);
+        break;
+    }
     case data::Type::Action: {
         const char *t = action_text(f);
         float w = L.width(29, t) + 40;
@@ -649,9 +695,39 @@ void draw_slider(const Layout &L, ImDrawList *fg, float w, float h) {
     F.text(37 / kEm, sg.x + 609, y, kInk, tr(data::S_cancel), 250);
 }
 
+// the installed mods' list: the choice popup's look - a folder a row, its state as the row's badge; ✕ flips it,
+// □ / △ move it (priority order), ○ closes
+menu_ps5::Choice g_mod_rows[64];
+char g_mod_names[64][96];
+void draw_mods(const Layout &L, ImDrawList *fg, float w, float h) {
+    using namespace menu_ps5;
+    ChoiceState p = g_model.popup;
+    const int f = g_model.edit_f, n = p.count;
+    if (f < 0 || n > 64 || !g_model.mods) return;
+    for (int i = 0; i < n; i++) {
+        bool on = false;
+        if (!g_model.mods->get(g_model.mods_rows[i], g_mod_names[i], sizeof g_mod_names[i], &on)) g_mod_names[i][0] = 0;
+        g_mod_rows[i].label = g_mod_names[i];
+        g_mod_rows[i].badge = tr(on ? data::S_on : data::S_off);
+        drawn(g_mod_names[i]);
+    }
+    p.current = -1;  // (no "Atual" mark: each row says its own state)
+    Labels labels;
+    labels.current = "", labels.yes = tr(data::S_modsFlip), labels.no = tr(data::S_close);
+    drawChoice(*fg, L.tex, g_font_big ? g_font_big : ImGui::GetFont(), ImVec2(0, 0), ImVec2(w, h), L.o, L.s,
+               ImVec2(g_model.g.W, g_model.g.H), p, tr(data::kFields[f].label), data::kFields[f].icon, g_mod_rows, n, labels);
+    if (g_model.val[data::F_order] != 1) {
+        Layout F = L;
+        F.dl = fg;
+        const PopupGeo pg = popup_geo(g_model.g, n);
+        F.text(26, pg.x + 233, pg.y + 122, kInk, tr(data::S_modsMove), 680);
+    }
+}
+
 void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
     using namespace menu_ps5;
     if (L.tex && g_model.edit == Model::Edit::Choice) draw_choice(L, fg, w, h);
+    if (L.tex && g_model.edit == Model::Edit::Mods) draw_mods(L, fg, w, h);
     if (g_model.edit == Model::Edit::Slider) draw_slider(L, fg, w, h);
     if (g_model.pointer && L.tex) {  // the pointer last, over everything (Prompt 03)
         Model::Cursor c = g_model.cursor();
