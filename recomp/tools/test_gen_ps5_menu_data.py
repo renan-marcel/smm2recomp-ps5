@@ -50,8 +50,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check(len(rows) == 12 and rows[0].strip().startswith('{"auto"'), "gameLang: 12 options, auto first: %r" % rows[:1])
     for fid, b in (("reverb", "B_reverb"), ("movieAudio", "B_movie_audio"), ("muteBg", "B_mute_in_background"),
                    ("skipIntro", "B_skip_intro"), ("graph", "B_show_memory"), ("fpsCounter", "B_show_fps"),
-                   ("prompts", "B_prompts"), ("abSwap", "B_menu_ab_swap")):
+                   ):
         check(b in field_line(text, fid), "%s bound to %s" % (fid, b))
+    # (nothing in the PS5 title reads them yet - no prompt glyphs, game_in_play's weak default: previews, review 2026-12-15)
+    for fid in ("prompts", "abSwap"):
+        check(", B_none, " in field_line(text, fid), "%s: a preview until the title reads it" % fid)
     check(field_line(text, "speakers").endswith("B_none, 1, false},"), "speakers: no bind")
 
     # an unknown bind stops the generator, naming it

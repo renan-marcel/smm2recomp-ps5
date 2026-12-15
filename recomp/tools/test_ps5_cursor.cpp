@@ -407,8 +407,8 @@ int main() {
         CHECK(m->val[data::F_volume] == 150 && m->val[data::F_reverb] == 0 && m->val[data::F_movieAudio] == 1,
               "read at open: volume %d reverb %d movie %d", m->val[data::F_volume], m->val[data::F_reverb], m->val[data::F_movieAudio]);
         CHECK(st.saves == 0, "opening saves nothing: %d", st.saves);
-        pick(*m, data::F_prompts, 3);
-        CHECK(st.saves == 1 && st.last_bind == data::B_prompts && st.last_value == 3, "the list confirmed: saved once (%d, %d = %d)",
+        pick(*m, data::F_gameLang, 3);
+        CHECK(st.saves == 1 && st.last_bind == data::B_language && st.last_value == 3, "the list confirmed: saved once (%d, %d = %d)",
               st.saves, st.last_bind, st.last_value);
         act(*m, data::F_gameLang);
         CHECK(m->edit == Model::Edit::Choice && m->popup.count == 12, "the language list: 12");

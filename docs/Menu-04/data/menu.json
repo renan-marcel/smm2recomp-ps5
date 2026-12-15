@@ -732,8 +732,7 @@
           "id": "playstation",
           "key": "o.prompts.playstation"
         }
-      ],
-      "bind": "prompts"
+      ]
     },
     {
       "page": "controls",
@@ -751,8 +750,7 @@
           "id": "on",
           "key": "on"
         }
-      ],
-      "bind": "menu_ab_swap"
+      ]
     },
     {
       "page": "amiibo",
