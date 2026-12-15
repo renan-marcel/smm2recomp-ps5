@@ -185,9 +185,19 @@ struct Slot {
     Rect card;    // the card (the target); a header: its line
 };
 
+// Where a bound field's value lives (data::Field::bind): the runtime's settings in the title (ps5_menu.mm, over
+// runtime/settings.c), memory in the tests. A toggle is 0 / 1, a choice its option's index, a slider its value.
+struct Store {
+    virtual int load(data::Bind b) = 0;
+    virtual void save(data::Bind b, int v) = 0;  // (applied and written: a confirmed change only)
+    virtual ~Store() = default;
+};
+
 struct Model {
-    // ---- the values (in memory; the defaults again at each start of the process)
+    // ---- the values: a bound field's from the store at each open (sync), the preview's in memory (the defaults
+    // again at each start of the process)
     int16_t val[data::F_count];
+    Store *store = nullptr;       // (none: nothing read or saved)
     int figure = -1;              // the selected figure (catalog index); its id is amiibo_figure_id's value
     const data::Figure *catalog = data::kFigures;
     int ncatalog = (int)(sizeof data::kFigures / sizeof data::kFigures[0]);
@@ -464,7 +474,19 @@ struct Model {
     }
 
     // ---- opening and closing (the shortcut)
+    // the bound fields from the store, each within its field's range
+    void sync() {
+        if (!store) return;
+        for (int f = 0; f < data::F_count; f++) {
+            const data::Field &d = data::kFields[f];
+            if (d.bind == data::B_none) continue;
+            int v = store->load(d.bind), lo = 0, hi = d.count - 1;
+            if (d.type == data::Type::Slider) lo = d.min, hi = d.max;
+            val[f] = (int16_t)(v < lo ? lo : v > hi ? hi : v);
+        }
+    }
     void open() {
+        sync();
         open_ = true;
         cancel_edit();
         gen++;
@@ -498,6 +520,7 @@ struct Model {
     // ---- the values' rules
     void commit(int f, int v) {
         val[f] = (int16_t)v;
+        if (store && data::kFields[f].bind != data::B_none) store->save(data::kFields[f].bind, v);
         if (f == data::F_series) {  // (the filter: its first figure)
             int vis[16];
             figure = visible_figures(vis, 16) > 0 ? vis[0] : -1;
@@ -582,7 +605,10 @@ struct Model {
     }
     void slider_step(int d) {
         const data::Field &f = data::kFields[edit_f];
-        slider += d;
+        const int st = f.step > 1 ? f.step : 1, off = ((slider - f.min) % st + st) % st;
+        if (off && d > 0) slider += st - off;  // (off the grid, as a file may have it: to the next mark that way)
+        else if (off && d < 0) slider -= off;
+        else slider += d * st;
         if (slider < f.min) slider = f.min;
         if (slider > f.max) slider = f.max;
     }
@@ -591,7 +617,8 @@ struct Model {
         Rect t = slider_geo(g).track();
         float k = (x - t.x) / t.w;
         k = k < 0 ? 0 : k > 1 ? 1 : k;
-        slider = f.min + (int)lroundf(k * (f.max - f.min));
+        const int st = f.step > 1 ? f.step : 1;
+        slider = f.min + st * (int)lroundf(k * (f.max - f.min) / st);
     }
     void set_tab(int t) {
         t = (t + data::T_count) % data::T_count;
