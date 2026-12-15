@@ -61,6 +61,30 @@ static int option_index(int f, const char *id) {
     return -1;
 }
 
+// ---- the installed mods (ModList): folders in memory, recording what was asked
+struct FakeModList : ModList {
+    const char *names[8] = {"Zeta", "alpha", "Beta"};
+    bool on[8] = {false, true, false};
+    int n = 3, rescans = 0, sets = 0, moves = 0, last_i = -1, last_d = 0;
+    bool last_on = false;
+    int count() override { return n; }
+    bool get(int i, char *name, size_t cap, bool *o) override {
+        if (i < 0 || i >= n) return false;
+        snprintf(name, cap, "%s", names[i]);
+        *o = on[i];
+        return true;
+    }
+    void set_enabled(int i, bool o) override { if (i >= 0 && i < n) on[i] = o; sets++, last_i = i, last_on = o; }
+    void move(int i, int d) override {
+        moves++, last_i = i, last_d = d;
+        int j = i + d;
+        if (i < 0 || i >= n || j < 0 || j >= n) return;
+        const char *t = names[i]; names[i] = names[j], names[j] = t;
+        bool b = on[i]; on[i] = on[j], on[j] = b;
+    }
+    void rescan() override { rescans++; }
+};
+
 // ---- the settings a field is bound to (Store): a store in memory, counting what was saved
 struct FakeStore : Store {
     int v[data::B_count] = {};
@@ -451,6 +475,70 @@ int main() {
         CHECK(m->slider == 95, "100 - a step: %d", m->slider);
         m->confirm_edit();
         CHECK(st.v[data::B_volume] == 95, "the slider confirmed: saved %d", st.v[data::B_volume]);
+        delete m;
+    }
+    // ---- the installed mods' list (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 3)
+    {
+        FakeModList ml;
+        Model *m = new Model;
+        lay_tabs(*m);
+        m->mods = &ml;
+        m->open();
+        step(*m);  // (in sync: nothing held)
+        CHECK(ml.rescans == 1, "the folders read again at the open: %d", ml.rescans);
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::Mods && m->popup.cursor == 0 && m->popup.count == 3, "the list: open, on the first");
+        press(*m, pad::Down);
+        press(*m, pad::Cross);
+        CHECK(ml.last_i == 1 && !ml.last_on && ml.sets == 1, "cross on row 1: folder 1 off (%d, %d)", ml.last_i, ml.last_on);
+        CHECK(m->edit == Model::Edit::Mods, "the list stays open after a toggle");
+        press(*m, 0x8000);  // (Square: up)
+        CHECK(ml.moves == 1 && ml.last_i == 1 && ml.last_d == -1 && m->popup.cursor == 0, "square: moved up, the cursor follows (%d)",
+              m->popup.cursor);
+        CHECK(!strcmp(ml.names[0], "alpha"), "alpha first now: %s", ml.names[0]);
+        press(*m, 0x8000);
+        CHECK(ml.moves == 1, "square on the first: nothing (%d)", ml.moves);
+        press(*m, pad::Down), press(*m, pad::Down);
+        press(*m, 0x1000);  // (Triangle: down)
+        CHECK(ml.moves == 1 && m->popup.cursor == 2, "triangle on the last: nothing (%d, row %d)", ml.moves, m->popup.cursor);
+        press(*m, pad::Up);
+        press(*m, 0x1000);
+        CHECK(ml.moves == 2 && ml.last_i == 1 && ml.last_d == 1 && m->popup.cursor == 2, "triangle: moved down, followed");
+        press(*m, pad::Circle);
+        CHECK(m->edit == Model::Edit::None, "circle closes the list");
+
+        // alphabetical: shown sorted, the real folder acted on, no moving
+        FakeModList al;
+        m->mods = &al;
+        m->val[data::F_order] = 1;
+        act(*m, data::F_installed);
+        int rows[8], n = m->mods_shown(rows, 8);
+        CHECK(n == 3 && rows[0] == 1 && rows[1] == 2 && rows[2] == 0, "alpha, Beta, Zeta: %d %d %d", rows[0], rows[1], rows[2]);
+        press(*m, pad::Cross);
+        CHECK(al.last_i == 1 && !al.last_on, "row 0 (alpha) is folder 1: %d", al.last_i);
+        press(*m, 0x8000), press(*m, pad::Down), press(*m, 0x1000);
+        CHECK(al.moves == 0, "no moving in alphabetical order: %d", al.moves);
+        m->close();
+        CHECK(m->edit == Model::Edit::None && al.sets == 1, "closed with the list open: closed, nothing more (%d)", al.sets);
+
+        // a folder removed while the menu was closed
+        al.n = 1;
+        m->val[data::F_order] = 0;
+        m->open();
+        step(*m);  // (in sync: nothing held)
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::Mods && m->popup.count == 1 && m->popup.cursor == 0, "one folder left: %d", m->popup.count);
+        press(*m, pad::Down), press(*m, 0x1000), press(*m, 0x8000);
+        CHECK(al.moves == 0 && m->popup.cursor == 0, "nothing out of range");
+        m->cancel_edit();
+
+        // no folders, no list
+        al.n = 0;
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::None, "no folders: no list");
+        m->mods = nullptr;
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::None, "no ModList: no list");
         delete m;
     }
     printf("%s: %d checks, %d failed\n", failures ? "FAILED" : "all passed", checks, failures);

@@ -35,7 +35,8 @@ struct PadSample {
 
 namespace pad {  // scePad's bits (platform/ps5/ps5_abi.h)
 constexpr uint32_t R3 = 0x0004, Options = 0x0008, Up = 0x0010, Right = 0x0020, Down = 0x0040, Left = 0x0080,
-                   L1 = 0x0400, R1 = 0x0800, Circle = 0x2000, Cross = 0x4000, Touch = 0x100000;
+                   L1 = 0x0400, R1 = 0x0800, Triangle = 0x1000, Circle = 0x2000, Cross = 0x4000, Square = 0x8000,
+                   Touch = 0x100000;
 constexpr uint32_t Dpad = Up | Right | Down | Left;
 }  // namespace pad
 
@@ -193,11 +194,25 @@ struct Store {
     virtual ~Store() = default;
 };
 
+// The player's installed mods (the Mods tab's list): runtime/usermods.h in the title (ps5_menu.mm), memory in the tests.
+// In priority order (the last one wins); a toggle or a move is applied and written at once, as on the desktop.
+struct ModList {
+    virtual int count() = 0;
+    virtual bool get(int i, char *name, size_t cap, bool *on) = 0;
+    virtual void set_enabled(int i, bool on) = 0;
+    virtual void move(int i, int delta) = 0;
+    virtual void rescan() = 0;  // (at each open: folders come and go over FTP)
+    virtual ~ModList() = default;
+};
+
 struct Model {
     // ---- the values: a bound field's from the store at each open (sync), the preview's in memory (the defaults
     // again at each start of the process)
     int16_t val[data::F_count];
     Store *store = nullptr;       // (none: nothing read or saved)
+    ModList *mods = nullptr;      // (none: the installed-mods card has nothing to open)
+    int mods_rows[64];            // the list's rows: folder indices in the order shown
+    int mods_n = 0;
     int figure = -1;              // the selected figure (catalog index); its id is amiibo_figure_id's value
     const data::Figure *catalog = data::kFigures;
     int ncatalog = (int)(sizeof data::kFigures / sizeof data::kFigures[0]);
@@ -216,7 +231,7 @@ struct Model {
     unsigned gen = 0;             // changes with the tab, an edit, the opening: a press across it is void
 
     // ---- the editors: the choice popup (Prompt 02) and the slider's
-    enum class Edit : uint8_t { None, Choice, Slider };
+    enum class Edit : uint8_t { None, Choice, Slider, Mods };  // (Mods: the installed list, on popup's cursor and rows)
     Edit edit = Edit::None;
     int edit_f = -1;
     ChoiceState popup;
@@ -428,11 +443,11 @@ struct Model {
 
     // ---- the targets under the pointer: an editor's alone while one is open (it blocks the panel)
     template <class F> void each_target(F &&fn) const {
-        if (edit == Edit::Choice) {
+        if (edit == Edit::Choice || edit == Edit::Mods) {
             const int n = popup.count, rows = popup_rows(n);
             PopupGeo p = popup_geo(g, n);
             for (int j = 0; j < rows; j++) fn(Target{int(Kind::Row) * 1000 + popup.first + j, Kind::Row, popup.first + j, p.row(j)});
-            fn(Target{int(Kind::Confirm) * 1000, Kind::Confirm, 0, p.confirm()});
+            if (edit == Edit::Choice) fn(Target{int(Kind::Confirm) * 1000, Kind::Confirm, 0, p.confirm()});
             fn(Target{int(Kind::Cancel) * 1000, Kind::Cancel, 0, p.cancel()});
             if (n > rows) {
                 fn(Target{int(Kind::ScrollUp) * 1000, Kind::ScrollUp, 0, popup_scroll_up(g, n)});
@@ -487,6 +502,7 @@ struct Model {
     }
     void open() {
         sync();
+        if (mods) mods->rescan();
         open_ = true;
         cancel_edit();
         gen++;
@@ -553,6 +569,10 @@ struct Model {
         switch (d.type) {
         case data::Type::Toggle: commit(f, 1 - val[f]); break;
         case data::Type::Action: action(f); break;
+        case data::Type::ModList:
+            mods_n = mods ? mods_shown(mods_rows, 64) : 0;
+            if (mods_n > 0 && popup.open(f, 0, mods_n)) edit = Edit::Mods, edit_f = f, gen++, popup_moved = row_picked = false;
+            break;
         case data::Type::Slider:
             edit = Edit::Slider, edit_f = f, slider = val[f], gen++;
             popup_moved = false;
@@ -589,6 +609,47 @@ struct Model {
             commit(edit_f, slider);
         }
         end_edit();
+    }
+    // ---- the installed mods' list: the rows in the order shown (Ordem: 0 priority, 1 alphabetical, a stable sort by
+    // name, case aside); a toggle or a move acts on the folder under the cursor at once
+    int mods_shown(int *rows, int cap) {
+        int n = mods ? mods->count() : 0;
+        if (n > cap) n = cap;
+        if (n < 0) n = 0;
+        static char names[64][96];
+        for (int i = 0; i < n; i++) {
+            bool on = false;
+            rows[i] = i;
+            if (!mods->get(i, names[i % 64], sizeof names[0], &on)) names[i % 64][0] = 0;
+        }
+        if (val[data::F_order] == 1)
+            for (int i = 1; i < n; i++)  // (insertion: stable)
+                for (int j = i; j > 0 && name_less(names[rows[j] % 64], names[rows[j - 1] % 64]); j--) {
+                    int t = rows[j]; rows[j] = rows[j - 1], rows[j - 1] = t;
+                }
+        return n;
+    }
+    static bool name_less(const char *a, const char *b) {
+        for (;; a++, b++) {
+            int x = (*a >= 'A' && *a <= 'Z') ? *a + 32 : (unsigned char)*a, y = (*b >= 'A' && *b <= 'Z') ? *b + 32 : (unsigned char)*b;
+            if (x != y || !x) return x < y;
+        }
+    }
+    void mods_toggle() {
+        if (edit != Edit::Mods || !mods || popup.cursor < 0 || popup.cursor >= mods_n) return;
+        char name[96];
+        bool on = false;
+        const int i = mods_rows[popup.cursor];
+        if (mods->get(i, name, sizeof name, &on)) mods->set_enabled(i, !on);
+    }
+    void mods_move(int d) {
+        if (edit != Edit::Mods || !mods || val[data::F_order] == 1) return;  // (alphabetical: the order isn't shown)
+        const int c = popup.cursor;
+        if (c < 0 || c >= mods_n || c + d < 0 || c + d >= mods_n) return;
+        mods->move(mods_rows[c], d);
+        mods_n = mods_shown(mods_rows, 64);
+        int v = 0;
+        popup.handle(d < 0 ? Command::Up : Command::Down, v);  // (the cursor follows the folder; the view scrolls)
     }
     void cancel_edit() {
         if (edit == Edit::Choice) { int v = 0; popup.handle(Command::Cancel, v); }
@@ -669,6 +730,10 @@ struct Model {
             if (editing()) cancel_edit();
             return;
         }
+        if (edit == Edit::Mods && (down & (pad::Square | pad::Triangle))) {
+            press = Press();
+            mods_move((down & pad::Square) ? -1 : 1);
+        }
         if (down & pad::Dpad) {
             press = Press();
             dpad(down);
@@ -688,7 +753,8 @@ struct Model {
                 if (hover.kind == Kind::Track) slider_at(px);  // (the click on the track sets it; a drag follows)
             }
         } else if ((down & pad::Cross) && !pointer) {
-            if (editing()) confirm_edit();  // (the focus leads: cross confirms on its press)
+            if (edit == Edit::Mods) mods_toggle();  // (the list stays: one folder after another)
+            else if (editing()) confirm_edit();  // (the focus leads: cross confirms on its press)
             else activate(focus[tab]);
         }
         activation_held = (b & (pad::Touch | pad::R3 | pad::Cross)) != 0;
@@ -824,7 +890,10 @@ struct Model {
         case Kind::PrevTab: set_tab(tab - 1); break;
         case Kind::NextTab: set_tab(tab + 1); break;
         case Kind::Item: focus[tab] = t.index; activate(t.index); break;
-        case Kind::Row: popup.cursor = t.index, row_picked = true; break;  // (the pending choice: Confirmar applies it)
+        case Kind::Row:
+            popup.cursor = t.index, row_picked = true;  // (the pending choice: Confirmar applies it)
+            if (edit == Edit::Mods) mods_toggle();      // (the list: a click flips the folder)
+            break;
         case Kind::Confirm: confirm_edit(); break;
         case Kind::Cancel: cancel_edit(); break;
         case Kind::ScrollUp: popup_scroll(-1); break;
@@ -848,7 +917,7 @@ struct Model {
         stick_wait_neutral = true;
         if (fingers > 0) touch_wait_lift = true;
         touch_ref = false;
-        if (edit == Edit::Choice) {
+        if (edit == Edit::Choice || edit == Edit::Mods) {
             int v = 0;
             if (down & pad::Up) popup.handle(Command::Up, v);
             else if (down & pad::Down) popup.handle(Command::Down, v);
