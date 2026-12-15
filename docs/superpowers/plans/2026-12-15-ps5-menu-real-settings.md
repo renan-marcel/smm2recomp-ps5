@@ -42,7 +42,7 @@ no WSL.
 
 ---
 
-### Tarefa 1: dados e gerador (bind, passo, reinício, campos novos)
+### Task 1: dados e gerador (bind, passo, reinício, campos novos)
 
 **Arquivos:**
 - Alterar: `docs/Menu-04/data/menu.json`, `docs/Menu-04/data/pt-BR.json`, `docs/Menu-04/data/en-US.json`
@@ -86,7 +86,7 @@ no WSL.
 - [ ] **Passo 5:** o teste do gerador passa, e regenerar duas vezes dá saída idêntica (`cmp`).
 - [ ] **Passo 6:** commit dos dados, do gerador, do `.inc` e do teste.
 
-### Tarefa 2: o modelo lê e grava pelo `Store`
+### Task 2: o modelo lê e grava pelo `Store`
 
 **Arquivos:**
 - Alterar: `recomp/runtime/ui/ps5menu/MenuModel.hpp`
@@ -122,7 +122,7 @@ no WSL.
 - [ ] **Passo 4:** `test_ps5_cursor` passa inteiro (os 93 anteriores e os novos).
 - [ ] **Passo 5:** commit.
 
-### Tarefa 3: a ponte com o `g_settings`, os selos e o HUD real
+### Task 3: a ponte com o `g_settings`, os selos e o HUD real
 
 **Arquivos:**
 - Alterar: `recomp/runtime/settings.c`, `recomp/runtime/settings.h`
@@ -167,7 +167,7 @@ no WSL.
   - Revisar as capturas do Áudio, do Jogo e do HUD em `build/ps5shots5`.
 - [ ] **Passo 5:** commit.
 
-### Tarefa 4: build do PS5, tamanho, console e documentação
+### Task 4: build do PS5, tamanho, console e documentação
 
 **Arquivos:**
 - Alterar: `docs/superpowers/plans/2026-12-08-ps5-port.md` (5B: etapa 1 feita, com os números da build)
