@@ -264,7 +264,7 @@ uint64_t plat_memory_used(uint64_t *left)
     size_t available = 0, configured = 0;
     (void)sceKernelAvailableFlexibleMemorySize(&available);
     (void)sceKernelConfiguredFlexibleMemorySize(&configured);
-    *left = available;
+    if (left) *left = available;  // (NULL: the caller wants only the use)
     return configured > available ? configured - available : 0;
 }
 

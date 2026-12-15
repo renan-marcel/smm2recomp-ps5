@@ -15,7 +15,12 @@
 // LARECOMP_SETTINGS=<path>: another settings file (test runs never touch the player's larecomp.ini)
 static const char *settings_file(void) {
     const char *e = getenv("LARECOMP_SETTINGS");
+#ifdef __PROSPERO__
+    // (the PS5 title's working directory isn't its folder: the file beside the runtime's log, in /app0)
+    return e && *e ? e : "/app0/" GAME_SETTINGS;
+#else
     return e && *e ? e : GAME_SETTINGS;
+#endif
 }
 
 Settings g_settings = {
@@ -32,7 +37,11 @@ Settings g_settings = {
     .tracker = true,
     .chaos_letters = CHAOS_LETTERS_MAP,
     .diff_damage = 1.0f,
+#ifdef __PROSPERO__
+    .upscaler = UPSCALE_BILINEAR,  // (the PS5: FSR 1 isn't validated there - its shader crashed glslang, plan 5B)
+#else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
+#endif
     .frame_gen = FRAMEGEN_OFF,
 };
 
@@ -119,6 +128,9 @@ void settings_load(void) {
                                   (n >= 1 && n <= 4) ? n : n > 4 ? 4 : RES_MATCH;  // (5x-8x were removed)
         }
         else if (!strcmp(key, "upscaler")) g_settings.upscaler = !strcmp(val, "bilinear") ? UPSCALE_BILINEAR : UPSCALE_SHARP;  // (metalfx / fsr1: this OS's)
+#ifdef __PROSPERO__
+        if (g_settings.upscaler != UPSCALE_BILINEAR) g_settings.upscaler = UPSCALE_BILINEAR;  // (PS5: bilinear only, as above)
+#endif
         else if (!strcmp(key, "present")) g_settings.present = !strcmp(val, "vsync") ? PRESENT_VSYNC : PRESENT_LOW_LATENCY;
         else if (!strcmp(key, "frame_gen"))
             g_settings.frame_gen = !strcmp(val, "120") ? FRAMEGEN_120 : !strcmp(val, "replay") ? FRAMEGEN_REPLAY : FRAMEGEN_OFF;
@@ -265,4 +277,7 @@ void settings_bind_set(int bind, int v) {
     }
     settings_save();
 }
-uint64_t settings_bind_memory(void) { return plat_memory_used(NULL); }
+uint64_t settings_bind_memory(void) {
+    uint64_t left = 0;  // (some platforms write it unasked)
+    return plat_memory_used(&left);
+}
