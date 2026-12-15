@@ -49,6 +49,8 @@ int ps5_menu_focus(void);
 // The HUD (Prompt 04 §7: Jogo > Gráfico de memória, Depuração > Contador de FPS) is on: the presenter draws a frame
 // while the menu is closed too (ps5_menu_frame then draws the HUD alone).
 bool ps5_menu_hud_active(void);
+// For tests: the last ps5_menu_frame drew this text (whole, as one call drew it).
+bool ps5_menu_drew(const char *text);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,7 @@
 // User settings (larecomp.ini next to the executable's working directory), edited from the in-game menu.
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 
 enum { ASPECT_UNLOCKED = 0, ASPECT_ORIGINAL = 1 };
 enum { RES_MATCH = 0, /* 1..8 = 1x..8x */ RES_DYNAMIC = 9, RES_Q75 = 10, RES_Q25 = 11, RES_Q50 = 12 };
@@ -97,3 +98,11 @@ void settings_save(void);
 const char *settings_language(void);
 // That code's name for the menu ("Spanish")
 const char *settings_language_name(void);
+// The PS5 menu's settings cards (runtime/ui/ps5_menu.mm, docs/Menu-04/data/menu.json "bind"): a setting by number -
+// 1 volume (percent), 2 reverb, 3 movie_audio, 4 mute_in_background, 5 language (LANG_*), 6 skip_intro,
+// 7 show_memory, 8 show_fps, 9 prompts (PROMPTS_*), 10 menu_ab_swap (the generator's BINDS order: add only at the
+// end). _set applies the value, kept within its range, and saves the settings file; an unknown number does nothing.
+int settings_bind_get(int bind);
+void settings_bind_set(int bind, int value);
+// The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
+uint64_t settings_bind_memory(void);

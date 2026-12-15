@@ -4,9 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "hle.h"
 #include "input_bind.h"
+#include "platform.h"
 
 #define SETTINGS_FILE settings_file()
 
@@ -227,3 +229,40 @@ void settings_save(void) {
 }
 
 bool settings_ahead_fast(void) { return g_settings.ahead_fast; }  // (nvn/shader_ahead.c: C callers without the struct)
+
+// ---- the PS5 menu's settings cards (settings.h: the numbers)
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+int settings_bind_get(int bind) {
+    Settings *s = &g_settings;
+    switch (bind) {
+    case 1: return (int)lroundf(s->volume * 100);
+    case 2: return s->reverb;
+    case 3: return s->movie_audio;
+    case 4: return s->mute_in_background;
+    case 5: return s->language;
+    case 6: return s->skip_intro;
+    case 7: return s->show_memory;
+    case 8: return s->show_fps;
+    case 9: return s->prompts;
+    case 10: return s->menu_ab_swap;
+    default: return 0;
+    }
+}
+void settings_bind_set(int bind, int v) {
+    Settings *s = &g_settings;
+    switch (bind) {
+    case 1: s->volume = clampi(v, 0, 200) / 100.0f; break;
+    case 2: s->reverb = v != 0; break;
+    case 3: s->movie_audio = v != 0; break;
+    case 4: s->mute_in_background = v != 0; break;
+    case 5: s->language = clampi(v, LANG_AUTO, N_LANGUAGES - 1); break;
+    case 6: s->skip_intro = v != 0; break;
+    case 7: s->show_memory = v != 0; break;
+    case 8: s->show_fps = v != 0; break;
+    case 9: s->prompts = clampi(v, PROMPTS_AUTO, PROMPTS_PLAYSTATION); break;
+    case 10: s->menu_ab_swap = v != 0; break;
+    default: return;
+    }
+    settings_save();
+}
+uint64_t settings_bind_memory(void) { return plat_memory_used(NULL); }
