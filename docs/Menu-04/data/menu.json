@@ -421,11 +421,69 @@
       "label": "f.volume",
       "icon": "Volume",
       "type": "slider",
-      "initial": 80,
+      "initial": 100,
       "options": [],
       "min": 0,
-      "max": 100,
-      "step": 1
+      "max": 200,
+      "step": 5,
+      "bind": "volume"
+    },
+    {
+      "page": "audio",
+      "id": "reverb",
+      "label": "f.reverb",
+      "icon": "Volume",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "reverb"
+    },
+    {
+      "page": "audio",
+      "id": "movieAudio",
+      "label": "f.movieAudio",
+      "icon": "Volume",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "movie_audio"
+    },
+    {
+      "page": "audio",
+      "id": "muteBg",
+      "label": "f.muteBg",
+      "icon": "Volume",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "mute_in_background"
     },
     {
       "page": "audio",
@@ -500,25 +558,59 @@
       "label": "f.gameLang",
       "icon": "Language",
       "type": "choice",
-      "initial": "pt-BR",
+      "initial": "auto",
       "options": [
         {
-          "id": "pt-BR",
-          "key": "o.pt-BR"
+          "id": "auto",
+          "key": "o.lang.auto"
+        },
+        {
+          "id": "ja",
+          "key": "o.lang.ja"
         },
         {
           "id": "en-US",
-          "key": "o.en-US"
+          "key": "o.lang.en-US"
         },
         {
           "id": "es",
-          "key": "o.es"
+          "key": "o.lang.es"
         },
         {
           "id": "fr",
-          "key": "o.fr"
+          "key": "o.lang.fr"
+        },
+        {
+          "id": "de",
+          "key": "o.lang.de"
+        },
+        {
+          "id": "it",
+          "key": "o.lang.it"
+        },
+        {
+          "id": "nl",
+          "key": "o.lang.nl"
+        },
+        {
+          "id": "ru",
+          "key": "o.lang.ru"
+        },
+        {
+          "id": "ko",
+          "key": "o.lang.ko"
+        },
+        {
+          "id": "zh-CN",
+          "key": "o.lang.zh-CN"
+        },
+        {
+          "id": "zh-TW",
+          "key": "o.lang.zh-TW"
         }
-      ]
+      ],
+      "bind": "language",
+      "restart": true
     },
     {
       "page": "game",
@@ -554,7 +646,28 @@
           "id": "on",
           "key": "on"
         }
-      ]
+      ],
+      "bind": "show_memory"
+    },
+    {
+      "page": "game",
+      "id": "skipIntro",
+      "label": "f.skipIntro",
+      "icon": "Text",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "skip_intro",
+      "restart": true
     },
     {
       "page": "game",
@@ -594,6 +707,52 @@
       "min": 0,
       "max": 100,
       "step": 1
+    },
+    {
+      "page": "controls",
+      "id": "prompts",
+      "label": "f.prompts",
+      "icon": "Controller",
+      "type": "choice",
+      "initial": "auto",
+      "options": [
+        {
+          "id": "auto",
+          "key": "o.prompts.auto"
+        },
+        {
+          "id": "nintendo",
+          "key": "o.prompts.nintendo"
+        },
+        {
+          "id": "xbox",
+          "key": "o.prompts.xbox"
+        },
+        {
+          "id": "playstation",
+          "key": "o.prompts.playstation"
+        }
+      ],
+      "bind": "prompts"
+    },
+    {
+      "page": "controls",
+      "id": "abSwap",
+      "label": "f.abSwap",
+      "icon": "Controller",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "menu_ab_swap"
     },
     {
       "page": "amiibo",
@@ -760,7 +919,8 @@
           "id": "on",
           "key": "on"
         }
-      ]
+      ],
+      "bind": "show_fps"
     },
     {
       "page": "debug",

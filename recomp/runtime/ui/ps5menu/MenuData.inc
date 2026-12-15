@@ -4,7 +4,7 @@ namespace menu_ps5 {
 namespace data {
 
 enum Str : uint16_t {
-    S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug, S_title, S_preview, S_tabs, S_choose, S_cancel, S_ok, S_current, S_close, S_open, S_off, S_on, S_future, S_memory, S_displayGroup, S_motion, S_filters, S_details, S_sim, S_all, S_none, S_empty, S_ready, S_seeking, S_mounted, S_read, S_removed, S_inactive, S_scan, S_finish, S_stop, S_random, S_touch, S_remove, S_value, S_control, S_noImage, S_noFigure, S_previous, S_next, S_nextRow, S_prevRow, S_reader, S_aHelp, S_scroll, S_fixed, S_scaleNote, S_simNote, S_allMods, S_audioIn, S_std, S_other, S_manual, S_alpha, S_volZero, S_sample, S_pending, S_tagOff, S_tapHelp, S_uidHelp, S_autoHelp, S_shuffleHelp, S_seriesHelp, S_emHelp, S_searchHelp, S_removeHelp, S_manualHelp, S_o_720p, S_o_1080p, S_o_1440p, S_o_2160p, S_f_output, S_o_scale33, S_o_scale50, S_o_scale58, S_o_scale67, S_o_scale75, S_o_scale83, S_o_scale92, S_o_scale100, S_f_internal, S_o_tv, S_o_handheld, S_f_profile, S_o_upOff, S_o_AMD_FSR_3_1, S_o_V_Upscale, S_o_Bilinear, S_f_upscaler, S_f_sharpness, S_f_hdr, S_o_to60, S_o_to120, S_f_generation, S_o_MihawkGen, S_o_FSR_3_1_Frame_Generation__AMD_FidelityFX_, S_o_ZeroFG, S_o_FidelityFX_Optical_Flow, S_o_MAKO_FG, S_f_fgMethod, S_o_2x, S_o_3x, S_o_4x, S_o_5x, S_o_6x, S_o_7x, S_o_8x, S_f_multiple, S_o_fps30, S_o_fps60, S_o_fps90, S_o_fps120, S_o_fps144, S_o_fps165, S_o_fps240, S_o_unlimited, S_f_limit, S_o_Catmull_Rom, S_o_Lanczos, S_o_Auto, S_f_scaleFilter, S_o_Lottes_aperture_grille, S_o_Lottes_consumer_TV, S_o_Hyllian_Fast, S_o_zfast_CRT, S_f_crt, S_o_2_, S_o_4_, S_o_8_, S_o_16_, S_f_aniso, S_f_volume, S_o_stereo, S_o_5_1, S_o_Mono, S_f_speakers, S_f_mic, S_f_micGain, S_f_level, S_o_pt_BR, S_o_en_US, S_o_es, S_o_fr, S_f_gameLang, S_f_locale, S_f_graph, S_f_size, S_f_map, S_f_vibration, S_o_orbit, S_o_polar, S_f_amiibo_emulation, S_f_series, S_f_figure, S_f_surprise_me, S_f_random_tag_id, S_f_touch_when_the_game_asks, S_f_touch_remove, S_f_simulate, S_f_modsCount, S_f_order, S_f_fpsCounter, S_f_framePlot, S_hudMemory,
+    S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug, S_title, S_preview, S_tabs, S_choose, S_cancel, S_ok, S_current, S_close, S_open, S_off, S_on, S_future, S_memory, S_displayGroup, S_motion, S_filters, S_details, S_sim, S_all, S_none, S_empty, S_ready, S_seeking, S_mounted, S_read, S_removed, S_inactive, S_scan, S_finish, S_stop, S_random, S_touch, S_remove, S_value, S_control, S_noImage, S_noFigure, S_previous, S_next, S_nextRow, S_prevRow, S_reader, S_aHelp, S_scroll, S_fixed, S_scaleNote, S_simNote, S_allMods, S_audioIn, S_std, S_other, S_manual, S_alpha, S_volZero, S_sample, S_pending, S_tagOff, S_tapHelp, S_uidHelp, S_autoHelp, S_shuffleHelp, S_seriesHelp, S_emHelp, S_searchHelp, S_removeHelp, S_manualHelp, S_o_720p, S_o_1080p, S_o_1440p, S_o_2160p, S_f_output, S_o_scale33, S_o_scale50, S_o_scale58, S_o_scale67, S_o_scale75, S_o_scale83, S_o_scale92, S_o_scale100, S_f_internal, S_o_tv, S_o_handheld, S_f_profile, S_o_upOff, S_o_AMD_FSR_3_1, S_o_V_Upscale, S_o_Bilinear, S_f_upscaler, S_f_sharpness, S_f_hdr, S_o_to60, S_o_to120, S_f_generation, S_o_MihawkGen, S_o_FSR_3_1_Frame_Generation__AMD_FidelityFX_, S_o_ZeroFG, S_o_FidelityFX_Optical_Flow, S_o_MAKO_FG, S_f_fgMethod, S_o_2x, S_o_3x, S_o_4x, S_o_5x, S_o_6x, S_o_7x, S_o_8x, S_f_multiple, S_o_fps30, S_o_fps60, S_o_fps90, S_o_fps120, S_o_fps144, S_o_fps165, S_o_fps240, S_o_unlimited, S_f_limit, S_o_Catmull_Rom, S_o_Lanczos, S_o_Auto, S_f_scaleFilter, S_o_Lottes_aperture_grille, S_o_Lottes_consumer_TV, S_o_Hyllian_Fast, S_o_zfast_CRT, S_f_crt, S_o_2_, S_o_4_, S_o_8_, S_o_16_, S_f_aniso, S_f_volume, S_o_stereo, S_o_5_1, S_o_Mono, S_f_speakers, S_f_mic, S_f_micGain, S_f_level, S_o_pt_BR, S_o_en_US, S_o_es, S_o_fr, S_f_gameLang, S_f_locale, S_f_graph, S_f_size, S_f_map, S_f_vibration, S_o_orbit, S_o_polar, S_f_amiibo_emulation, S_f_series, S_f_figure, S_f_surprise_me, S_f_random_tag_id, S_f_touch_when_the_game_asks, S_f_touch_remove, S_f_simulate, S_f_modsCount, S_f_order, S_f_fpsCounter, S_f_framePlot, S_hudMemory, S_f_reverb, S_f_movieAudio, S_f_muteBg, S_f_skipIntro, S_f_prompts, S_f_abSwap, S_o_lang_auto, S_o_lang_ja, S_o_lang_en_US, S_o_lang_es, S_o_lang_fr, S_o_lang_de, S_o_lang_it, S_o_lang_nl, S_o_lang_ru, S_o_lang_ko, S_o_lang_zh_CN, S_o_lang_zh_TW, S_o_prompts_auto, S_o_prompts_nintendo, S_o_prompts_xbox, S_o_prompts_playstation, S_stampPreview, S_stampRestart,
     S_count, S_nil = 0xFFFF
 };
 // [key][0] pt-BR, [1] en-US (NULL: not translated - pt-BR is drawn, and the absence logged once)
@@ -179,8 +179,32 @@ inline constexpr const char *kStrings[S_count][2] = {
     {"Contador de FPS", "FPS counter"},  // f.fpsCounter
     {"Tempo por quadro", "Frame time"},  // f.framePlot
     {"Mem\xc3""\xb3""ria", "Memory"},  // hudMemory
+    {"Reverbera\xc3""\xa7""\xc3""\xa3""o", "Reverb"},  // f.reverb
+    {"\xc3""\x81""udio dos v\xc3""\xad""deos", "Movie audio"},  // f.movieAudio
+    {"Silenciar em segundo plano", "Mute in background"},  // f.muteBg
+    {"Pular introdu\xc3""\xa7""\xc3""\xa3""o", "Skip intro"},  // f.skipIntro
+    {"\xc3""\x8d""cones dos bot\xc3""\xb5""es", "Button icons"},  // f.prompts
+    {"A e B trocados nos menus", "A and B swapped in menus"},  // f.abSwap
+    {"Autom\xc3""\xa1""tico", "Auto"},  // o.lang.auto
+    {"Japon\xc3""\xaa""s", "Japanese"},  // o.lang.ja
+    {"Ingl\xc3""\xaa""s", "English"},  // o.lang.en-US
+    {"Espanhol", "Spanish"},  // o.lang.es
+    {"Franc\xc3""\xaa""s", "French"},  // o.lang.fr
+    {"Alem\xc3""\xa3""o", "German"},  // o.lang.de
+    {"Italiano", "Italian"},  // o.lang.it
+    {"Holand\xc3""\xaa""s", "Dutch"},  // o.lang.nl
+    {"Russo", "Russian"},  // o.lang.ru
+    {"Coreano", "Korean"},  // o.lang.ko
+    {"Chin\xc3""\xaa""s (simplificado)", "Chinese (Simplified)"},  // o.lang.zh-CN
+    {"Chin\xc3""\xaa""s (tradicional)", "Chinese (Traditional)"},  // o.lang.zh-TW
+    {"Autom\xc3""\xa1""tico", "Auto"},  // o.prompts.auto
+    {"Nintendo", "Nintendo"},  // o.prompts.nintendo
+    {"Xbox", "Xbox"},  // o.prompts.xbox
+    {"PlayStation", "PlayStation"},  // o.prompts.playstation
+    {"Pr\xc3""\xa9""via", "Preview"},  // stampPreview
+    {"Reinicia", "Restart"},  // stampRestart
 };
-inline constexpr const char *kStringKeys[S_count] = {"graphics", "audio", "game", "controls", "amiibo", "mods", "debug", "title", "preview", "tabs", "choose", "cancel", "ok", "current", "close", "open", "off", "on", "future", "memory", "displayGroup", "motion", "filters", "details", "sim", "all", "none", "empty", "ready", "seeking", "mounted", "read", "removed", "inactive", "scan", "finish", "stop", "random", "touch", "remove", "value", "control", "noImage", "noFigure", "previous", "next", "nextRow", "prevRow", "reader", "aHelp", "scroll", "fixed", "scaleNote", "simNote", "allMods", "audioIn", "std", "other", "manual", "alpha", "volZero", "sample", "pending", "tagOff", "tapHelp", "uidHelp", "autoHelp", "shuffleHelp", "seriesHelp", "emHelp", "searchHelp", "removeHelp", "manualHelp", "o.720p", "o.1080p", "o.1440p", "o.2160p", "f.output", "o.scale33", "o.scale50", "o.scale58", "o.scale67", "o.scale75", "o.scale83", "o.scale92", "o.scale100", "f.internal", "o.tv", "o.handheld", "f.profile", "o.upOff", "o.AMD FSR 3.1", "o.V-Upscale", "o.Bilinear", "f.upscaler", "f.sharpness", "f.hdr", "o.to60", "o.to120", "f.generation", "o.MihawkGen", "o.FSR 3.1 Frame Generation (AMD FidelityFX)", "o.ZeroFG", "o.FidelityFX Optical Flow", "o.MAKO FG", "f.fgMethod", "o.2x", "o.3x", "o.4x", "o.5x", "o.6x", "o.7x", "o.8x", "f.multiple", "o.fps30", "o.fps60", "o.fps90", "o.fps120", "o.fps144", "o.fps165", "o.fps240", "o.unlimited", "f.limit", "o.Catmull-Rom", "o.Lanczos", "o.Auto", "f.scaleFilter", "o.Lottes aperture grille", "o.Lottes consumer TV", "o.Hyllian Fast", "o.zfast CRT", "f.crt", "o.2\xc3""\x97""", "o.4\xc3""\x97""", "o.8\xc3""\x97""", "o.16\xc3""\x97""", "f.aniso", "f.volume", "o.stereo", "o.5.1", "o.Mono", "f.speakers", "f.mic", "f.micGain", "f.level", "o.pt-BR", "o.en-US", "o.es", "o.fr", "f.gameLang", "f.locale", "f.graph", "f.size", "f.map", "f.vibration", "o.orbit", "o.polar", "f.amiibo_emulation", "f.series", "f.figure", "f.surprise_me", "f.random_tag_id", "f.touch_when_the_game_asks", "f.touch_remove", "f.simulate", "f.modsCount", "f.order", "f.fpsCounter", "f.framePlot", "hudMemory"};
+inline constexpr const char *kStringKeys[S_count] = {"graphics", "audio", "game", "controls", "amiibo", "mods", "debug", "title", "preview", "tabs", "choose", "cancel", "ok", "current", "close", "open", "off", "on", "future", "memory", "displayGroup", "motion", "filters", "details", "sim", "all", "none", "empty", "ready", "seeking", "mounted", "read", "removed", "inactive", "scan", "finish", "stop", "random", "touch", "remove", "value", "control", "noImage", "noFigure", "previous", "next", "nextRow", "prevRow", "reader", "aHelp", "scroll", "fixed", "scaleNote", "simNote", "allMods", "audioIn", "std", "other", "manual", "alpha", "volZero", "sample", "pending", "tagOff", "tapHelp", "uidHelp", "autoHelp", "shuffleHelp", "seriesHelp", "emHelp", "searchHelp", "removeHelp", "manualHelp", "o.720p", "o.1080p", "o.1440p", "o.2160p", "f.output", "o.scale33", "o.scale50", "o.scale58", "o.scale67", "o.scale75", "o.scale83", "o.scale92", "o.scale100", "f.internal", "o.tv", "o.handheld", "f.profile", "o.upOff", "o.AMD FSR 3.1", "o.V-Upscale", "o.Bilinear", "f.upscaler", "f.sharpness", "f.hdr", "o.to60", "o.to120", "f.generation", "o.MihawkGen", "o.FSR 3.1 Frame Generation (AMD FidelityFX)", "o.ZeroFG", "o.FidelityFX Optical Flow", "o.MAKO FG", "f.fgMethod", "o.2x", "o.3x", "o.4x", "o.5x", "o.6x", "o.7x", "o.8x", "f.multiple", "o.fps30", "o.fps60", "o.fps90", "o.fps120", "o.fps144", "o.fps165", "o.fps240", "o.unlimited", "f.limit", "o.Catmull-Rom", "o.Lanczos", "o.Auto", "f.scaleFilter", "o.Lottes aperture grille", "o.Lottes consumer TV", "o.Hyllian Fast", "o.zfast CRT", "f.crt", "o.2\xc3""\x97""", "o.4\xc3""\x97""", "o.8\xc3""\x97""", "o.16\xc3""\x97""", "f.aniso", "f.volume", "o.stereo", "o.5.1", "o.Mono", "f.speakers", "f.mic", "f.micGain", "f.level", "o.pt-BR", "o.en-US", "o.es", "o.fr", "f.gameLang", "f.locale", "f.graph", "f.size", "f.map", "f.vibration", "o.orbit", "o.polar", "f.amiibo_emulation", "f.series", "f.figure", "f.surprise_me", "f.random_tag_id", "f.touch_when_the_game_asks", "f.touch_remove", "f.simulate", "f.modsCount", "f.order", "f.fpsCounter", "f.framePlot", "hudMemory", "f.reverb", "f.movieAudio", "f.muteBg", "f.skipIntro", "f.prompts", "f.abSwap", "o.lang.auto", "o.lang.ja", "o.lang.en-US", "o.lang.es", "o.lang.fr", "o.lang.de", "o.lang.it", "o.lang.nl", "o.lang.ru", "o.lang.ko", "o.lang.zh-CN", "o.lang.zh-TW", "o.prompts.auto", "o.prompts.nintendo", "o.prompts.xbox", "o.prompts.playstation", "stampPreview", "stampRestart"};
 
 enum Tab : uint8_t { T_graphics, T_audio, T_game, T_controls, T_amiibo, T_mods, T_debug, T_count };
 inline constexpr Str kTabNames[T_count] = {S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug};
@@ -188,6 +212,8 @@ inline constexpr Str kTabNames[T_count] = {S_graphics, S_audio, S_game, S_contro
 enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic };
 enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)
 struct Option { const char *id; Str key; const char *badge; };
+// the runtime setting a field reads and writes (B_none: a preview field, simulated)
+enum Bind : uint8_t { B_none, B_volume, B_reverb, B_movie_audio, B_mute_in_background, B_language, B_skip_intro, B_show_memory, B_show_fps, B_prompts, B_menu_ab_swap, B_count };
 struct Field {
     const char *id;
     Tab page;
@@ -204,6 +230,9 @@ struct Field {
     bool preview_only;
     int16_t min, max;
     uint8_t segments;
+    Bind bind;
+    uint8_t step;  // (a slider's step)
+    bool restart;  // (takes effect at the next start)
 };
 inline constexpr Option kOpt_output[] = {
     {"720p", S_o_720p, "HD"},
@@ -287,6 +316,18 @@ inline constexpr Option kOpt_aniso[] = {
     {"8\xc3""\x97""", S_o_8_, nullptr},
     {"16\xc3""\x97""", S_o_16_, nullptr},
 };
+inline constexpr Option kOpt_reverb[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
+};
+inline constexpr Option kOpt_movieAudio[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
+};
+inline constexpr Option kOpt_muteBg[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
+};
 inline constexpr Option kOpt_speakers[] = {
     {"Auto", S_o_Auto, nullptr},
     {"stereo", S_o_stereo, nullptr},
@@ -298,10 +339,18 @@ inline constexpr Option kOpt_mic[] = {
     {"on", S_on, nullptr},
 };
 inline constexpr Option kOpt_gameLang[] = {
-    {"pt-BR", S_o_pt_BR, nullptr},
-    {"en-US", S_o_en_US, nullptr},
-    {"es", S_o_es, nullptr},
-    {"fr", S_o_fr, nullptr},
+    {"auto", S_o_lang_auto, nullptr},
+    {"ja", S_o_lang_ja, nullptr},
+    {"en-US", S_o_lang_en_US, nullptr},
+    {"es", S_o_lang_es, nullptr},
+    {"fr", S_o_lang_fr, nullptr},
+    {"de", S_o_lang_de, nullptr},
+    {"it", S_o_lang_it, nullptr},
+    {"nl", S_o_lang_nl, nullptr},
+    {"ru", S_o_lang_ru, nullptr},
+    {"ko", S_o_lang_ko, nullptr},
+    {"zh-CN", S_o_lang_zh_CN, nullptr},
+    {"zh-TW", S_o_lang_zh_TW, nullptr},
 };
 inline constexpr Option kOpt_locale[] = {
     {"pt-BR", S_o_pt_BR, nullptr},
@@ -311,9 +360,23 @@ inline constexpr Option kOpt_graph[] = {
     {"off", S_off, nullptr},
     {"on", S_on, nullptr},
 };
+inline constexpr Option kOpt_skipIntro[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
+};
 inline constexpr Option kOpt_map[] = {
     {"std", S_std, nullptr},
     {"other", S_other, nullptr},
+};
+inline constexpr Option kOpt_prompts[] = {
+    {"auto", S_o_prompts_auto, nullptr},
+    {"nintendo", S_o_prompts_nintendo, nullptr},
+    {"xbox", S_o_prompts_xbox, nullptr},
+    {"playstation", S_o_prompts_playstation, nullptr},
+};
+inline constexpr Option kOpt_abSwap[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
 };
 inline constexpr Option kOpt_amiibo_emulation[] = {
     {"off", S_off, nullptr},
@@ -344,44 +407,50 @@ inline constexpr Option kOpt_framePlot[] = {
     {"off", S_off, nullptr},
     {"on", S_on, nullptr},
 };
-enum Fid : uint8_t { F_output, F_internal, F_profile, F_upscaler, F_sharpness, F_hdr, F_generation, F_fgMethod, F_multiple, F_limit, F_scaleFilter, F_crt, F_aniso, F_volume, F_speakers, F_mic, F_micGain, F_level, F_gameLang, F_locale, F_graph, F_size, F_map, F_vibration, F_amiibo_emulation, F_series, F_figure, F_surprise_me, F_random_tag_id, F_touch_when_the_game_asks, F_touch_remove, F_simulate, F_modsCount, F_order, F_fpsCounter, F_framePlot, F_count };
+enum Fid : uint8_t { F_output, F_internal, F_profile, F_upscaler, F_sharpness, F_hdr, F_generation, F_fgMethod, F_multiple, F_limit, F_scaleFilter, F_crt, F_aniso, F_volume, F_reverb, F_movieAudio, F_muteBg, F_speakers, F_mic, F_micGain, F_level, F_gameLang, F_locale, F_graph, F_skipIntro, F_size, F_map, F_vibration, F_prompts, F_abSwap, F_amiibo_emulation, F_series, F_figure, F_surprise_me, F_random_tag_id, F_touch_when_the_game_asks, F_touch_remove, F_simulate, F_modsCount, F_order, F_fpsCounter, F_framePlot, F_count };
 inline constexpr Field kFields[F_count] = {
-    {"output", T_graphics, S_f_output, Id::Display, Type::Choice, kOpt_output, 4, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"internal", T_graphics, S_f_internal, Id::Upscale, Type::Choice, kOpt_internal, 8, 7, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"profile", T_graphics, S_f_profile, Id::Controller, Type::Toggle, kOpt_profile, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"upscaler", T_graphics, S_f_upscaler, Id::Upscale, Type::Choice, kOpt_upscaler, 4, 3, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"sharpness", T_graphics, S_f_sharpness, Id::Hdr, Type::Slider, nullptr, 0, 35, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"hdr", T_graphics, S_f_hdr, Id::Hdr, Type::Toggle, kOpt_hdr, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"generation", T_graphics, S_f_generation, Id::Frames, Type::Choice, kOpt_generation, 4, 0, When::Always, S_motion, S_nil, true, false, 0, 100, 0},
-    {"fgMethod", T_graphics, S_f_fgMethod, Id::Waveform, Type::Choice, kOpt_fgMethod, 5, 0, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0},
-    {"multiple", T_graphics, S_f_multiple, Id::Frames, Type::Choice, kOpt_multiple, 7, 0, When::Fixed, S_nil, S_nil, false, false, 0, 100, 0},
-    {"limit", T_graphics, S_f_limit, Id::Chart, Type::Choice, kOpt_limit, 8, 1, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0},
-    {"scaleFilter", T_graphics, S_f_scaleFilter, Id::Upscale, Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, S_nil, false, false, 0, 100, 0},
-    {"crt", T_graphics, S_f_crt, Id::Display, Type::Choice, kOpt_crt, 5, 4, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"aniso", T_graphics, S_f_aniso, Id::List, Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_nil, false, false, 0, 100, 0},
-    {"volume", T_audio, S_f_volume, Id::Volume, Type::Slider, nullptr, 0, 80, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"speakers", T_audio, S_f_speakers, Id::Volume, Type::Choice, kOpt_speakers, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"mic", T_audio, S_f_mic, Id::Microphone, Type::Toggle, kOpt_mic, 2, 0, When::Always, S_audioIn, S_nil, true, false, 0, 100, 0},
-    {"micGain", T_audio, S_f_micGain, Id::Waveform, Type::Slider, nullptr, 0, 45, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"level", T_audio, S_f_level, Id::Waveform, Type::Meter, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 12},
-    {"gameLang", T_game, S_f_gameLang, Id::Language, Type::Choice, kOpt_gameLang, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"locale", T_game, S_f_locale, Id::Text, Type::Choice, kOpt_locale, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"graph", T_game, S_f_graph, Id::Chart, Type::Toggle, kOpt_graph, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"size", T_game, S_f_size, Id::Upscale, Type::Future, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"map", T_controls, S_f_map, Id::Controller, Type::Choice, kOpt_map, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"vibration", T_controls, S_f_vibration, Id::Vibration, Type::Slider, nullptr, 0, 70, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"amiibo_emulation", T_amiibo, S_f_amiibo_emulation, Id::Tag, Type::Toggle, kOpt_amiibo_emulation, 2, 1, When::Always, S_nil, S_emHelp, false, false, 0, 100, 0},
-    {"series", T_amiibo, S_f_series, Id::List, Type::Choice, kOpt_series, 3, 0, When::Always, S_nil, S_seriesHelp, false, false, 0, 100, 0},
-    {"figure", T_amiibo, S_f_figure, Id::Tag, Type::Dynamic, nullptr, 0, 0, When::Always, S_nil, S_aHelp, false, false, 0, 100, 0},
-    {"surprise_me", T_amiibo, S_f_surprise_me, Id::List, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_shuffleHelp, false, false, 0, 100, 0},
-    {"random_tag_id", T_amiibo, S_f_random_tag_id, Id::Tag, Type::Toggle, kOpt_random_tag_id, 2, 1, When::Always, S_nil, S_uidHelp, false, false, 0, 100, 0},
-    {"touch_when_the_game_asks", T_amiibo, S_f_touch_when_the_game_asks, Id::Controller, Type::Toggle, kOpt_touch_when_the_game_asks, 2, 1, When::Always, S_nil, S_autoHelp, false, false, 0, 100, 0},
-    {"touch_remove", T_amiibo, S_f_touch_remove, Id::Tag, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_tapHelp, false, false, 0, 100, 0},
-    {"simulate", T_amiibo, S_f_simulate, Id::Chart, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_searchHelp, false, true, 0, 100, 0},
-    {"modsCount", T_mods, S_f_modsCount, Id::Mods, Type::Read, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"order", T_mods, S_f_order, Id::List, Type::Choice, kOpt_order, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"fpsCounter", T_debug, S_f_fpsCounter, Id::Chart, Type::Toggle, kOpt_fpsCounter, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
-    {"framePlot", T_debug, S_f_framePlot, Id::Waveform, Type::Toggle, kOpt_framePlot, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0},
+    {"output", T_graphics, S_f_output, Id::Display, Type::Choice, kOpt_output, 4, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"internal", T_graphics, S_f_internal, Id::Upscale, Type::Choice, kOpt_internal, 8, 7, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"profile", T_graphics, S_f_profile, Id::Controller, Type::Toggle, kOpt_profile, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"upscaler", T_graphics, S_f_upscaler, Id::Upscale, Type::Choice, kOpt_upscaler, 4, 3, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"sharpness", T_graphics, S_f_sharpness, Id::Hdr, Type::Slider, nullptr, 0, 35, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"hdr", T_graphics, S_f_hdr, Id::Hdr, Type::Toggle, kOpt_hdr, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"generation", T_graphics, S_f_generation, Id::Frames, Type::Choice, kOpt_generation, 4, 0, When::Always, S_motion, S_nil, true, false, 0, 100, 0, B_none, 1, false},
+    {"fgMethod", T_graphics, S_f_fgMethod, Id::Waveform, Type::Choice, kOpt_fgMethod, 5, 0, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"multiple", T_graphics, S_f_multiple, Id::Frames, Type::Choice, kOpt_multiple, 7, 0, When::Fixed, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"limit", T_graphics, S_f_limit, Id::Chart, Type::Choice, kOpt_limit, 8, 1, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"scaleFilter", T_graphics, S_f_scaleFilter, Id::Upscale, Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"crt", T_graphics, S_f_crt, Id::Display, Type::Choice, kOpt_crt, 5, 4, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"aniso", T_graphics, S_f_aniso, Id::List, Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"volume", T_audio, S_f_volume, Id::Volume, Type::Slider, nullptr, 0, 100, When::Always, S_nil, S_nil, false, false, 0, 200, 0, B_volume, 5, false},
+    {"reverb", T_audio, S_f_reverb, Id::Volume, Type::Toggle, kOpt_reverb, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_reverb, 1, false},
+    {"movieAudio", T_audio, S_f_movieAudio, Id::Volume, Type::Toggle, kOpt_movieAudio, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_movie_audio, 1, false},
+    {"muteBg", T_audio, S_f_muteBg, Id::Volume, Type::Toggle, kOpt_muteBg, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_mute_in_background, 1, false},
+    {"speakers", T_audio, S_f_speakers, Id::Volume, Type::Choice, kOpt_speakers, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"mic", T_audio, S_f_mic, Id::Microphone, Type::Toggle, kOpt_mic, 2, 0, When::Always, S_audioIn, S_nil, true, false, 0, 100, 0, B_none, 1, false},
+    {"micGain", T_audio, S_f_micGain, Id::Waveform, Type::Slider, nullptr, 0, 45, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"level", T_audio, S_f_level, Id::Waveform, Type::Meter, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 12, B_none, 1, false},
+    {"gameLang", T_game, S_f_gameLang, Id::Language, Type::Choice, kOpt_gameLang, 12, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_language, 1, true},
+    {"locale", T_game, S_f_locale, Id::Text, Type::Choice, kOpt_locale, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"graph", T_game, S_f_graph, Id::Chart, Type::Toggle, kOpt_graph, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_show_memory, 1, false},
+    {"skipIntro", T_game, S_f_skipIntro, Id::Text, Type::Toggle, kOpt_skipIntro, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_skip_intro, 1, true},
+    {"size", T_game, S_f_size, Id::Upscale, Type::Future, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"map", T_controls, S_f_map, Id::Controller, Type::Choice, kOpt_map, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"vibration", T_controls, S_f_vibration, Id::Vibration, Type::Slider, nullptr, 0, 70, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"prompts", T_controls, S_f_prompts, Id::Controller, Type::Choice, kOpt_prompts, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_prompts, 1, false},
+    {"abSwap", T_controls, S_f_abSwap, Id::Controller, Type::Toggle, kOpt_abSwap, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_menu_ab_swap, 1, false},
+    {"amiibo_emulation", T_amiibo, S_f_amiibo_emulation, Id::Tag, Type::Toggle, kOpt_amiibo_emulation, 2, 1, When::Always, S_nil, S_emHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"series", T_amiibo, S_f_series, Id::List, Type::Choice, kOpt_series, 3, 0, When::Always, S_nil, S_seriesHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"figure", T_amiibo, S_f_figure, Id::Tag, Type::Dynamic, nullptr, 0, 0, When::Always, S_nil, S_aHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"surprise_me", T_amiibo, S_f_surprise_me, Id::List, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_shuffleHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"random_tag_id", T_amiibo, S_f_random_tag_id, Id::Tag, Type::Toggle, kOpt_random_tag_id, 2, 1, When::Always, S_nil, S_uidHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"touch_when_the_game_asks", T_amiibo, S_f_touch_when_the_game_asks, Id::Controller, Type::Toggle, kOpt_touch_when_the_game_asks, 2, 1, When::Always, S_nil, S_autoHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"touch_remove", T_amiibo, S_f_touch_remove, Id::Tag, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_tapHelp, false, false, 0, 100, 0, B_none, 1, false},
+    {"simulate", T_amiibo, S_f_simulate, Id::Chart, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_searchHelp, false, true, 0, 100, 0, B_none, 1, false},
+    {"modsCount", T_mods, S_f_modsCount, Id::Mods, Type::Read, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"order", T_mods, S_f_order, Id::List, Type::Choice, kOpt_order, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"fpsCounter", T_debug, S_f_fpsCounter, Id::Chart, Type::Toggle, kOpt_fpsCounter, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_show_fps, 1, false},
+    {"framePlot", T_debug, S_f_framePlot, Id::Waveform, Type::Toggle, kOpt_framePlot, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
 };
 
 struct Series { const char *id; Str key; };
