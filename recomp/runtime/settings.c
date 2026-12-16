@@ -33,6 +33,7 @@ Settings g_settings = {
     .movie_audio = true,
     .skip_intro = false,
     .show_fps = false,
+    .touch_pointer = true,
     .show_memory = false,
     .inv_keys = true,
     .tracker = true,
@@ -153,6 +154,7 @@ void settings_load(void) {
         else if (!strcmp(key, "inv_keys")) g_settings.inv_keys = atoi(val) != 0;
         else if (!strcmp(key, "dpad_move")) g_settings.dpad_move = atoi(val) != 0;
         else if (!strcmp(key, "menu_ab_swap")) g_settings.menu_ab_swap = atoi(val) != 0;
+        else if (!strcmp(key, "touch_pointer")) g_settings.touch_pointer = atoi(val) != 0;
         else if (!strcmp(key, "mods_order")) g_settings.mods_order = atoi(val) != 0;
         else if (!strcmp(key, "pads_from_p2")) g_settings.pads_from_p2 = atoi(val) != 0;
         else if (!strcmp(key, "move_360")) g_settings.move_360 = atoi(val) != 0;
@@ -238,6 +240,7 @@ void settings_save(void) {
     fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
     fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
+    fprintf(f, "touch_pointer = %d\n", g_settings.touch_pointer);
     fprintf(f, "mods_order = %d\n", g_settings.mods_order);
     fprintf(f, "pads_from_p2 = %d\n", g_settings.pads_from_p2);
     fprintf(f, "stick_deadzone_l = %d\n", g_settings.stick_deadzone_l);
@@ -296,7 +299,8 @@ int settings_bind_get(int bind) {
     case 23: return s->frame_gen == FRAMEGEN_120;
     case 24: return clampi(s->frame_gen_by, 0, FG_BY_COUNT - 1);
     case 25: return clampi(s->hud_corner, 0, 3);
-    default: return bind >= 12 && bind <= 20 ? game_mod_bind_get(bind) : 0;
+    case 26: return s->touch_pointer;
+    default: return (bind >= 12 && bind <= 20) || (bind >= 27 && bind <= 29) ? game_mod_bind_get(bind) : 0;
     }
 }
 void settings_bind_set(int bind, int v) {
@@ -318,8 +322,9 @@ void settings_bind_set(int bind, int v) {
     case 23: s->frame_gen = v ? FRAMEGEN_120 : FRAMEGEN_OFF; break;
     case 24: s->frame_gen_by = clampi(v, 0, FG_BY_COUNT - 1); break;
     case 25: s->hud_corner = clampi(v, 0, 3); break;
+    case 26: s->touch_pointer = v != 0; break;
     default:
-        if (bind >= 12 && bind <= 20) game_mod_bind_set(bind, v);  // (the game keeps its own file)
+        if ((bind >= 12 && bind <= 20) || (bind >= 27 && bind <= 29)) game_mod_bind_set(bind, v);  // (the game keeps its own file)
         return;
     }
     settings_save();

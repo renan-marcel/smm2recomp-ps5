@@ -379,7 +379,9 @@ int main(int argc, char **argv) {
         m.focus[data::T_mods] = data::F_installed, m.reveal();  // (the end of the tab: the list's card and the count)
         frame(1920, 1080);
         CHECK(ps5_menu_drew("1 de 2 ligados"), "installed: 1 of 2");
-        CHECK(ps5_menu_drew("3 de 11 ligados"), "Mods ativos: 2 game mods + 1 folder of 11");
+        m.focus[data::T_mods] = data::F_order, m.reveal();  // (the count is below the list: the tab's end, 3 SMM1 cards more)
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("3 de 14 ligados"), "Mods ativos: 2 game mods + 1 folder of 14 (12 game mods, 2 folders)");
         CHECK(!ps5_menu_drew("Prévia") && ps5_menu_drew("Reinicia"), "Mods: no preview; the installed card restarts");
         shot(dir, "ps5_mods_end_1080p", 1920, 1080);
         m.activate(data::F_installed);

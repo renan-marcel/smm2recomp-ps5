@@ -750,6 +750,26 @@
       ]
     },
     {
+      "page": "controls",
+      "id": "touchPointer",
+      "label": "f.touchPointer",
+      "icon": "Controller",
+      "type": "toggle",
+      "initial": "on",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "h.touchPointer",
+      "bind": "touch_pointer"
+    },
+    {
       "page": "amiibo",
       "id": "amiibo_emulation",
       "label": "f.amiibo_emulation",
@@ -1053,6 +1073,69 @@
       ],
       "help": "h.modSmwGoal",
       "bind": "mod_smw_goal"
+    },
+    {
+      "page": "mods",
+      "id": "lanky",
+      "label": "f.lanky",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "group": "g.modsSmm1",
+      "help": "h.lanky",
+      "restart": true,
+      "bind": "mod_lanky"
+    },
+    {
+      "page": "mods",
+      "id": "costumes",
+      "label": "f.costumes",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "h.costumes",
+      "restart": true,
+      "bind": "mod_costumes"
+    },
+    {
+      "page": "mods",
+      "id": "titleLetters",
+      "label": "f.titleLetters",
+      "icon": "Mods",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "help": "h.titleLetters",
+      "bind": "mod_title_letters"
     },
     {
       "page": "mods",

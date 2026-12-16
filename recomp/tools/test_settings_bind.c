@@ -80,6 +80,20 @@ static int load_corner_in_child(const char *path, const char *ini) {
     waitpid(pid, &st, 0);
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
+// (touch_pointer after a load in a child)
+static int load_pointer_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        settings_load();
+        _exit(g_settings.touch_pointer ? 1 : 0);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 // (frame_gen_by after a load in a child, as load_in_child)
 static int load_fgby_in_child(const char *path, const char *ini) {
     pid_t pid = fork();
@@ -148,6 +162,22 @@ int main(void) {
     CHECK(settings_bind_get(25) == 0 && file_has(path, "hud_corner = top_left"), "clamped to top left");
     CHECK(load_corner_in_child(path, "hud_corner = top_right\n") == 1, "hud_corner = top_right loads");
     CHECK(load_corner_in_child(path, "hud_corner = lixo\n") == 0, "an unknown corner loads as top left");
+    // ---- the touch pointer (bind 26, on by default) and the SMM1 mods (27..29, the mods' own keys)
+    CHECK(settings_bind_get(26) == 1 && g_settings.touch_pointer, "the touch pointer starts on: %d", settings_bind_get(26));
+    CHECK(load_pointer_in_child(path, "volume = 50\n") == 1, "no touch_pointer: on");  // (the child has the defaults)
+    settings_bind_set(26, 0);
+    CHECK(settings_bind_get(26) == 0 && !g_settings.touch_pointer, "touch pointer off: %d", settings_bind_get(26));
+    CHECK(file_has(path, "touch_pointer = 0"), "touch_pointer = 0 written");
+    CHECK(load_pointer_in_child(path, "touch_pointer = 0\n") == 0, "touch_pointer = 0 loads");
+    settings_bind_set(26, 1);
+    CHECK(settings_bind_get(26) == 1 && file_has(path, "touch_pointer = 1"), "touch pointer on again");
+    for (int b = 27; b <= 29; b++) {
+        g_sets = 0;
+        settings_bind_set(b, 1);
+        CHECK(g_sets == 1 && g_set_bind == b && g_set_v == 1, "bind %d goes to the mod: %d %d", b, g_set_bind, g_set_v);
+        CHECK(settings_bind_get(b) == 40 + b && g_get_bind == b, "bind %d read from the mod", b);
+    }
+    g_sets = 0;  // (the count below is of the 12..20 loop)
     // ---- frame generation (plan 2026-12-16-ps5-framegen, task 1): frame_gen (bind 23) and frame_gen_by (bind 24)
     CHECK(load_fgby_in_child(path, "frame_gen_by = mako\n") == FG_BY_MAKO, "frame_gen_by = mako loads");
     CHECK(load_fgby_in_child(path, "frame_gen_by = lixo\n") == FG_BY_BUILTIN, "an unknown generator loads as built-in");
