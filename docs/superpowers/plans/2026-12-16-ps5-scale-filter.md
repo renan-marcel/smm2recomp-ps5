@@ -232,3 +232,19 @@ double scale_percentile(double *v, int n, double p);  // sorts v; p in 0..100, n
   - Se o build de desktop não rodar, registrar no ledger como ruling e seguir.
 - [ ] **Step 2:** registrar no fim deste plano o que foi validado no host, no build cruzado e no console, em separado. O console só com a autorização do dono.
 - [ ] **Step 3: Commit** o script e o registro.
+
+## Validação (2026-12-16)
+
+- **Host, sem GPU:** `test_scale_filter`:
+  - a tabela do Auto, 1:1, eixo único, tamanhos vazios e o limite de 4×;
+  - os valores dos kernels, simetria, normalização, impulso e cor uniforme;
+  - tamanhos ímpares e fracionários, sem leitura fora da região ativa;
+  - o log uma vez por estado e os percentis.
+- **Host, menu:** `test_settings_bind` (bind 31 e `.ini`), `test_gen_ps5_menu_data` e a suíte do menu.
+- **Shader:** `glslangValidator` e `spirv-val` (Vulkan 1.3) no WSL (`tools/test_scale_glsl.sh`).
+- **GPU do PC contra CPU** (`tools/test_scale_gpu.sh`, NVIDIA RTX 3060 Laptop):
+  - o `scale.frag` real, nos passes como o `post_process` os roda, contra a referência de precisão dupla em luz linear;
+  - 8 casos (ampliação 1,5× e 3×, redução de 0,67×, eixo único, ímpar 7×5 → 19×11, bordas com linhas de 1 pixel): diferença média ≤ 0,25 e máxima ≤ 0,64 nível de 8 bits;
+  - Catmull-Rom e Lanczos ficam a 0,6 nível de distância em 1,5×, ou seja, kernels distintos.
+- **Build cruzado:** o título liga, o fim da imagem fica em 0xE7D1218 (< 0xF000000), e as strings `[scale]` estão no executável.
+- **Console:** não executado. Envio e medição (`SMM2_SCALE_PROF=1`: p50, p95 e p99 do passe) aguardam a autorização do dono.

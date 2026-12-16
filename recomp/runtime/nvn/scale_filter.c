@@ -8,6 +8,7 @@
 #include "../settings.h"
 
 #define SCALE_MAX_REDUCTION 4.0
+#define SCALE_PI 3.14159265358979323846
 
 ScaleDecision scale_decide(int mode, uint32_t sw, uint32_t sh, uint32_t dw, uint32_t dh) {
     ScaleDecision d = {SCALE_KERNEL_NONE, false, false, "off"};
@@ -24,7 +25,7 @@ ScaleDecision scale_decide(int mode, uint32_t sw, uint32_t sh, uint32_t dw, uint
 }
 
 static double sinc(double x) {
-    double px = M_PI * x;
+    double px = SCALE_PI * x;
     return px * px < 1e-8 ? 1 - px * px / 6 : sin(px) / px;
 }
 
