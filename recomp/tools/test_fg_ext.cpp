@@ -49,6 +49,44 @@ static FgxStatus generate(TVk &v, int by, Scene &s, float t, uint32_t slot, std:
     return st;
 }
 
+static void set_env(const char *k, const char *val) {
+#ifdef _WIN32
+    _putenv_s(k, val ? val : "");
+#else
+    if (val) setenv(k, val, 1); else unsetenv(k);
+#endif
+}
+
+// A generator's in-between frame lies halfway: 16 px right gives 6..10, down the same, 16 px left -10..-6, a still
+// picture 0 +- 1 (task 6-8's rule)
+static void check_motion(TVk &v, FgxDevice &d, int by) {
+    static const struct { int dx, dy; } cases[] = {{16, 0}, {0, 16}, {-16, 0}, {0, 0}};
+    const char *name = fg_by_name(by);
+    char why[256];
+    uint32_t slot = 0;
+    for (auto c : cases) {
+        Scene s = scene(v, 256, 256, c.dx, c.dy);
+        why[0] = 0;
+        FgxStatus st = fgx_prepare(by, &d, 256, 256, why, sizeof why);
+        CHECK(st == FGX_READY, "%s: ready (%s)", name, why);
+        if (st != FGX_READY) { scene_free(v, s); return; }
+        fgx_reset(by);
+        std::vector<uint8_t> o;
+        st = generate(v, by, s, 0.5f, slot++ % FGX_SLOTS, &o, why, sizeof why);
+        CHECK(st == FGX_READY, "%s: recorded (%s)", name, why);
+        if (st == FGX_READY) {
+            int sx = measure_shift_x(o.data(), s.pa.data(), 256, 256), sy = measure_shift_y(o.data(), s.pa.data(), 256, 256);
+            if (c.dx > 0) CHECK(sx >= 6 && sx <= 10, "%s: 16 px right, halfway %d", name, sx);
+            if (c.dx < 0) CHECK(sx >= -10 && sx <= -6, "%s: 16 px left, halfway %d", name, sx);
+            if (c.dy > 0) CHECK(sy >= 6 && sy <= 10, "%s: 16 px down, halfway %d", name, sy);
+            if (!c.dx && !c.dy) CHECK(abs(sx) <= 1 && abs(sy) <= 1, "%s: still, %d %d", name, sx, sy);
+            printf("%s: (%d, %d) -> (%d, %d), %.1f from the middle picture\n", name, c.dx, c.dy, sx, sy,
+                   tmad(o.data(), tscene(256, 256, c.dx / 2, c.dy / 2).data(), 256 * 256));
+        }
+        scene_free(v, s);
+    }
+}
+
 static FgxDevice fgx_dev(TVk &v) {
     FgxDevice d = {};
     d.inst = v.inst, d.phys = v.phys, d.dev = v.dev, d.qfam = v.qfam, d.gipa = vkGetInstanceProcAddr;
@@ -117,6 +155,21 @@ int main() {
         fgx_release_all();
         scene_free(v, s);
     }
+
+#if SMM2_FG_MIHAWKGEN
+    // ---- MihawkGen (task 6): its network, halfway motion; no network: unavailable, the path in the reason
+    {
+        CHECK(fgx_built(FG_BY_MIHAWKGEN), "MihawkGen built");
+        check_motion(v, d, FG_BY_MIHAWKGEN);
+        fgx_release(FG_BY_MIHAWKGEN);
+        set_env("SMM2_FG_MIHAWKGEN_NET", "build/no-such-network.fgw");
+        why[0] = 0;
+        CHECK(fgx_prepare(FG_BY_MIHAWKGEN, &d, 256, 256, why, sizeof why) == FGX_UNAVAILABLE &&
+                  strstr(why, "build/no-such-network.fgw"), "no network: unavailable, \"%s\"", why);
+        set_env("SMM2_FG_MIHAWKGEN_NET", nullptr);
+        fgx_release(FG_BY_MIHAWKGEN);
+    }
+#endif
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;

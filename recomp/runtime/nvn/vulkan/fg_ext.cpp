@@ -1,9 +1,29 @@
 // The external frame generators' facade (fg_ext.h): each FG_BY_* number to the operations of the generator compiled
 // for it (fg_mihawkgen.cpp, fg_zerofg.cpp, fg_ffx_of.cpp, fg_mako.cpp), or "not built".
 #include "fg_ext.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "../framegen_by.h"
+
+#ifdef FGX_TESTING
+extern "C" void fgx_log(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+#else
+extern "C" void rt_log(const char *fmt, ...);
+extern "C" void fgx_log(const char *fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    rt_log("%s", line);
+}
+#endif
 
 extern "C" {
 #if SMM2_FG_MIHAWKGEN

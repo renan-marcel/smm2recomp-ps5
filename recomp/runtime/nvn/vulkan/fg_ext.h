@@ -61,6 +61,9 @@ enum { FGX_TEST_COPY = 100, FGX_TEST_FAIL = 101 };
 int fgx_test_creations(void);  // contexts the test generators made
 #endif
 
+// The runtime's log (rt_log), stderr in the host tests
+void fgx_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
 // Each external generator's operations (fg_<name>.cpp), present when it is built
 typedef struct {
     FgxStatus (*prepare)(const FgxDevice *d, uint32_t w, uint32_t h, char *why, size_t n);
