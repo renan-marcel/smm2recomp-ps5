@@ -457,3 +457,25 @@ bool mako_validate(const char *root, MakoPackage *out);  // root: the package di
      novo.
 - [ ] **Passo 6: commit** do script de envio e de qualquer ajuste. Registrar no fim deste plano o que foi validado
   no host, no build cruzado e no console, separadamente.
+
+## Validação (2026-12-16)
+
+**No host** (RTX 3060 Laptop, Vulkan por volk; `.superpowers/sdd/2026-12-16-ps5-framegen/t.sh`): suíte inteira em
+`all passed`.
+- Menu: `mods`, `settings`, `gen`, `nofig`, `full`, `cursor` (125 verificações) e `pad`.
+- `framegen_by`, `display_mode`, `fg_mako` (um pacote inteiro e oito quebrados) e `fg_ext`.
+- `fg_ext` cobre a fachada (cópia, falha, "não incluído") e os geradores:
+  - MihawkGen, ZeroFG e FidelityFX Optical Flow levam movimentos de 16 px a 8 px no quadro intermediário;
+  - a imagem parada continua parada;
+  - no corte, o Optical Flow devolve o quadro real;
+  - o MAKO fica sempre indisponível, com o motivo.
+
+**No build cruzado** (prospero-clang18):
+- os objetos do runtime e o título compilam e ligam; o título agora liga também o `sha256` e o `platform_util` do mbedTLS;
+- o fim da imagem é `0xE780E78`, abaixo de `0xF000000`, com 8,5 MiB de folga;
+- o executável traz as strings `[framegen] MihawkGen`, `ZeroFG`, `ffx_of` e `MAKO FG by Eugenio Segala`.
+
+**No console** (192.168.1.177, firmware 1360):
+- `eboot.bin` enviado com `--label before-framegen`; o armazenado tem o tamanho do ELF;
+- `framegen/network.fgw` enviado, com 1.757.240 B conferidos byte a byte;
+- falta o roteiro do Passo 5, que o dono roda na TV de 120 Hz.
