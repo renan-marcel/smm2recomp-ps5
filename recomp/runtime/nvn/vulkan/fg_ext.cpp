@@ -4,7 +4,9 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "../framegen_by.h"
+#include "fg_mako.h"
 
 #ifdef FGX_TESTING
 extern "C" void fgx_log(const char *fmt, ...) {
@@ -35,14 +37,48 @@ extern const FgxOps fgx_zerofg_ops;
 #if SMM2_FG_FFX_OF
 extern const FgxOps fgx_ffx_of_ops;
 #endif
-#if SMM2_FG_MAKO
-extern const FgxOps fgx_mako_ops;
-#endif
 }
 
 static void say(char *why, size_t n, const char *s) {
     if (why && n) snprintf(why, n, "%s", s);
 }
+
+// ---- MAKO FG (fg_mako.h): its package checked, never run - its runtime is closed, and the order and bindings of its
+// passes are not published. Always unavailable, saying what the player's package is.
+static const char *mako_root(void) {
+    if (const char *e = getenv("SMM2_FG_MAKO_DIR"); e && *e) return e;
+#ifdef __PROSPERO__
+    return "/app0/framegen/mako";
+#else
+    return ".local/deps/framegen/mako";
+#endif
+}
+static bool mako_checked;
+static char mako_why[256];
+static FgxStatus mako_prepare(const FgxDevice *, uint32_t, uint32_t, char *why, size_t n) {
+    if (!mako_checked) {  // (once: its four files hashed, up to 64 MiB each)
+        mako_checked = true;
+        MakoPackage p;
+        if (!mako_validate(mako_root(), &p)) {
+            snprintf(mako_why, sizeof mako_why, "%s", p.why);
+        } else {
+            fgx_log("[framegen] MAKO FG by Eugenio Segala, CC BY-NC 4.0: package V%s in %s\n", p.version, mako_root());
+            snprintf(mako_why, sizeof mako_why,
+                     "MAKO FG V%s validated; its pass order and bindings are not published (the runtime is closed), so "
+                     "no pass runs", p.version);
+        }
+    }
+    say(why, n, mako_why);
+    return FGX_UNAVAILABLE;
+}
+static FgxStatus mako_record(VkCommandBuffer, uint32_t, const FgxImage *, const FgxImage *, float, const FgxImage *,
+                             char *why, size_t n) {
+    say(why, n, mako_checked ? mako_why : "MAKO FG: no pass runs");
+    return FGX_UNAVAILABLE;
+}
+static void mako_reset(void) {}
+static void mako_release(void) { mako_checked = false; }  // (a new size or device: looked at again)
+static const FgxOps mako_ops = {mako_prepare, mako_record, mako_reset, mako_release};
 
 #ifdef FGX_TESTING
 // ---- the test generators: COPY copies prev into out (a transfer, its own barriers on prev), FAIL fails at record
@@ -100,9 +136,7 @@ static const FgxOps *ops(int by) {
 #if SMM2_FG_FFX_OF
     case FG_BY_FFX_OF: return &fgx_ffx_of_ops;
 #endif
-#if SMM2_FG_MAKO
-    case FG_BY_MAKO: return &fgx_mako_ops;
-#endif
+    case FG_BY_MAKO: return &mako_ops;
 #ifdef FGX_TESTING
     case FGX_TEST_COPY: return &copy_ops;
     case FGX_TEST_FAIL: return &fail_ops;

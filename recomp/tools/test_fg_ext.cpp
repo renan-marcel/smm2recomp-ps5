@@ -305,6 +305,33 @@ int main() {
     }
 #endif
 
+    // ---- MAKO FG (task 9): never a pass; no package: not found; a whole one (tools/test_fg_mako.c's, when it ran
+    // first): validated, and still unavailable
+    {
+        CHECK(fgx_built(FG_BY_MAKO), "MAKO FG's check built");
+        set_env("SMM2_FG_MAKO_DIR", "build/no-such-mako");
+        fgx_release(FG_BY_MAKO);
+        why[0] = 0;
+        CHECK(fgx_prepare(FG_BY_MAKO, &d, 256, 256, why, sizeof why) == FGX_UNAVAILABLE &&
+                  strstr(why, "MAKO FG package not found in build/no-such-mako"), "MAKO, no package: \"%s\"", why);
+        FILE *valid = fopen("build/mako_test/valid/MANIFEST.json", "rb");
+        if (valid) {
+            fclose(valid);
+            set_env("SMM2_FG_MAKO_DIR", "build/mako_test/valid");
+            fgx_release(FG_BY_MAKO);
+            why[0] = 0;
+            CHECK(fgx_prepare(FG_BY_MAKO, &d, 256, 256, why, sizeof why) == FGX_UNAVAILABLE &&
+                      strstr(why, "MAKO FG V1.30 validated") && strstr(why, "no pass runs"), "MAKO, whole: \"%s\"", why);
+            Scene s = scene(v, 256, 256, 16, 0);
+            CHECK(generate(v, FG_BY_MAKO, s, 0.5f, 0, nullptr, why, sizeof why) == FGX_UNAVAILABLE, "MAKO: never records");
+            scene_free(v, s);
+        } else {
+            printf("MAKO: no build/mako_test/valid (test_fg_mako first): the whole package's case skipped\n");
+        }
+        set_env("SMM2_FG_MAKO_DIR", nullptr);
+        fgx_release(FG_BY_MAKO);
+    }
+
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }

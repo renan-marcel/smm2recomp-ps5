@@ -378,6 +378,7 @@ FG_CXX  := $(filter-out -std=%,$(CXXFLAGS)) $(OSFLAGS) -std=c++20 -include volk.
 # (-iquote: MihawkGen's framegen.h before runtime/nvn/framegen.h, which -Iruntime/nvn would find first)
 $(B)/rt/nvn/vulkan/fg_%.o: CXXFLAGS += $(FG_DEFS) -std=c++20 -iquote $(MIHAWKGEN)/include -I$(ZEROFG)/include -Ithird_party/fidelityfx-opticalflow/spv
 $(B)/rt/nvn/vulkan/fg_%.o: RTFLAGS += $(FG_DEFS)
+$(B)/rt/nvn/vulkan/fg_mako.o: RTFLAGS += $(MBEDTLS_FLAGS)  # (its SHA-256)
 $(B)/fg/mihawkgen_%.o: $(MIHAWKGEN)/src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FG_CXX) -iquote $(MIHAWKGEN)/include -iquote $(MIHAWKGEN)/src -c $< -o $@
