@@ -373,7 +373,7 @@ SMM2_FG_MIHAWKGEN := $(if $(wildcard $(MIHAWKGEN)/src/fg_neural.cpp),1)
 SMM2_FG_ZEROFG    := $(if $(wildcard $(ZEROFG)/src/zerofg.cc),1)
 FG_OBJ := $(if $(SMM2_FG_MIHAWKGEN),$(patsubst %,$(B)/fg/mihawkgen_%.o,fg_common fg_vulkan fg_neural fg_splat)) \
           $(if $(SMM2_FG_ZEROFG),$(patsubst %,$(B)/fg/zerofg_%.o,zerofg df_context rc7_context hud_layer))
-FG_DEFS := $(if $(SMM2_FG_MIHAWKGEN),-DSMM2_FG_MIHAWKGEN=1) $(if $(SMM2_FG_ZEROFG),-DSMM2_FG_ZEROFG=1)
+FG_DEFS := $(if $(SMM2_FG_MIHAWKGEN),-DSMM2_FG_MIHAWKGEN=1) $(if $(SMM2_FG_ZEROFG),-DSMM2_FG_ZEROFG=1) -DSMM2_FG_FFX_OF=1
 FG_CXX  := $(filter-out -std=%,$(CXXFLAGS)) $(OSFLAGS) -std=c++20 -include volk.h -w
 # (-iquote: MihawkGen's framegen.h before runtime/nvn/framegen.h, which -Iruntime/nvn would find first)
 $(B)/rt/nvn/vulkan/fg_%.o: CXXFLAGS += $(FG_DEFS) -std=c++20 -iquote $(MIHAWKGEN)/include -I$(ZEROFG)/include -Ithird_party/fidelityfx-opticalflow/spv

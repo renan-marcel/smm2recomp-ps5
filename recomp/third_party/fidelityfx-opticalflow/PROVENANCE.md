@@ -23,3 +23,15 @@ image and is not FSR 3 Frame Generation. Plan: `docs/superpowers/plans/2026-12-1
 The pass order, binding lists, constant layout (`cbOF`, `cbOF_SPD`) and dispatch sizes `fg_ffx_of.cpp` uses are
 AMD's (`sdk/src/components/opticalflow/ffx_opticalflow.cpp`), written out as Longshot's `gpu/vk/vk_fsr3fi.cpp` writes
 them (GPL-3.0, the same licence as this project).
+
+How `fg_ffx_of.cpp` runs them, where it departs from Longshot:
+- descriptor sets from a pool a frame-in-flight slot (reset at each record), not push descriptors: the title's device
+  is Vulkan 1.3 without `VK_KHR_push_descriptor`;
+- one warm-up frame, not six: on a pair that does not follow the last one, the last frame's luma, pyramid and scene
+  change histograms are made first in the same record, the scene change output is cleared after them, and the frame
+  index starts at 6 (the passes treat frames 0 to 5 as a cut, `FrameIndex() <= 5` in `ffx_opticalflow_callbacks_glsl.h`);
+- the vectors, as measured on the PC (`tools/test_fg_ext.cpp`): R16G16_SINT pixels, the motion from the last frame to
+  this one negated (+8 px across reads -8).
+
+`runtime/nvn/vulkan/shaders/fg_of_interp_comp_spv.h` is ours, compiled from `fg_of_interp.comp` beside it with
+glslangValidator 11.15.2 (`-V --target-env vulkan1.3 --vn FG_OF_INTERP_COMP_SPV`).

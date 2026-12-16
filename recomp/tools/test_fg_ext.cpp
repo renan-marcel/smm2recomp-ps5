@@ -6,6 +6,7 @@
 //       -x c .local/deps/volk/volk.c -o build/test_fg_ext.exe
 //
 // Without a Vulkan device: "skipped: no Vulkan device", exit 0.
+#include <algorithm>
 #include "fg_ext.h"
 #include "framegen_by.h"
 #include "fg_test_vk.h"
@@ -109,6 +110,73 @@ static void check_motion(TVk &v, FgxDevice &d, int by, int frames = 6) {
     }
 }
 
+#if SMM2_FG_FFX_OF
+// fg_ffx_of.cpp's test hooks: only the optical flow of a pair (reset first: one warm-up frame of its own), and its
+// images - 0: the vectors (R16G16_SINT, one per 8 x 8 block), 1: the scene change output (R32_UINT, 3 x 1)
+extern "C" FgxStatus fgx_ffx_of_test_flow(VkCommandBuffer cb, uint32_t slot, const FgxImage *prev, const FgxImage *cur,
+                                         char *why, size_t n);
+extern "C" VkImage fgx_ffx_of_test_image(int which, uint32_t *w, uint32_t *h);
+
+// An image of 4-byte texels in GENERAL, read back
+static std::vector<uint8_t> read_raw(TVk &v, VkImage img, uint32_t w, uint32_t h) {
+    TBuf b = tvk_buffer(v, (VkDeviceSize)w * h * 4);
+    VkCommandBuffer cb = tvk_begin(v);
+    VkMemoryBarrier2 mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    mb.srcStageMask = mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT, mb.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;
+    VkDependencyInfo di = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+    vkCmdPipelineBarrier2(cb, &di);
+    VkBufferImageCopy r = {};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, r.imageExtent = {w, h, 1};
+    vkCmdCopyImageToBuffer(cb, img, VK_IMAGE_LAYOUT_GENERAL, b.buf, 1, &r);
+    tvk_submit(v);
+    std::vector<uint8_t> px((size_t)w * h * 4);
+    memcpy(px.data(), b.map, px.size());
+    tvk_free(v, b);
+    return px;
+}
+
+// The flow of the pair (scene, scene moved dx, dy): the median vector of the blocks away from the edges
+struct Flow { int x, y; bool cut; };
+static Flow flow_of(TVk &v, const std::vector<uint8_t> &pa, const std::vector<uint8_t> &pb) {
+    Flow f = {0, 0, false};
+    TImg a = tvk_image(v, 256, 256), b = tvk_image(v, 256, 256);
+    tvk_upload(v, a, pa.data(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    tvk_upload(v, b, pb.data(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    static uint64_t seq = 50000;
+    seq += 10;
+    FgxImage p = fgx_of(a, seq), c = fgx_of(b, seq + 1);
+    char why[256] = "";
+    fgx_reset(FG_BY_FFX_OF);
+    VkCommandBuffer cb = tvk_begin(v);
+    FgxStatus st = fgx_ffx_of_test_flow(cb, 0, &p, &c, why, sizeof why);
+    tvk_submit(v);
+    CHECK(st == FGX_READY, "ffx_of flow (%s)", why);
+    uint32_t w = 0, h = 0;
+    VkImage vi = fgx_ffx_of_test_image(0, &w, &h);
+    if (st == FGX_READY && vi) {
+        std::vector<uint8_t> raw = read_raw(v, vi, w, h);
+        std::vector<int> xs, ys;
+        for (uint32_t y = 4; y + 4 < h; y++)
+            for (uint32_t x = 4; x + 4 < w; x++) {
+                int16_t e[2];
+                memcpy(e, &raw[((size_t)y * w + x) * 4], 4);
+                xs.push_back(e[0]), ys.push_back(e[1]);
+            }
+        std::sort(xs.begin(), xs.end()), std::sort(ys.begin(), ys.end());
+        f.x = xs[xs.size() / 2], f.y = ys[ys.size() / 2];
+        VkImage si = fgx_ffx_of_test_image(1, &w, &h);
+        std::vector<uint8_t> scd = read_raw(v, si, w, h);
+        uint32_t history;
+        memcpy(&history, &scd[4], 4);  // (SCD_OUTPUT_HISTORY_BITS_SLOT: 1)
+        f.cut = (history & 1) != 0;
+    }
+    tvk_free(v, a), tvk_free(v, b);
+    return f;
+}
+#endif
+
 static FgxDevice fgx_dev(TVk &v) {
     FgxDevice d = {};
     d.inst = v.inst, d.phys = v.phys, d.dev = v.dev, d.qfam = v.qfam, d.gipa = vkGetInstanceProcAddr;
@@ -198,6 +266,43 @@ int main() {
     CHECK(fgx_built(FG_BY_ZEROFG), "ZeroFG built");
     check_motion(v, d, FG_BY_ZEROFG);
     fgx_release(FG_BY_ZEROFG);
+#endif
+
+#if SMM2_FG_FFX_OF
+    // ---- FidelityFX Optical Flow + our interpolation (task 8): its vectors first, then the in-between frame
+    {
+        CHECK(fgx_built(FG_BY_FFX_OF), "FFX OF built");
+        CHECK(fgx_prepare(FG_BY_FFX_OF, &d, 256, 256, why, sizeof why) == FGX_READY, "ffx_of: ready (%s)", why);
+        const std::vector<uint8_t> a = tscene(256, 256, 0, 0);
+        Flow r8 = flow_of(v, a, tscene(256, 256, 8, 0)), l8 = flow_of(v, a, tscene(256, 256, -8, 0));
+        Flow r16 = flow_of(v, a, tscene(256, 256, 16, 0)), d8 = flow_of(v, a, tscene(256, 256, 0, 8));
+        Flow u8 = flow_of(v, a, tscene(256, 256, 0, -8)), d16 = flow_of(v, a, tscene(256, 256, 0, 16));
+        Flow still = flow_of(v, a, a);
+        printf("ffx_of vectors: +8x (%d, %d), -8x (%d, %d), +16x (%d, %d), +8y (%d, %d), -8y (%d, %d), +16y (%d, %d), still (%d, %d)\n",
+               r8.x, r8.y, l8.x, l8.y, r16.x, r16.y, d8.x, d8.y, u8.x, u8.y, d16.x, d16.y, still.x, still.y);
+        CHECK(r8.x != 0 && l8.x == -r8.x && r16.x == 2 * r8.x && r8.y == 0 && r16.y == 0, "x: proportional to the move");
+        CHECK(d8.y != 0 && u8.y == -d8.y && d16.y == 2 * d8.y && d8.x == 0 && d16.x == 0, "y: proportional to the move");
+        CHECK(d8.y == r8.x, "the same unit and sign across and down");
+        CHECK(still.x == 0 && still.y == 0 && !still.cut, "still: no motion, no cut");
+        std::vector<uint8_t> other = a;
+        for (size_t i = 0; i < other.size(); i += 4)
+            for (int c = 0; c < 3; c++) other[i + c] = (uint8_t)(255 - other[i + c]) / 3;
+        CHECK(flow_of(v, a, other).cut, "a picture of another scene: a cut");
+
+        check_motion(v, d, FG_BY_FFX_OF);
+
+        // a cut: the in-between frame is this frame's
+        Scene s = scene(v, 256, 256, 0, 0);
+        tvk_upload(v, s.b, other.data(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        s.pb = other;
+        std::vector<uint8_t> o;
+        fgx_reset(FG_BY_FFX_OF);
+        CHECK(generate(v, FG_BY_FFX_OF, s, 0.5f, 2, &o, why, sizeof why) == FGX_READY, "ffx_of cut: recorded (%s)", why);
+        CHECK(o.size() == other.size() && tmad(o.data(), other.data(), 256 * 256) < 0.5, "a cut: out == cur (%.2f)",
+              o.empty() ? -1.0 : tmad(o.data(), other.data(), 256 * 256));
+        scene_free(v, s);
+        fgx_release(FG_BY_FFX_OF);
+    }
 #endif
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
