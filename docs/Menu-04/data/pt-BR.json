@@ -230,5 +230,14 @@
   "o.builtin": "Integrado",
   "h.generation": "Precisa de uma tela de 120 Hz; o jogo reinicia.",
   "h.fgMethod": "Se o escolhido não puder rodar, o Integrado faz os quadros.",
-  "h.hudCorner": "Onde ficam o contador de FPS e o gráfico de memória."
+  "h.hudCorner": "Onde ficam o contador de FPS e o gráfico de memória.",
+  "f.lanky": "Mario Esquisito (SMM1)",
+  "f.costumes": "Trajes do Cogumelo Misterioso (SMM1)",
+  "f.titleLetters": "Letras do título (SMM1)",
+  "f.touchPointer": "Ponteiro de toque",
+  "g.modsSmm1": "Do Super Mario Maker (Wii U)",
+  "h.lanky": "Nos cursos do Super Mario Bros., o Cogumelo Estranho deixa o Mario esquisito, como no SMM1. Usa os arquivos gerados no PC a partir do seu Super Mario Maker de Wii U. O jogo reinicia.",
+  "h.costumes": "Nos cursos do Super Mario Bros., o Cogumelo Misterioso veste o Mario com um dos trajes do SMM1, com os sons dele; todos liberados. Usa os arquivos gerados no PC a partir do seu Super Mario Maker de Wii U. O jogo reinicia.",
+  "h.titleLetters": "Na tela de título, as letras do SMM1 respondem ao toque, como no Wii U. Usa os arquivos gerados no PC a partir do seu Super Mario Maker de Wii U. Vale na hora.",
+  "h.touchPointer": "Analógico R ou touchpad movem; clique do touchpad ou R3 tocam."
 }

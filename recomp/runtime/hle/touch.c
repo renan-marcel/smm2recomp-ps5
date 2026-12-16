@@ -60,7 +60,7 @@ static void gesture(int kind) {  // (lock held)
 
 static void touch_event(SDL_FingerID id, float fx, float fy, int kind) {  // kind 0 down, 1 move, 2 up
     pthread_mutex_lock(&lock);
-    if (id != MOUSE_FINGER_ID) gesture(kind);
+    if (id != MOUSE_FINGER_ID && (id & ~(SDL_FingerID)0xff) != (SDL_FingerID)0x5054520000ull) gesture(kind);  // (not the mouse, not touch_feed)
     Touch *t = NULL;
     for (int i = 0; i < MAX_TOUCH && !t; i++)
         if (touches[i].id == id && !touches[i].ended) t = &touches[i];
@@ -72,6 +72,13 @@ static void touch_event(SDL_FingerID id, float fx, float fy, int kind) {  // kin
         if (kind == 2) t->ended = 1;
     }
     pthread_mutex_unlock(&lock);
+}
+
+// A touch from the host's own pointer (the PS5's touch pointer, runtime/ui/ps5_menu.mm): finger (small, the caller's),
+// x, y a fraction of the drawable, kind 0 down, 1 move, 2 up - as a finger would, minus the two-finger gesture.
+#define FEED_FINGER_ID ((SDL_FingerID)0x5054520000ull)  // ("PTR" + finger)
+void touch_feed(int finger, float x, float y, int kind) {
+    touch_event(FEED_FINGER_ID + (SDL_FingerID)(finger & 0xff), x, y, kind);
 }
 
 // (tests: LARECOMP_HOST_INPUT "frame:tap:x/y:frames", runtime/hle/input.c) a touch at game pixels

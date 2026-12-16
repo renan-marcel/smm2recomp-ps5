@@ -18,32 +18,13 @@
 
 #include "ChoiceState.hpp"
 #include "MenuAtlas.hpp"
+#include "PointerMotion.hpp"
 
 #include "MenuData.inc"  // (menu_ps5::data: the generated tables)
 
 namespace menu_ps5 {
 
-// one DualSense sample (the platform's Smm2PS5PadSample, without its C header)
-struct PadSample {
-    uint32_t buttons = 0;
-    uint8_t rx = 128, ry = 128;
-    bool connected = true;
-    uint8_t fingers = 0;
-    struct { uint16_t x, y; uint8_t id; } touch[2] = {};
-    uint16_t touch_w = 0, touch_h = 0;  // 0: no resolution from the host, no touch pointer
-};
-
-namespace pad {  // scePad's bits (platform/ps5/ps5_abi.h)
-constexpr uint32_t R3 = 0x0004, Options = 0x0008, Up = 0x0010, Right = 0x0020, Down = 0x0040, Left = 0x0080,
-                   L1 = 0x0400, R1 = 0x0800, Triangle = 0x1000, Circle = 0x2000, Cross = 0x4000, Square = 0x8000,
-                   Touch = 0x100000;
-constexpr uint32_t Dpad = Up | Right | Down | Left;
-}  // namespace pad
-
-// the tunables of Prompt 03, as constants
-constexpr float kStickDeadZone = 0.16f, kStickSpeed = 1500, kStickCurve = 1.65f, kMaxDt = 0.05f;
-constexpr float kIdleHide = 3.0f;    // seconds without movement, press or contact: the pointer hides
-constexpr float kIntent = 6.0f;      // units a finger travels before it takes the pointer (less: noise)
+// PadSample, pad::*, the pointer's tunables (kStick*, kMaxDt, kIdleHide, kIntent): PointerMotion.hpp
 constexpr float kRepeatDelay = 0.4f, kRepeatEvery = 0.06f;  // the slider editor's held arrows
 
 struct Rect {
@@ -247,9 +228,7 @@ struct Model {
     bool popup_moved = false;     // (the pointer moved since the popup opened: its hover leads the rows)
     bool row_picked = false;      // (a row was clicked: the pending choice stays, the hover no longer moves it)
     bool touch_ok = false;
-    bool touch_ref = false, touch_wait_lift = false;
-    uint8_t touch_id = 0;
-    float touch_x = 0, touch_y = 0, touch_travel = 0;
+    pointer::Trackpad trackpad;  // (the touchpad as a trackpad: its reference, the lift it waits for)
     bool stick_wait_neutral = false;
     float stick_x = 0, stick_y = 0;
     int fingers = 0;
@@ -509,8 +488,8 @@ struct Model {
         press = Press();
         pointer = false;
         idle = 0;
-        touch_ref = false;
-        touch_wait_lift = true;     // (the finger that opened it: not until lifted)
+        trackpad.ref = false;
+        trackpad.wait_lift = true;     // (the finger that opened it: not until lifted)
         stick_wait_neutral = true;  // (a stick already tilted: not until back in the dead zone)
         synced = false;
         layout();
@@ -524,7 +503,7 @@ struct Model {
         gen++;
         press = Press();
         pointer = false;
-        touch_ref = false;
+        trackpad.ref = false;
         if (reader.state == Reader::Seeking && reader.auto_touch) reader.touch(true);
     }
     void place_on_focus() {
@@ -699,7 +678,7 @@ struct Model {
     void sample(const PadSample &s) {
         if (!s.connected) {  // (disconnected or taken by the system: nothing pending, nothing held)
             press = Press();
-            touch_ref = false;
+            trackpad.ref = false;
             fingers = 0;
             stick_x = stick_y = 0;
             synced = false;
@@ -775,11 +754,9 @@ struct Model {
         bool moved = false;
         if (stick_wait_neutral) {
             if (r <= kStickDeadZone) stick_wait_neutral = false;
-        } else if (!(fingers == 1 && touch_ref) && r > kStickDeadZone) {  // (a finger leads: the stick adds nothing)
-            float t = (r - kStickDeadZone) / (1 - kStickDeadZone);
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            float k = kStickSpeed * powf(t, kStickCurve) * dt / r;
-            moved = move(stick_x * k, stick_y * k);
+        } else if (!(fingers == 1 && trackpad.ref) && r > kStickDeadZone) {  // (a finger leads: the stick adds nothing)
+            float dx, dy;
+            moved = pointer::stick_step(stick_x, stick_y, dt, &dx, &dy) && move(dx, dy);
         }
         if (moved || press.on || fingers > 0) idle = 0;
         else if (pointer && (idle += dt) >= kIdleHide) pointer = false;  // (the last focus stays)
@@ -823,30 +800,12 @@ struct Model {
 
     // ---- the pointer's rules
     void stick(uint8_t rx, uint8_t ry) {
-        auto axis = [](uint8_t v) { float f = ((int)v - 128) / 127.0f; return f < -1 ? -1 : f > 1 ? 1 : f; };
-        stick_x = axis(rx), stick_y = axis(ry);  // (screen orientation: y 0 is up, the screen's y grows down)
+        stick_x = pointer::axis(rx), stick_y = pointer::axis(ry);  // (screen orientation: y 0 is up, the screen's y grows down)
     }
     void touch(const PadSample &s) {
         fingers = s.fingers;
-        if (s.fingers != 1 || !touch_ok) {  // (none, two fingers, or no resolution: the reference starts over)
-            touch_ref = false;
-            if (s.fingers == 0) touch_wait_lift = false;
-            return;
-        }
-        if (touch_wait_lift) return;
-        const float x = s.touch[0].x * 1920.0f / s.touch_w, y = s.touch[0].y * 1080.0f / s.touch_h;
-        if (!touch_ref || s.touch[0].id != touch_id) {  // (a new finger: a new reference, no jump)
-            touch_ref = true, touch_id = s.touch[0].id, touch_x = x, touch_y = y, touch_travel = 0;
-            return;
-        }
-        float dx = x - touch_x, dy = y - touch_y;
-        touch_x = x, touch_y = y;
-        if (dx == 0 && dy == 0) return;
-        if (!pointer) {  // (until it has travelled far enough it is noise, or a finger resting)
-            touch_travel += fabsf(dx) + fabsf(dy);
-            if (touch_travel < kIntent) return;
-        }
-        if (move(dx, dy)) idle = 0;
+        float dx, dy;
+        if (trackpad.step(s, pointer, &dx, &dy) && move(dx, dy)) idle = 0;  // (no resolution: no trackpad)
     }
     bool move(float dx, float dy) {
         if (dx == 0 && dy == 0) return false;
@@ -915,8 +874,8 @@ struct Model {
         // the focus leads again: the pointer hides until the stick is back at rest and a finger moves anew
         pointer = false;
         stick_wait_neutral = true;
-        if (fingers > 0) touch_wait_lift = true;
-        touch_ref = false;
+        if (fingers > 0) trackpad.wait_lift = true;
+        trackpad.ref = false;
         if (edit == Edit::Choice || edit == Edit::Mods) {
             int v = 0;
             if (down & pad::Up) popup.handle(Command::Up, v);

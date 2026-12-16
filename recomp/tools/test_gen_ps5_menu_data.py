@@ -77,11 +77,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check("B_mods_order" in order and re.search(r"kOpt_order, 2, 0, When::", order), "order: bound, 2 options: %r" % order)
     enum = re.search(r"enum Bind[^{]*\{([^}]*)\}", text)
     names = [x.strip() for x in enum.group(1).split(",")] if enum else []
-    check(names[-12:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
+    check(names[-16:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
                           "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
-                          "B_frame_gen_by", "B_hud_corner", "B_count"][-12:],
-          "the Bind order: %r" % names[-12:])
+                          "B_frame_gen_by", "B_hud_corner", "B_touch_pointer", "B_mod_lanky",
+                          "B_mod_costumes", "B_mod_title_letters", "B_count"][-16:],
+          "the Bind order: %r" % names[-16:])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
     out = field_line(text, "output")
@@ -122,6 +123,32 @@ with tempfile.TemporaryDirectory() as tmp:
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         for k in ("o.to120", "o.builtin", "h.generation", "h.fgMethod"):
             check(strings.get(k), "%s: %s" % (lang, k))
+    # the SMM1 (Wii U) mods and the touch pointer (plan docs/superpowers/plans/2026-12-16-ps5-smm1-mods.md, task 1)
+    check(names[26:30] == ["B_touch_pointer", "B_mod_lanky", "B_mod_costumes", "B_mod_title_letters"],
+          "touch_pointer 26, the SMM1 mods 27..29: %r" % names[25:])
+    tp = field_line(text, "touchPointer")
+    check(", T_controls, " in tp and re.search(r"Type::Toggle, kOpt_touchPointer, 2, 1, When::Always", tp) is not None
+          and tp.endswith("B_touch_pointer, 1, false},"), "touchPointer: controls, on first, bound, live: %r" % tp)
+    for fid, b, restart in (("lanky", "B_mod_lanky", "true"), ("costumes", "B_mod_costumes", "true"),
+                            ("titleLetters", "B_mod_title_letters", "false")):
+        ln = field_line(text, fid)
+        check(", T_mods, " in ln and re.search(r"Type::Toggle, kOpt_%s, 2, 0, When::Always" % fid, ln) is not None
+              and ln.endswith("%s, 1, %s}," % (b, restart)) and ("S_h_%s," % fid) in ln,
+              "%s: mods tab, off first, %s, restart %s, a help: %r" % (fid, b, restart, ln))
+    check(0 <= text.find('{"modSmwGoal"') < text.find('{"lanky"') < text.find('{"costumes"') < text.find('{"titleLetters"')
+          < text.find('{"installed"'), "the SMM1 mods after the SMW goal wipe, before the installed list")
+    want = {"pt-BR": {"f.lanky": "Mario Esquisito (SMM1)", "f.costumes": "Trajes do Cogumelo Misterioso (SMM1)",
+                      "f.titleLetters": "Letras do t\u00edtulo (SMM1)", "f.touchPointer": "Ponteiro de toque",
+                      "h.touchPointer": "Anal\u00f3gico R ou touchpad movem; clique do touchpad ou R3 tocam."},
+            "en-US": {"f.lanky": "Lanky Mario (SMM1)", "f.costumes": "Mystery Mushroom costumes (SMM1)",
+                      "f.titleLetters": "Title letters (SMM1)", "f.touchPointer": "Touch pointer",
+                      "h.touchPointer": "Right stick or touchpad move it; the touchpad click or R3 touch."}}
+    for lang, kv in want.items():
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        for k, v in kv.items():
+            check(strings.get(k) == v, "%s: %s = %r (%r)" % (lang, k, v, strings.get(k)))
+        for k in ("h.lanky", "h.costumes", "h.titleLetters"):
+            check("Wii U" in (strings.get(k) or ""), "%s: %s names the Wii U game" % (lang, k))
     pt = json.loads((src / "data" / "pt-BR.json").read_text(encoding="utf-8"))
     check(pt.get("o.to120") == "Completar até 120 FPS" and pt.get("o.builtin") == "Integrado", "pt-BR names: %r %r" %
           (pt.get("o.to120"), pt.get("o.builtin")))

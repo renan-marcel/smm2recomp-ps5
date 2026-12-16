@@ -47,8 +47,18 @@ int ps5_menu_choosing(void);
 int ps5_menu_choice(int card);
 int ps5_menu_focus(void);
 // The HUD (Prompt 04 §7: Jogo > Gráfico de memória, Depuração > Contador de FPS) is on: the presenter draws a frame
-// while the menu is closed too (ps5_menu_frame then draws the HUD alone).
+// while the menu is closed too (ps5_menu_frame then draws the HUD alone). With the game's layer (the PS5 title,
+// SMM2_PS5_GAME_LAYER) always: the touch pointer and a game's host-drawn image are drawn over the game each frame.
 bool ps5_menu_hud_active(void);
+// The game's touch pointer (Controles > Ponteiro de toque, bind touch_pointer; ps5menu/GamePointer.hpp): one sample
+// of pad slot after ps5_menu_pad_route (out: the buttons it passes on). Player 1's moves the pointer, and R3 or the
+// touchpad's click touch the game at it (hle/touch.c touch_feed, from ps5_menu_frame). Returns the buttons to pass on:
+// without R3 and the touchpad's click while the pointer is on and the menu closed. Other pads: out.
+uint32_t ps5_menu_game_input(int slot, const struct Smm2PS5PadSample *sample, uint32_t out);
+// The right stick of pad slot is the pointer's (the game reads it centred): player 1's while the option is on.
+bool ps5_menu_takes_right_stick(int slot);
+// For tests: the game's pointer is shown (its tip in reference units).
+bool ps5_menu_game_pointer(float *x, float *y);
 // For tests: the last ps5_menu_frame drew this text (whole, as one call drew it).
 bool ps5_menu_drew(const char *text);
 // the HUD's i-th block in the last frame, reference units (1920 x 1080): false past the last one (tests)

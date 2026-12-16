@@ -8,7 +8,7 @@
 // model's rules in detail: tools/test_ps5_cursor.cpp). From recomp/:
 //   clang -O2 -c runtime/ps5_menu_assets.c -o build/ps5_menu_assets.o
 //   clang -O2 -c runtime/zstd_lib.c -o build/zstd_lib.o
-//   clang++ -std=c++17 -O2 -Ithird_party/imgui tools/test_ps5_menu.cpp -x c++ runtime/ui/ps5_menu.mm -x none \
+//   clang++ -std=c++17 -O2 -Ithird_party/imgui -DSMM2_PS5_GAME_LAYER=1 tools/test_ps5_menu.cpp -x c++ runtime/ui/ps5_menu.mm -x none \
 //       third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp \
 //       third_party/imgui/imgui_widgets.cpp build/ps5_menu_assets.o build/zstd_lib.o -o build/test_ps5_menu
 //   build/test_ps5_menu [output folder]
@@ -70,6 +70,29 @@ static int g_fake_active = -1;
 extern "C" int framegen_by_active(void) { return g_fake_active; }
 // runtime/nvn/framegen.c's counter of in-between frames shown, faked: the test adds one a game frame (120 on screen)
 extern "C" uint64_t g_fg_generated = 0;
+// runtime/hle/touch.c's way in for the game's touch pointer, faked: the touches the game got
+struct FedTouch { int finger, kind; float x, y; };
+static FedTouch g_fed[64];
+static int g_fed_n;
+extern "C" void touch_feed(int finger, float x, float y, int kind) {
+    if (g_fed_n < 64) g_fed[g_fed_n++] = {finger, kind, x, y};
+}
+// a game's host-drawn image over its frame (runtime/game_hooks.c game_overlay_image), faked: 4 x 4, a sequence
+static uint8_t g_ov_px[4 * 4 * 4];
+static bool g_ov_on;
+static uint64_t g_ov_seq = 1;
+static int g_ov_asks, g_ov_streams;
+extern "C" const uint8_t *game_overlay_image(int *w, int *h, int *full, uint64_t *seq) {
+    g_ov_asks++;
+    if (!g_ov_on) return nullptr;
+    *w = *h = 4, *full = 0, *seq = g_ov_seq;
+    return g_ov_px;
+}
+extern "C" uint64_t vk_imgui_texture_stream(const void *rgba, int w, int h) {
+    (void)rgba, (void)w, (void)h;
+    g_ov_streams++;
+    return 5;
+}
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -379,7 +402,9 @@ int main(int argc, char **argv) {
         m.focus[data::T_mods] = data::F_installed, m.reveal();  // (the end of the tab: the list's card and the count)
         frame(1920, 1080);
         CHECK(ps5_menu_drew("1 de 2 ligados"), "installed: 1 of 2");
-        CHECK(ps5_menu_drew("3 de 11 ligados"), "Mods ativos: 2 game mods + 1 folder of 11");
+        m.focus[data::T_mods] = data::F_order, m.reveal();  // (the count is below the list: the tab's end, 3 SMM1 cards more)
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("3 de 14 ligados"), "Mods ativos: 2 game mods + 1 folder of 14 (12 game mods, 2 folders)");
         CHECK(!ps5_menu_drew("Prévia") && ps5_menu_drew("Reinicia"), "Mods: no preview; the installed card restarts");
         shot(dir, "ps5_mods_end_1080p", 1920, 1080);
         m.activate(data::F_installed);
@@ -553,6 +578,73 @@ int main(int argc, char **argv) {
         shot(dir, name, 1920, 1080);
     }
     g_fake[data::B_hud_corner] = 0, g_fake[data::B_frame_gen] = 0;
+
+    // ---- the game's touch pointer and host-drawn image, over the game while the menu is closed (plan
+    // docs/superpowers/plans/2026-12-16-ps5-smm1-mods.md, task 4)
+    {
+        g_fake[data::B_show_memory] = g_fake[data::B_show_fps] = 0;
+        m.commit(data::F_graph, 0), m.commit(data::F_fpsCounter, 0);
+        g_fake[data::B_touch_pointer] = 1;
+        CHECK(ps5_menu_hud_active(), "the game's layer wants frames, the HUD off");
+        Smm2PS5PadSample s = {};
+        s.connected = 1, s.rx = s.ry = 128, s.touch_w = 1920, s.touch_h = 1080;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        CHECK(!ps5_menu_game_pointer(nullptr, nullptr), "hidden until it moves");
+        s.rx = 255;
+        ps5_menu_game_input(0, &s, 0);
+        for (int i = 0; i < 20; i++) frame(1920, 1080);
+        float x = 0, y = 0;
+        CHECK(ps5_menu_game_pointer(&x, &y) && x > 1100 && y == 540, "the right stick moved it: %.0f, %.0f", x, y);
+        CHECK(ps5_menu_takes_right_stick(0) && !ps5_menu_takes_right_stick(1), "player 1's right stick is the pointer's");
+        shot(dir, "ps5_game_pointer", 1920, 1080);
+        s.rx = 128;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        ps5_menu_game_pointer(&x, &y);  // (where it stopped: the shot's frame moved it on)
+        s.buttons = pad::R3 | pad::Cross;
+        CHECK(ps5_menu_game_input(0, &s, s.buttons) == pad::Cross, "R3 is the pointer's, Cross the game's");
+        frame(1920, 1080);
+        s.buttons = 0;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        CHECK(g_fed_n == 2 && g_fed[0].kind == 0 && g_fed[1].kind == 2 && fabsf(g_fed[0].x - x / 1920) < 0.001f &&
+              fabsf(g_fed[0].y - 0.5f) < 0.001f, "R3: a tap where the pointer is (%d: %d %.4f %.4f / %.4f)", g_fed_n, g_fed[0].kind, g_fed[0].x, g_fed[0].y, x / 1920);
+        CHECK(ps5_menu_game_input(1, &s, pad::R3) == pad::R3, "player 2's R3 is the game's");
+        s.buttons = pad::R3;  // (a touch held when the menu opens: it lifts then, not at the close)
+        ps5_menu_game_input(0, &s, s.buttons);
+        frame(1920, 1080);
+        CHECK(send(pad::Options | pad::Touch), "the menu opens");
+        s.buttons = pad::Options | pad::Touch;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        CHECK(g_fed_n == 4 && g_fed[3].kind == 2, "the menu opened mid-touch: the game's finger lifts now (%d)", g_fed_n);
+        CHECK(!ps5_menu_game_pointer(nullptr, nullptr), "no pointer over the menu");
+        send(0);
+        CHECK(send(pad::Options | pad::Touch), "the menu closes");
+        send(0);
+        s.buttons = 0;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        g_fed_n = 2;
+        g_ov_on = true;
+        int asks = g_ov_asks;
+        frame(1920, 1080), frame(1920, 1080);
+        CHECK(g_ov_asks == asks + 2 && g_ov_streams == 1, "the image: asked each frame, sent once (%d, %d)", g_ov_asks - asks, g_ov_streams);
+        g_ov_seq++;
+        frame(1920, 1080);
+        CHECK(g_ov_streams == 2, "a new image: sent again (%d)", g_ov_streams);
+        g_ov_on = false;
+        g_fake[data::B_touch_pointer] = 0;
+        s.buttons = pad::R3;
+        CHECK(ps5_menu_game_input(0, &s, s.buttons) == pad::R3, "off: R3 is the game's");
+        frame(1920, 1080);
+        s.buttons = 0;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        CHECK(g_fed_n == 2 && !ps5_menu_game_pointer(nullptr, nullptr) && !ps5_menu_takes_right_stick(0),
+              "off: no touch, no pointer, the stick the game's");
+    }
     ImGui::DestroyContext();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

@@ -17,6 +17,7 @@
 #include "../../../runtime/platform.h"
 #include "../../../runtime/usermods.h"  // (the player's mods: what generators read first, and what's layered below)  // (mkdir with a mode and plat_remove_tree on every host)
 #include "smm1/lyt.h"  // lyt_yaz0
+#include "smm1/smm1_data.h"  // MOD_GEN_DIR, ROV_SERVE_ONLY
 
 typedef RovBuf Buf;
 
@@ -211,7 +212,7 @@ static SEntry *sarc_find(Sarc *s, const char *name) {
 
 
 // ================================================================ the overlay folder and the generators
-#define ROV_ROOT "mods-generated"
+#define ROV_ROOT MOD_GEN_DIR  // ("mods-generated" in the working directory; the title's folder on the PS5)
 static struct { char name[48]; int version; RovGenerator fn; } gens[16];
 static int ngens;
 static char gen_dir[256];   // the folder being generated (writes go there), or the finished one
@@ -450,7 +451,7 @@ bool rov_flyt_insert(RovBuf *b, size_t at, const void *sec, size_t n) {
 
 // ---- generation: at the first call (the game opening its RomFS), while the mods are on
 
-static bool same_identity(const char *path, const char *id) {
+static __attribute__((unused)) bool same_identity(const char *path, const char *id) {  // (not when only serving)
     RovBuf b = {0};
     if (!read_host(path, &b)) return false;
     bool same = b.n == strlen(id) && !memcmp(b.d, id, b.n);
@@ -458,18 +459,94 @@ static bool same_identity(const char *path, const char *id) {
     return same;
 }
 
+// the stamp's lines for the mods' state and the generators (what a generation depends on, less the player's mods)
+static void state_lines(char *id, size_t cap) {
+    extern bool costumes_on(void), lanky_on(void);  // (mods/costume.c, lanky.c: their models only with the mod on)
+    snprintf(id, cap, "hundred offered:%d\ncostumes on:%d\n", mod_hundred_offered(), costumes_on());  // (Challenge Modes: only then)
+    if (lanky_on()) snprintf(id + strlen(id), cap - strlen(id), "lanky on:1\n");  // (absent when off: no new id)
+    extern int costume_item_form(void);  // (mods/costume.c: the Mystery Mushroom's model is the Super Mushroom's)
+    if (costumes_on() && costume_item_form() == 1) snprintf(id + strlen(id), cap - strlen(id), "costume item:super\n");
+    for (int i = 0; i < ngens; i++) {
+        size_t l = strlen(id);
+        snprintf(id + l, cap - l, "%s:%d\n", gens[i].name, gens[i].version);
+    }
+}
+
+// A stamp (romfs.id's text) serves the mods as they are now: its lines up to the player's mods are the ones
+// state_lines gives, no more, no fewer, in any order. Else false and why (the first line missing, or one too many).
+bool rov_identity_serves(const char *text, char *why, size_t cap) {
+    if (!text || !*text) {
+        snprintf(why, cap, "no romfs.id");
+        return false;
+    }
+    char want[1024];
+    state_lines(want, sizeof want);
+    for (char *l = want, *e; *l; l = e + 1) {
+        e = strchr(l, '\n');
+        size_t n = (size_t)(e - l);
+        bool found = false;
+        for (const char *t = text; *t && !found;) {
+            const char *te = strchr(t, '\n');
+            size_t tn = te ? (size_t)(te - t) : strlen(t);
+            found = tn == n && !memcmp(t, l, n);
+            t += tn + (te != NULL);
+        }
+        if (!found) {
+            snprintf(why, cap, "romfs.id: \"%.*s\" missing (made by another build, or for other mods)", (int)n, l);
+            return false;
+        }
+    }
+    for (const char *t = text; *t;) {  // (and nothing else: a stamp of other mods' state)
+        const char *te = strchr(t, '\n');
+        size_t tn = te ? (size_t)(te - t) : strlen(t);
+        if (tn == 12 && !memcmp(t, "player mods:", 12)) break;
+        bool known = tn == 0;
+        for (char *l = want, *e; *l && !known; l = e + 1) {
+            e = strchr(l, '\n');
+            known = (size_t)(e - l) == tn && !memcmp(l, t, tn);
+        }
+        if (!known) {
+            snprintf(why, cap, "romfs.id: \"%.*s\" is not this state (made for other mods)", (int)tn, t);
+            return false;
+        }
+        t += tn + (te != NULL);
+    }
+    return true;
+}
+
+// The generated folder the mods want as they are (tools/gen_smm1_mods.c makes one per variant): "costumes-lanky",
+// "costumes", "lanky"; NULL for none
+const char *rov_variant(void) {
+    extern bool costumes_on(void), lanky_on(void);
+    bool c = costumes_on(), l = lanky_on();
+    return c && l ? "costumes-lanky" : c ? "costumes" : l ? "lanky" : NULL;
+}
+
+#ifdef ROV_SERVE_ONLY
+// Only serving (the PS5): the variant the PC made for the mods as they are, if its stamp still fits; else the game's
+// own files, and the reason in the log. Nothing generated.
+static void generate_all(void) {
+    gen_dir[0] = 0;
+    const char *v = rov_variant();
+    if (!v) return;
+    char dir[256], idp[300], why[256];
+    snprintf(dir, sizeof dir, ROV_ROOT "/romfs-%s", v);
+    snprintf(idp, sizeof idp, "%s.id", dir);
+    Buf b = {0};
+    bool have = read_host(idp, &b);
+    if (have) b.d[b.n] = 0;  // (read_host keeps a byte past the end)
+    struct stat st;
+    if (stat(dir, &st) || !S_ISDIR(st.st_mode)) snprintf(why, sizeof why, "%s not there (made on the PC: tools/gen_smm1_mods.c)", dir);
+    else if (rov_identity_serves(have ? (const char *)b.d : NULL, why, sizeof why)) snprintf(gen_dir, sizeof gen_dir, "%s", dir);
+    free(b.d);
+    if (gen_dir[0]) LOG("[mod] overlay: serving %s\n", gen_dir);
+    else LOG("[mod] overlay: not served: %s\n", why);
+}
+#else
 static void generate_all(void) {
     if (!ngens) return;
     char id[1024];
-    extern bool costumes_on(void), lanky_on(void);  // (mods/costume.c, lanky.c: their models only with the mod on)
-    snprintf(id, sizeof id, "hundred offered:%d\ncostumes on:%d\n", mod_hundred_offered(), costumes_on());  // (Challenge Modes: only then)
-    if (lanky_on()) snprintf(id + strlen(id), sizeof id - strlen(id), "lanky on:1\n");  // (absent when off: no new id)
-    extern int costume_item_form(void);  // (mods/costume.c: the Mystery Mushroom's model is the Super Mushroom's)
-    if (costumes_on() && costume_item_form() == 1) snprintf(id + strlen(id), sizeof id - strlen(id), "costume item:super\n");
-    for (int i = 0; i < ngens; i++) {
-        size_t l = strlen(id);
-        snprintf(id + l, sizeof id - l, "%s:%d\n", gens[i].name, gens[i].version);
-    }
+    state_lines(id, sizeof id);
     {  // (the player's mods: generated files are edits of theirs, so another set of mods is another generation)
         char um[2048];
         usermods_identity(um, sizeof um);
@@ -499,6 +576,7 @@ static void generate_all(void) {
     if (ok == ngens) write_path(ROV_ROOT "/romfs.id", id, strlen(id));  // (a failure is tried again next launch)
     else remove(ROV_ROOT "/romfs.id");
 }
+#endif
 
 // The game's RomFS overlay (runtime/game_hooks.c, runtime/mods.c, runtime/services/fs.c): the player's enabled mods'
 // folders (runtime/usermods.h), then the generated files on top (made from the mods' versions), one per line.

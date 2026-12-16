@@ -280,17 +280,21 @@ static __attribute__((unused)) bool write_file(const char *path, const uint8_t *
     return ok;
 }
 
-static char (*g_costumes)[48];
-static int g_ncostumes;
-int costume_count(void) { return g_ncostumes; }
-const char *costume_res(int i) { return i >= 0 && i < g_ncostumes ? g_costumes[i] : NULL; }
+// the list itself: smm1/costume_index.c
+int costume_count(void);
+const char *costume_res(int i);
+void costume_index_add(const char *res);
+int costume_list_from_index(const char *path);
 
-// the SMM1 costumes of the dump: Model/M1_Player_Chara_<res>.szs, minus alternate texture sets (_W water, _L)
+// the SMM1 costumes of the dump: Model/M1_Player_Chara_<res>.szs, minus alternate texture sets (_W water, _L); with no
+// dump (the PS5), the list the PC wrote with the generated files
 static void list_costumes(void) {
-    if (g_costumes) return;
+    static bool listed;
+    if (listed) return;
+    listed = true;
+#ifndef ROV_SERVE_ONLY
     char (*names)[96] = NULL;
     int n = smm1_dump_list("Model", "M1_Player_Chara_", &names);
-    g_costumes = calloc((size_t)n + 1, sizeof *g_costumes);
     for (int i = 0; i < n; i++) {
         char res[96];
         snprintf(res, sizeof res, "%s", names[i] + strlen("M1_Player_Chara_"));
@@ -299,9 +303,11 @@ static void list_costumes(void) {
         *dot = 0;
         size_t l = strlen(res);
         if (l > 2 && (!strcmp(res + l - 2, "_W") || !strcmp(res + l - 2, "_L"))) continue;
-        snprintf(g_costumes[g_ncostumes++], 48, "%s", res);
+        costume_index_add(res);
     }
     free(names);
+#endif
+    if (!costume_count()) costume_list_from_index(MOD_GEN_DIR "/costumes.txt");
 }
 
 static Bfres *costume_bfres(const char *res) {
@@ -327,7 +333,7 @@ bool costume_item_model(const char *name);
 
 bool costume_generate(void) {
     list_costumes();
-    if (!g_ncostumes) {
+    if (!costume_count()) {
         fprintf(stderr, LOGC "no SMM1 costumes found (the SMM1 dump: RECOMP_SMM1_DUMP)\n");
         return false;
     }
@@ -353,12 +359,12 @@ bool costume_generate(void) {
         return false;
     }
     // the new pack: the original files, then four names per costume on one blob each
-    int maxn = norig + 4 * g_ncostumes, nn = 0, nblob = 0;
+    int maxn = norig + 4 * costume_count(), nn = 0, nblob = 0;
     const char **names = calloc((size_t)maxn + 1, sizeof *names);
     int *blob_of = calloc((size_t)maxn + 1, sizeof *blob_of);
-    const uint8_t **blob = calloc((size_t)(norig + g_ncostumes) + 1, sizeof *blob);
-    size_t *blob_n = calloc((size_t)(norig + g_ncostumes) + 1, sizeof *blob_n);
-    char (*cnames)[96] = calloc((size_t)(4 * g_ncostumes) + 1, sizeof *cnames);
+    const uint8_t **blob = calloc((size_t)(norig + costume_count()) + 1, sizeof *blob);
+    size_t *blob_n = calloc((size_t)(norig + costume_count()) + 1, sizeof *blob_n);
+    char (*cnames)[96] = calloc((size_t)(4 * costume_count()) + 1, sizeof *cnames);
     for (int i = 0; i < norig; i++) names[nn] = orig[i].name, blob_of[nn++] = nblob, blob[nblob] = orig[i].d, blob_n[nblob++] = orig[i].n;
     // the Mystery Mushroom item: its model with SMM1's look (in place of the original's blob)
     uint8_t *item[4] = {NULL};
@@ -371,17 +377,17 @@ bool costume_generate(void) {
         }
     int made = 0;
     // the taunt's frames (APPEAL file: per costume its name, then its appeal.0 as the model's textures hold a frame)
-    uint8_t *appeal = calloc((size_t)g_ncostumes + 1, APPEAL_REC);
+    uint8_t *appeal = calloc((size_t)costume_count() + 1, APPEAL_REC);
     int nappeal = 0;
-    for (int c = 0; c < g_ncostumes; c++) {
-        Bfres *cb = costume_bfres(g_costumes[c]);
-        if (!cb) { fprintf(stderr, LOGC "%s: not readable\n", g_costumes[c]); continue; }
+    for (int c = 0; c < costume_count(); c++) {
+        Bfres *cb = costume_bfres(costume_res(c));
+        if (!cb) { fprintf(stderr, LOGC "%s: not readable\n", costume_res(c)); continue; }
         uint8_t *rec = appeal + (size_t)nappeal++ * APPEAL_REC;
-        snprintf((char *)rec, 48, "%s", g_costumes[c]);
+        snprintf((char *)rec, 48, "%s", costume_res(c));
         frame_pixels(cb, "appeal.0", rec + 48);
         size_t fn;
         uint8_t *nf = bfres_patch(inner[ibfres].d, inner[ibfres].n, cb, &fn);
-        if (!nf) { fprintf(stderr, LOGC "%s: the template could not be patched\n", g_costumes[c]); continue; }
+        if (!nf) { fprintf(stderr, LOGC "%s: the template could not be patched\n", costume_res(c)); continue; }
         const char *in_names[8];
         int in_blob[8];
         const uint8_t *in_d[8];
@@ -397,11 +403,11 @@ bool costume_generate(void) {
         size_t zn;
         uint8_t *zs = zstd_store(arc, an, &zn);
         free(arc);
-        if (!zs) { fprintf(stderr, LOGC "%s: not compressed\n", g_costumes[c]); continue; }
+        if (!zs) { fprintf(stderr, LOGC "%s: not compressed\n", costume_res(c)); continue; }
         blob[nblob] = zs, blob_n[nblob] = zn;
         static const char *suffix[4] = {"", "_2", "_3", "_4"};
         for (int s = 0; s < 4; s++) {
-            snprintf(cnames[4 * c + s], 96, "Model/M1_Player_Chara_%s%s.Nin_NX_NVN.zs", g_costumes[c], suffix[s]);
+            snprintf(cnames[4 * c + s], 96, "Model/M1_Player_Chara_%s%s.Nin_NX_NVN.zs", costume_res(c), suffix[s]);
             names[nn] = cnames[4 * c + s], blob_of[nn++] = nblob;
         }
         nblob++, made++;

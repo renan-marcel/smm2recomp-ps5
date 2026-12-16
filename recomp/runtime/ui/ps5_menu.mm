@@ -22,6 +22,7 @@
 #include "ps5menu/ChoicePopup.hpp"
 #include "ps5menu/CursorSprites.hpp"
 #include "ps5menu/MenuDraw.hpp"
+#include "ps5menu/GamePointer.hpp"
 #include "ps5menu/MenuModel.hpp"
 #include "../platform/ps5/pad_sample.h"
 
@@ -46,6 +47,23 @@ uint64_t settings_bind_memory(void);
 uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h);  // runtime/nvn/vulkan/imgui_glue.cpp
 #endif
 }
+
+// The game's layer (the PS5 title): the touch pointer and a game's host-drawn image over the game, drawn here. On a PC
+// runtime/ui/menu.mm draws the image and the mouse touches: 0 there.
+#ifndef SMM2_PS5_GAME_LAYER
+#ifdef __PROSPERO__
+#define SMM2_PS5_GAME_LAYER 1
+#else
+#define SMM2_PS5_GAME_LAYER 0
+#endif
+#endif
+#if SMM2_PS5_GAME_LAYER
+extern "C" {
+void touch_feed(int finger, float x, float y, int kind);                          // runtime/hle/touch.c
+const uint8_t *game_overlay_image(int *w, int *h, int *full, uint64_t *seq);      // runtime/game_hooks.c (a game's)
+uint64_t vk_imgui_texture_stream(const void *rgba, int w, int h);                 // runtime/nvn/vulkan/imgui_glue.cpp
+}
+#endif
 
 #ifndef SMM2_PS5_MENU_PREVIEW
 #ifdef __PROSPERO__
@@ -75,7 +93,8 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 26 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+static_assert(menu_ps5::data::B_count == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
+                  menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
                   menu_ps5::data::B_internal_res == 22,
@@ -969,7 +988,35 @@ uint32_t ps5_menu_pad_route(int slot, const struct Smm2PS5PadSample *s, bool *to
     return out;
 }
 
+// ---- the game's touch pointer (ps5menu/GamePointer.hpp): player 1's samples on the pads' thread, its motion and
+// touches on the frame's; a short spin lock, as the queue's
+menu_ps5::GamePointer g_game_ptr;
+std::atomic_flag g_game_lock = ATOMIC_FLAG_INIT;
+bool game_pointer_on() { return SMM2_PS5_GAME_LAYER && settings_bind_get(data::B_touch_pointer) != 0; }
 
+
+
+uint32_t ps5_menu_game_input(int slot, const struct Smm2PS5PadSample *s, uint32_t out) {
+    if (!SMM2_PS5_GAME_LAYER || slot != 0) return out;
+    menu_ps5::PadSample p;
+    p.buttons = s->buttons, p.rx = s->rx, p.ry = s->ry, p.connected = s->connected != 0, p.fingers = s->fingers;
+    for (int i = 0; i < 2; i++) p.touch[i].x = s->touch[i].x, p.touch[i].y = s->touch[i].y, p.touch[i].id = s->touch[i].id;
+    p.touch_w = s->touch_w, p.touch_h = s->touch_h;
+    const bool on = game_pointer_on();
+    while (g_game_lock.test_and_set(std::memory_order_acquire)) {}
+    const uint32_t kept = g_game_ptr.sample(p, on, g_route_open);
+    g_game_lock.clear(std::memory_order_release);
+    return out & ~(s->buttons & ~kept);  // (what the pointer took, out of what the shortcut passes)
+}
+bool ps5_menu_takes_right_stick(int slot) { return slot == 0 && game_pointer_on(); }
+bool ps5_menu_game_pointer(float *x, float *y) {
+    while (g_game_lock.test_and_set(std::memory_order_acquire)) {}
+    const bool v = g_game_ptr.visible(game_pointer_on(), g_route_open);
+    if (x) *x = g_game_ptr.px;
+    if (y) *y = g_game_ptr.py;
+    g_game_lock.clear(std::memory_order_release);
+    return v;
+}
 
 // One step of the tab: L1 back, R1 on, around the ends; one press one step (the caller passes presses, not repeats);
 // both shoulders down: no step.
@@ -1041,8 +1088,10 @@ extern "C" uint32_t Smm2PS5_PadInput(int slot, const Smm2PS5PadSample *sample) {
     bool toggled;
     uint32_t out = ps5_menu_pad_route(slot, sample, &toggled);
     if (toggled) menu_toggle();
-    return out;
+    return ps5_menu_game_input(slot, sample, out);  // (the game's touch pointer: R3 and the touchpad's click its own)
 }
+// runtime/platform/ps5/gamepad.c: the right stick reaches SDL centred while it is the pointer's
+extern "C" bool Smm2PS5_PadTakesRightStick(int slot) { return ps5_menu_takes_right_stick(slot); }
 #endif
 
 int ps5_menu_section(void) { return g_model.tab; }
@@ -1068,8 +1117,46 @@ bool ps5_menu_hud_box(int i, float *x, float *y, float *w, float *h) {
     *x = g_hud_box[i].x, *y = g_hud_box[i].y, *w = g_hud_box[i].w, *h = g_hud_box[i].h;
     return true;
 }
-bool ps5_menu_hud_active(void) { return g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter); }
+bool ps5_menu_hud_active(void) { return SMM2_PS5_GAME_LAYER || g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter); }
 menu_ps5::Model &ps5_menu_model(void) { return g_model; }
+
+// ---- the game's layer (SMM2_PS5_GAME_LAYER): a game's host-drawn image (game_overlay_image: SMM1's title letters)
+// into the output's 16:9 rectangle, sent to the renderer only when it changes; the touch pointer's motion over the
+// frame, its touches to the game, its arrow (pressed while touching) over everything
+static void game_image(float w, float h) {
+#if SMM2_PS5_GAME_LAYER
+    static uint64_t sent = ~0ull, tid;
+    int iw = 0, ih = 0, full = 0;
+    uint64_t seq = 0;
+    const uint8_t *img = game_overlay_image(&iw, &ih, &full, &seq);
+    if (!img || iw <= 0 || ih <= 0) return;
+    if (seq != sent || !tid) tid = vk_imgui_texture_stream(img, iw, ih), sent = seq;
+    if (!tid) return;
+    float k = fminf(w / iw, h / ih), dw = iw * k, dh = ih * k, x = (w - dw) / 2, y = (h - dh) / 2;
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    if (full) dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(0, 0, 0, 255));
+    dl->AddImage((ImTextureID)tid, ImVec2(x, y), ImVec2(x + dw, y + dh));
+#else
+    (void)w, (void)h;
+#endif
+}
+static void game_pointer(const Layout &L, float dt, float w, float h) {
+#if SMM2_PS5_GAME_LAYER
+    menu_ps5::TouchEv ev[64];
+    while (g_game_lock.test_and_set(std::memory_order_acquire)) {}
+    g_game_ptr.advance(dt);
+    const int n = g_game_ptr.take(ev, 64);
+    const bool shown = g_game_ptr.visible(game_pointer_on(), g_route_open), pressed = g_game_ptr.pressed;
+    const float px = g_game_ptr.px, py = g_game_ptr.py;
+    g_game_lock.clear(std::memory_order_release);
+    for (int i = 0; i < n; i++) touch_feed(0, ev[i].x, ev[i].y, ev[i].kind);
+    if (shown && L.tex)
+        drawCursor(*ImGui::GetForegroundDrawList(), L.tex, pressed ? Id::CursorPressed : Id::CursorArrow,
+                   ImVec2(px / 1920 * w, py / 1080 * h), L.s);
+#else
+    (void)L, (void)dt, (void)w, (void)h;
+#endif
+}
 
 void ps5_menu_frame(float w, float h) {
     g_out_w = w, g_out_h = h;
@@ -1092,11 +1179,13 @@ void ps5_menu_frame(float w, float h) {
         g_model.sample(imgui_sample());
         if (io.MouseWheel != 0) g_model.scroll_by(-io.MouseWheel * 90);
     }
-    if (!g_model.open_) {  // closed: the HUD alone, over the game
+    game_image(w, h);  // (the game's host-drawn image: asked once a frame, under the menu and the HUD)
+    if (!g_model.open_) {  // closed: the HUD alone, over the game, and the touch pointer over both
         g_model.hud_advance(fminf(io.DeltaTime, menu_ps5::kMaxDt));
         if (g_model.hud_fps() || g_model.hud_memory()) hud_read(io.DeltaTime);
         else hud_reset();
         draw_hud(L);
+        game_pointer(L, io.DeltaTime, w, h);
         return;
     }
     hud_reset();  // (open: the readings start again when the HUD shows)
@@ -1110,4 +1199,5 @@ void ps5_menu_frame(float w, float h) {
     draw_body(L);
     draw_footer(L);
     draw_overlay(L, ImGui::GetForegroundDrawList(), w, h);
+    game_pointer(L, io.DeltaTime, w, h);  // (open: a touch going on lifts now; nothing drawn - the pointer is hidden)
 }

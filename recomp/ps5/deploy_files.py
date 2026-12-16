@@ -8,6 +8,8 @@ Confirm first that no title is in the foreground (ps5debug's ps5_foreground_app:
 
   python -I deploy_files.py LOCAL=REMOTE [LOCAL=REMOTE ...] [--host 192.168.1.177] [--port 2121]
   e.g. python -I deploy_files.py C:/.../dist/PPSA99015/framegen/network.fgw=framegen/network.fgw
+A LOCAL folder sends every file under it, to the same places under REMOTE (LOCAL_DIR=REMOTE_DIR), each checked:
+  e.g. python -I deploy_files.py C:/.../mods-generated=mods-generated
 """
 import argparse
 import hashlib
@@ -26,14 +28,29 @@ def pair(text):
     return Path(local), r
 
 
-def make_dirs(f, root, rel):
+def expand(pairs):
+    """Each (LOCAL, REMOTE): a file as it is; a folder as its files (sorted), at the same places under REMOTE."""
+    out = []
+    for local, rel in pairs:
+        if local.is_dir():
+            for p in sorted(x for x in local.rglob("*") if x.is_file()):
+                out.append((p, rel.joinpath(*p.relative_to(local).parts)))
+        else:
+            out.append((local, rel))
+    return out
+
+
+def make_dirs(f, root, rel, made):
     at = root
     for part in rel.parent.parts:
         at = f"{at}/{part}"
+        if at in made:
+            continue
         try:
             f.mkd(at)
         except error_perm:  # (there already)
             pass
+        made.add(at)
 
 
 def main():
@@ -45,15 +62,18 @@ def main():
     a = ap.parse_args()
 
     root = f"/data/homebrew/{a.title}"
+    files = expand(a.files)
+    made = set()
+    total = 0
     with FTP() as f:
         f.connect(a.host, a.port, timeout=60)
         f.login()
         f.voidcmd("TYPE I")
-        for local, rel in a.files:
+        for local, rel in files:
             data = local.read_bytes()
             dest = f"{root}/{rel}"
             up = f"{dest}.upload"
-            make_dirs(f, root, rel)
+            make_dirs(f, root, rel, made)
             with local.open("rb") as s:
                 f.storbinary(f"STOR {up}", s, blocksize=1 << 20)
             got = bytearray()
@@ -68,7 +88,11 @@ def main():
             size = f.size(dest)
             if size != len(data):
                 raise SystemExit(f"{rel}: {size} B after the rename, not {len(data)} B: check the folder")
-            print(f"sent {local.name} -> {dest}: {size} B, sha256 {hashlib.sha256(data).hexdigest()}")
+            total += size
+            if len(files) <= 8:
+                print(f"sent {local.name} -> {dest}: {size} B, sha256 {hashlib.sha256(data).hexdigest()}")
+    if len(files) > 8:
+        print(f"sent {len(files)} files, {total} B, each read back and its size checked")
 
 
 if __name__ == "__main__":

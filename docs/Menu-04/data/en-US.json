@@ -230,5 +230,14 @@
   "o.builtin": "Built-in",
   "h.generation": "Needs a 120 Hz display; the game restarts.",
   "h.fgMethod": "If the chosen one cannot run, Built-in makes the frames.",
-  "h.hudCorner": "Where the FPS counter and the memory graph show."
+  "h.hudCorner": "Where the FPS counter and the memory graph show.",
+  "f.lanky": "Lanky Mario (SMM1)",
+  "f.costumes": "Mystery Mushroom costumes (SMM1)",
+  "f.titleLetters": "Title letters (SMM1)",
+  "f.touchPointer": "Touch pointer",
+  "g.modsSmm1": "From Super Mario Maker (Wii U)",
+  "h.lanky": "In Super Mario Bros. courses the Weird Mushroom makes Mario lanky, as in SMM1. Uses the files made on the PC from your Wii U Super Mario Maker. The game restarts.",
+  "h.costumes": "In Super Mario Bros. courses the Mystery Mushroom dresses Mario in one of SMM1's costumes, with its sounds; all unlocked. Uses the files made on the PC from your Wii U Super Mario Maker. The game restarts.",
+  "h.titleLetters": "On the title screen SMM1's letters react to touch, as on the Wii U. Uses the files made on the PC from your Wii U Super Mario Maker. Immediately.",
+  "h.touchPointer": "Right stick or touchpad move it; the touchpad click or R3 touch."
 }

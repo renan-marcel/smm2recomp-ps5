@@ -661,6 +661,14 @@ build/test_title_letters: tools/test_title_letters.c $(TL_DIR)/hit.c $(TL_DIR)/t
 test-title-letters: build/test_title_letters
 	./build/test_title_letters
 
+# The SMM1 (Wii U) mods' files for the PS5 title, made from the player's own dump (tools/gen_smm1_mods.c; Linux / WSL)
+SMM1_SRC := games/smm2/mods/romfs_overlay.c $(addprefix games/smm2/mods/smm1/,costume_gen.c costume_index.c bfres.c \
+            smm1_data.c lyt_formats.c lyt_player.c lyt_raster.c) runtime/nvn/tegra.c runtime/nvn/bcsoft.c runtime/nvn/astc.c
+build/gen_smm1_mods: tools/gen_smm1_mods.c $(SMM1_SRC) runtime/zstd_lib.c
+	@mkdir -p build
+	$(HOSTCC_TEST) -std=gnu11 -O2 -w -pthread -Iruntime -Iruntime/nvn -Igames/smm2/mods -o $@ tools/gen_smm1_mods.c \
+	    $(SMM1_SRC) runtime/zstd_lib.c -lm
+
 # The next-course preload's rules (games/smm2/mods/course_preload.c), no game files
 build/test_course_preload: tools/test_course_preload.c games/smm2/mods/course_preload.c games/smm2/mods/course_preload.h
 	@mkdir -p build
