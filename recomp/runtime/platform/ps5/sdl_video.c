@@ -13,20 +13,22 @@
 // every global, instance and device command (PS5_Vulkan radv/radv_smoke.c).
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *name);
 
-// VideoOut drives one 3840x2160 display. RADV offers a 59.94 Hz mode and,
-// when the title metadata enables it, a 119.88 Hz mode listed first.
-#define PS_DISPLAY_WIDTH 3840
-#define PS_DISPLAY_HEIGHT 2160
+// VideoOut takes buffers of 3840x2160, 2560x1440 and 1920x1080 and scales them to what the TV takes; RADV offers a
+// 59.94 Hz mode of each and, when the title metadata enables it, a 119.88 Hz mode listed first. The size is the menu's
+// Output resolution (smm2.ini output, read before SDL starts the video: runtime/nvn/vulkan/device.c), from the start.
 #define PS_TARGET_REFRESH_MILLIHERTZ 60000u
+int settings_bind_get(int bind);  // (runtime/settings.c: 21 = output_res)
+static uint32_t ps_width = 3840, ps_height = 2160;
 
 static bool PS_VideoInit(SDL_VideoDevice *device)
 {
     (void)device;
+    Smm2PS5_OutputSize(settings_bind_get(21), &ps_width, &ps_height);
     SDL_DisplayMode mode;
     SDL_zero(mode);
     mode.format = SDL_PIXELFORMAT_ARGB8888;
-    mode.w = PS_DISPLAY_WIDTH;
-    mode.h = PS_DISPLAY_HEIGHT;
+    mode.w = (int)ps_width;
+    mode.h = (int)ps_height;
     mode.refresh_rate_numerator = 60000;
     mode.refresh_rate_denominator = 1001;
     mode.pixel_density = 1.0f;
@@ -46,8 +48,8 @@ static bool PS_CreateWindow(SDL_VideoDevice *device, SDL_Window *window, SDL_Pro
     // The window is the whole display plane.
     window->x = window->floating.x = window->windowed.x = 0;
     window->y = window->floating.y = window->windowed.y = 0;
-    window->w = window->floating.w = window->windowed.w = PS_DISPLAY_WIDTH;
-    window->h = window->floating.h = window->windowed.h = PS_DISPLAY_HEIGHT;
+    window->w = window->floating.w = window->windowed.w = (int)ps_width;
+    window->h = window->floating.h = window->windowed.h = (int)ps_height;
     SDL_SetKeyboardFocus(window);
     return true;
 }
@@ -56,7 +58,7 @@ static void PS_SetWindowSize(SDL_VideoDevice *device, SDL_Window *window)
 {
     (void)device;
     // VideoOut has one fixed resolution; keep reporting it.
-    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, PS_DISPLAY_WIDTH, PS_DISPLAY_HEIGHT);
+    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, (int)ps_width, (int)ps_height);
 }
 
 static bool PS_LoadVulkan(SDL_VideoDevice *device, const char *path)
@@ -138,17 +140,29 @@ static bool PS_CreateSurface(SDL_VideoDevice *device, SDL_Window *window, VkInst
         SDL_free(modes);
         return SDL_SetError("vkGetDisplayModePropertiesKHR: %s", SDL_Vulkan_GetResultString(result));
     }
-    uint32_t *refresh = SDL_calloc(count, sizeof(*refresh));
+    uint32_t *refresh = SDL_calloc(count * 3, sizeof(*refresh));
     if (!refresh) {
         SDL_free(modes);
         return false;
     }
+    uint32_t *mode_w = refresh + count, *mode_h = refresh + 2 * count;
     for (uint32_t i = 0; i < count; ++i) {
         refresh[i] = modes[i].parameters.refreshRate;
+        mode_w[i] = modes[i].parameters.visibleRegion.width;
+        mode_h[i] = modes[i].parameters.visibleRegion.height;
     }
-    const uint32_t picked = Smm2PS5_PickRefresh(refresh, count, PS_TARGET_REFRESH_MILLIHERTZ);
+    const uint32_t picked =
+        Smm2PS5_PickMode(mode_w, mode_h, refresh, count, ps_width, ps_height, PS_TARGET_REFRESH_MILLIHERTZ);
     SDL_free(refresh);
     VkDisplayModePropertiesKHR const *mode = &modes[picked];
+    const uint32_t got_w = mode->parameters.visibleRegion.width, got_h = mode->parameters.visibleRegion.height;
+    if (got_w != ps_width || got_h != ps_height)  // (a driver without the size: its largest, which the window follows)
+        SDL_Log("[ps5] output %ux%u not offered: %ux%u instead", ps_width, ps_height, got_w, got_h);
+    SDL_Log("[ps5] output %ux%u at %u mHz", got_w, got_h, mode->parameters.refreshRate);
+    if (got_w != ps_width || got_h != ps_height) {
+        ps_width = got_w, ps_height = got_h;
+        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, (int)ps_width, (int)ps_height);
+    }
 
     VkDisplaySurfaceCreateInfoKHR info;
     SDL_zero(info);
