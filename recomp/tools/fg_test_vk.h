@@ -141,13 +141,13 @@ static void tvk_barrier(VkCommandBuffer cb, TImg &im, VkImageLayout to) {
     im.layout = to;
 }
 
-static TImg tvk_image(TVk &v, uint32_t w, uint32_t h) {
+static TImg tvk_image(TVk &v, uint32_t w, uint32_t h, VkFormat format = VK_FORMAT_R8G8B8A8_UNORM) {
     TImg im;
     im.w = w, im.h = h;
     im.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = VK_FORMAT_R8G8B8A8_UNORM, ci.extent = {w, h, 1};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = format, ci.extent = {w, h, 1};
     ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = im.usage;
     vkCreateImage(v.dev, &ci, nullptr, &im.image);
@@ -158,7 +158,7 @@ static TImg tvk_image(TVk &v, uint32_t w, uint32_t h) {
     vkAllocateMemory(v.dev, &ai, nullptr, &im.mem);
     vkBindImageMemory(v.dev, im.image, im.mem, 0);
     VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    vi.image = im.image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = VK_FORMAT_R8G8B8A8_UNORM;
+    vi.image = im.image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = format;
     vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCreateImageView(v.dev, &vi, nullptr, &im.view);
     return im;
@@ -211,9 +211,11 @@ static void tvk_upload(TVk &v, TImg &im, const uint8_t *px, VkImageLayout to) {
     tvk_free(v, b);
 }
 
-// The image's RGBA8 pixels; it ends back in its layout
-static std::vector<uint8_t> tvk_read(TVk &v, TImg &im) {
-    TBuf b = tvk_buffer(v, (VkDeviceSize)im.w * im.h * 4);
+// The image's RGBA pixels in its attachment format; it ends back in its layout.
+template<typename Channel = uint8_t>
+static std::vector<Channel> tvk_read(TVk &v, TImg &im) {
+    const size_t channels = (size_t)im.w * im.h * 4;
+    TBuf b = tvk_buffer(v, channels * sizeof(Channel));
     VkImageLayout was = im.layout;
     VkCommandBuffer cb = tvk_begin(v);
     tvk_barrier(cb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -222,8 +224,8 @@ static std::vector<uint8_t> tvk_read(TVk &v, TImg &im) {
     vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b.buf, 1, &r);
     tvk_barrier(cb, im, was);
     tvk_submit(v);
-    std::vector<uint8_t> px((size_t)im.w * im.h * 4);
-    memcpy(px.data(), b.map, px.size());
+    std::vector<Channel> px(channels);
+    memcpy(px.data(), b.map, channels * sizeof(Channel));
     tvk_free(v, b);
     return px;
 }

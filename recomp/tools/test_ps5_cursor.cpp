@@ -227,9 +227,9 @@ int main() {
     // ---- toggles switch in place; a choice goes through the popup (L1 / R1 do nothing there)
     {
         Model *m = fresh();
-        m->focus[0] = data::F_hdr;
+        m->focus[0] = data::F_profile;  // (a preview toggle: Perfil, TV -> portátil)
         press(*m, pad::Cross);
-        CHECK(!m->editing() && m->val[data::F_hdr] == 0, "HDR off: %d", m->val[data::F_hdr]);
+        CHECK(!m->editing() && m->val[data::F_profile] == 1, "profile flipped: %d", m->val[data::F_profile]);
         m->focus[0] = data::F_output;
         press(*m, pad::Cross);
         CHECK(m->edit == Model::Edit::Choice && m->popup.count == 3, "output's list: 2160p, 1440p, 1080p");
@@ -370,17 +370,20 @@ int main() {
     // ---- Prompt 03 still: a click acts on release over the same target; off it nothing; a disconnection drops it
     {
         Model *m = fresh();
-        m->focus[0] = data::F_hdr;
-        Rect c = card_of(*m, data::F_hdr);
+        m->focus[0] = data::F_profile;
+        m->reveal();
+        Rect c = card_of(*m, data::F_profile);
         point(*m, c.cx(), c.cy());
         step(*m, pad::Touch);
-        CHECK(m->val[data::F_hdr] == 1, "not on the press");
+        CHECK(m->val[data::F_profile] == 0, "not on the press");
         step(*m, 0);
-        CHECK(m->val[data::F_hdr] == 0, "on the release");
+        CHECK(m->val[data::F_profile] == 1, "on the release");
         step(*m, pad::Touch);
         slide(*m, 960, 540, 960, 300, pad::Touch, 8, 9);
         step(*m, 0);
-        CHECK(m->val[data::F_hdr] == 0, "released off it: nothing");
+        CHECK(m->val[data::F_profile] == 1, "released off it: nothing");
+        m->focus[0] = data::F_upscaler;
+        m->reveal();
         Rect u = card_of(*m, data::F_upscaler);
         point(*m, u.cx(), u.cy());
         step(*m, pad::Touch);

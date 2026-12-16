@@ -21,6 +21,7 @@
 #include "../shader_ahead.h"
 #include "vk.h"
 #include "../renderer.h"
+#include "../scale_filter.h"
 #include "../../settings.h"
 #include "pipeline_catalog.h"
 
@@ -51,12 +52,14 @@ void vk_collect_dead(void);
 typedef struct {
     VkCommandBuffer main, upload;
     bool main_begun, upload_begun, ts;  // ts: GPU timestamps written (profiling)
+    const char *post_ts[2];  // timed filter variant per query pair (SMM2_SCALE_PROF)
     uint64_t seq;
     VkDescriptorPool pools[16];
     int npools, cur_pool;
 } Sub;
 static Sub subs[SUBS];
 static int cur_sub;
+static void post_prof_take(int slot, int filter, const char *variant);
 static void ss_forget(void);
 static uint64_t submit_seq;  // last submitted
 static pthread_mutex_t seq_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -232,6 +235,10 @@ static Sub *sub(void) {
             if (vkGetQueryPoolResults(g_vk.dev, prof_qp, (uint32_t)cur_sub * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && t[1] > t[0])
                 prof_gpu += (uint64_t)((double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod);
             s->ts = false;
+        }
+        for (int i = 0; i < 2; ++i) {
+            if (s->post_ts[i]) post_prof_take(cur_sub, i, s->post_ts[i]);
+            s->post_ts[i] = NULL;
         }
         for (int i = 0; i < s->npools; i++) vkResetDescriptorPool(g_vk.dev, s->pools[i], 0);
         s->cur_pool = 0;
@@ -4309,15 +4316,15 @@ static VkPipelineLayout post_layout;
 static VkDescriptorSetLayout post_set_layout;
 
 static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
-    static struct { const char *fs; VkFormat f; VkPipeline p; } cache[16];
-    for (int i = 0; i < 16; i++) if (cache[i].p && cache[i].fs == fs && cache[i].f == fmt) return cache[i].p;
+    static struct { const char *fs; VkFormat f; VkPipeline p; } cache[24];
+    for (size_t i = 0; i < sizeof cache / sizeof *cache; i++) if (cache[i].p && cache[i].fs == fs && cache[i].f == fmt) return cache[i].p;
     if (!post_layout) {
         VkDescriptorSetLayoutBinding b[4];
         for (uint32_t i = 0; i < 4; i++)
             b[i] = (VkDescriptorSetLayoutBinding){i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL};
         VkDescriptorSetLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
         VK_CHECK(vkCreateDescriptorSetLayout(g_vk.dev, &li, NULL, &post_set_layout));
-        VkPushConstantRange r = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
+        VkPushConstantRange r = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128};
         VkPipelineLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
                                          .pSetLayouts = &post_set_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &r};
         VK_CHECK(vkCreatePipelineLayout(g_vk.dev, &ci, NULL, &post_layout));
@@ -4349,14 +4356,15 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
                                        .pColorBlendState = &cb, .pDynamicState = &dy, .layout = post_layout};
     VkPipeline p;
     VK_CHECK(vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &pi, NULL, &p));
-    for (int i = 0; i < 16; i++) if (!cache[i].p) { cache[i].fs = fs; cache[i].f = fmt; cache[i].p = p; break; }
+    for (size_t i = 0; i < sizeof cache / sizeof *cache; i++) if (!cache[i].p) { cache[i].fs = fs; cache[i].f = fmt; cache[i].p = p; break; }
     return p;
 }
 
 // Post image `i` at w x h in format f (kept until the size changes). 0, 1: SMAA edges / weights, 2: SMAA output,
 // 3, 4: FSR EASU / RCAS; frame generation's: FG_IMAGES on; FG_OUT the external generators' output (fg_ext.h: the only
 // one written as a storage image, or blitted into: ZeroFG).
-enum { FG_GAME = 5, FG_PYR = 7, FG_MOT = 13, FG_MED = 16, FG_ROWS = 18, FG_TOTAL = 19, FG_DUMMY = 20, FG_OUT = 21, N_POST = 22 };
+enum { FG_GAME = 5, FG_PYR = 7, FG_MOT = 13, FG_MED = 16, FG_ROWS = 18, FG_TOTAL = 19, FG_DUMMY = 20, FG_OUT = 21,
+       SCALE_MID = 22, SCALE_OUT = 23, CRT_OUT = 24, HDR_LAYER_GAME = 25, HDR_LAYER_UI = 26, N_POST = 27 };
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
     static TexBackend img[N_POST];
     TexBackend *d = &img[i];
@@ -4413,8 +4421,8 @@ static VkImageView smaa_lut(int i) {
 
 // One post pass (outside the window image's rendering): srcs (bindings 0..n-1) -> dst, fragment shader `fs`.
 // clear: start from zero (SMAA's edge pass only writes edge pixels; its weights / output read them).
-static void post_pass(VkCommandBuffer cb, const char *fs, const VkImageView *srcs, int n, TexBackend *dst, const float pc[8],
-                      bool clear) {
+static void post_pass_n(VkCommandBuffer cb, const char *fs, const VkImageView *srcs, int n, TexBackend *dst,
+                        const float *pc, uint32_t bytes, bool clear) {
     VkPipeline pipe = post_pipeline(fs, dst->format);  // (before the rendering begins: created inside it, the NVIDIA driver crashed)
     vk_full_barrier(cb);
     VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = post_view(dst),
@@ -4440,23 +4448,140 @@ static void post_pass(VkCommandBuffer cb, const char *fs, const VkImageView *src
     VkRect2D sc = {{0, 0}, {dst->width, dst->height}};
     vkCmdSetViewport(cb, 0, 1, &vp);
     vkCmdSetScissor(cb, 0, 1, &sc);
-    vkCmdPushConstants(cb, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc);
+    vkCmdPushConstants(cb, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, bytes, pc);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRendering(cb);
 }
 
+static void post_pass(VkCommandBuffer cb, const char *fs, const VkImageView *srcs, int n, TexBackend *dst,
+                      const float pc[8], bool clear) {
+    post_pass_n(cb, fs, srcs, n, dst, pc, 8 * sizeof *pc, clear);
+}
+
+// A pair per filter and submission slot, read after the slot's fence has passed.
+enum { PROF_SCALE, PROF_CRT, PROF_COUNT };
+static const char *const post_prof_names[] = {"scale", "crt"};
+static VkQueryPool post_qp;
+static struct {
+    double ms[600];
+    int count;
+    const char *variant;
+} post_prof[PROF_COUNT];
+
+static void post_prof_mark(VkCommandBuffer cb, int filter, const char *variant, bool start) {
+    if (!post_qp) return;
+    uint32_t query = ((uint32_t)cur_sub * PROF_COUNT + filter) * 2;
+    if (start) vkCmdResetQueryPool(cb, post_qp, query, 2);
+    vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, post_qp, query + !start);
+    if (!start) subs[cur_sub].post_ts[filter] = variant;
+}
+
+static void post_prof_flush(int filter) {
+    int n = post_prof[filter].count;
+    if (n >= 30) {
+        double *ms = post_prof[filter].ms;
+        LOG("[%s] gpu p50 %.3f p95 %.3f p99 %.3f ms (n %d, %s %s)\n", post_prof_names[filter],
+            scale_percentile(ms, n, 50), scale_percentile(ms, n, 95), scale_percentile(ms, n, 99),
+            n, filter == PROF_SCALE ? "kernel" : "profile", post_prof[filter].variant);
+    }
+    post_prof[filter].count = 0;
+}
+
+static void post_prof_take(int slot, int filter, const char *variant) {
+    uint64_t t[2];
+    uint32_t query = ((uint32_t)slot * PROF_COUNT + filter) * 2;
+    VkResult r = vkGetQueryPoolResults(g_vk.dev, post_qp, query, 2, sizeof t, t, sizeof *t, VK_QUERY_RESULT_64_BIT);
+    if (r != VK_SUCCESS || t[1] < t[0]) {
+        static int told;
+        if (told++ < 3) LOG("[%s] gpu timing: no result (%d)\n", post_prof_names[filter], (int)r);
+        return;
+    }
+    if (post_prof[filter].variant != variant) {
+        post_prof_flush(filter);
+        post_prof[filter].variant = variant;
+    }
+    post_prof[filter].ms[post_prof[filter].count++] = (double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod / 1e6;
+    if (post_prof[filter].count == 600) post_prof_flush(filter);
+}
+
+static const char *const crt_shaders[CRT_OFF] = {
+    "crt_lottes.frag", "crt_hyllian.frag", "crt_zfast.frag", "crt_scanlines.frag",
+};
+static const char *const crt_timing[CRT_OFF][2] = {
+    {"lottes_consumer_tv SRC", "lottes_consumer_tv PRE"},
+    {"hyllian_fast SRC", "hyllian_fast PRE"},
+    {"zfast_crt SRC", "zfast_crt PRE"},
+    {"scanlines SRC", "scanlines PRE"},
+};
+
+void vk_post_prepare(void) {
+    for (int i = 0; i < CRT_OFF; ++i)
+        post_pipeline(crt_shaders[i], VK_FORMAT_R8G8B8A8_UNORM);
+    if (!getenv("SMM2_SCALE_PROF")) return;
+    if (g_vk.props.limits.timestampComputeAndGraphics) {
+        VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+                                   .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = SUBS * PROF_COUNT * 2};
+        VkResult r = vkCreateQueryPool(g_vk.dev, &qi, NULL, &post_qp);
+        if (r != VK_SUCCESS) {
+            LOG("[scale] gpu timing: no query pool (%d)\n", (int)r);
+            post_qp = VK_NULL_HANDLE;
+        }
+    }
+    LOG("[scale] gpu timing %s (scale/CRT, period %.2f ns)\n", post_qp ? "on" : "off",
+        (double)g_vk.props.limits.timestampPeriod);
+}
+
+// The Scaling filter (Graphics tab; runtime/nvn/scale_filter.h): the separable pass from v (the game image, sw x sh) to
+// ow x oh, or v itself when the decision is none (Off, 1:1, an empty size, a reduction above 4x). Inside post_process,
+// outside the window image's rendering.
+static VkImageView scale_pass(VkCommandBuffer cb, const ScaleDecision *d, VkImageView v, uint32_t sw, uint32_t sh,
+                              uint32_t ow, uint32_t oh) {
+    if (!d->kernel) return v;
+    const VkFormat R8 = VK_FORMAT_R8G8B8A8_UNORM, F16 = VK_FORMAT_R16G16B16A16_SFLOAT;
+    float k = (float)d->kernel;
+    const char *kn = d->kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : "catmull-rom";
+    post_prof_mark(cb, PROF_SCALE, kn, true);
+    if (d->pass_x) {
+        float r = (float)sw / ow;
+        TexBackend *dst = d->pass_y ? post_image(SCALE_MID, ow, sh, F16) : post_image(SCALE_OUT, ow, oh, R8);
+        float pc[8] = {r, 0, r > 1 ? r : 1, (float)sw, 0, k, 1, d->pass_y ? 0.0f : 1.0f};
+        VkImageView in[1] = {v};
+        post_pass(cb, "scale.frag", in, 1, dst, pc, false);
+        v = post_view(dst);
+    }
+    if (d->pass_y) {
+        float r = (float)sh / oh;
+        TexBackend *dst = post_image(SCALE_OUT, ow, oh, R8);
+        float pc[8] = {r, 0, r > 1 ? r : 1, (float)sh, 1, k, d->pass_x ? 0.0f : 1.0f, 1};
+        VkImageView in[1] = {v};
+        post_pass(cb, "scale.frag", in, 1, dst, pc, false);
+        v = post_view(dst);
+    }
+    post_prof_mark(cb, PROF_SCALE, kn, false);
+    return v;
+}
+
 // The view the present samples: the game image, or its anti-aliased / upscaled version. ow x oh: the whole image's
 // size in the window (its crop is drawn into the viewport).
-static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, double oh_d) {
+static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, double oh_d, bool *pre) {
     VkImageView v = raw_view(b);
     bool smaa = g_settings.antialias == AA_SMAA;
     uint32_t ow = (uint32_t)lround(ow_d), oh = (uint32_t)lround(oh_d);
     if (ow > 16384) ow = 16384;
     if (oh > 16384) oh = 16384;
     bool fsr = g_settings.upscaler == UPSCALE_FSR1 && (ow > b->width + 1 || oh > b->height + 1);  // (an upscale only)
-    if (!smaa && !fsr) return v;
-    extern void vk_frame_suspend(void);
-    extern void vk_frame_resume(void);
+    // the Scaling filter: requested -> effective (FSR 1 upscales first when it is on), its state logged once
+    int mode = g_settings.scaling_filter;
+    ScaleDecision sd = scale_decide(mode, b->width, b->height, ow, oh);
+    if (fsr && sd.kernel) sd = (ScaleDecision){SCALE_KERNEL_NONE, false, false, "fsr1 upscales"};
+    if (scale_state_changed(mode, &sd, b->width, b->height, ow, oh))
+        LOG("[scale] requested %s -> %s (%s) %ux%u -> %ux%u\n",
+            mode == SCALE_FILTER_CATMULL_ROM ? "catmull-rom" : mode == SCALE_FILTER_LANCZOS ? "lanczos"
+            : mode == SCALE_FILTER_AUTO ? "auto" : "off",
+            sd.kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : sd.kernel == SCALE_KERNEL_CATMULL_ROM ? "catmull-rom" : "none",
+            sd.reason, b->width, b->height, ow, oh);
+    *pre = fsr || sd.kernel != SCALE_KERNEL_NONE;
+    if (!smaa && !*pre) return v;
     vk_frame_suspend();
     if (smaa) {  // SMAA 1x: luma edges -> blending weights -> neighbourhood blending
         float w = (float)b->width, h = (float)b->height;
@@ -4471,6 +4596,7 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
         post_pass(cb, "smaa_blend.frag", bi, 2, out, m, false);
         v = post_view(out);
     }
+    v = scale_pass(cb, &sd, v, b->width, b->height, ow, oh);
     if (fsr) {
         float iw = (float)b->width, ih = (float)b->height;
         TexBackend *e = post_image(3, ow, oh, VK_FORMAT_R8G8B8A8_UNORM), *r = post_image(4, ow, oh, VK_FORMAT_R8G8B8A8_UNORM);
@@ -4494,10 +4620,64 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     return v;
 }
 
+// Geometry of the current real frame. Both presented frames of an FG pair use this source grid.
+static struct {
+    float rect[4], crop[4], flip;
+    uint32_t sw, sh;
+} crt_geometry;
+
+static VkImageView crt_present(VkCommandBuffer cb, VkImageView src, uint32_t w, uint32_t h, int mode) {
+    CrtProfile profile = g_settings.crt;
+    if (settings_hdr_calibrating()) profile = CRT_OFF;  // (the HDR patterns replace the game: no CRT, design section 3)
+    const float *rect = crt_geometry.rect;
+    if ((unsigned)profile >= CRT_OFF || rect[2] < 1 || rect[3] < 1 || !crt_geometry.sw || !crt_geometry.sh)
+        profile = CRT_OFF;
+    static int last_profile = -1, last_mode = -1;
+    const int effective_mode = profile == CRT_OFF ? -1 : mode;
+    if (last_profile != (int)profile || last_mode != effective_mode) {
+        LOG("[crt] %s%s\n", crt_profile_key(profile), profile == CRT_OFF ? "" : mode == CRT_SRC ? " (SRC)" : " (PRE)");
+        last_profile = profile;
+        last_mode = effective_mode;
+    }
+    if (profile == CRT_OFF) return src;
+
+    float pc[CRT_PC_FLOATS];
+    crt_pack(pc, profile, g_settings.crt_values, rect, crt_geometry.sw, crt_geometry.sh, mode);
+    pc[7] = crt_geometry.flip;
+    memcpy(pc + 16, crt_geometry.crop, sizeof crt_geometry.crop);
+    vk_frame_suspend();
+    TexBackend *out = post_image(CRT_OUT, w, h, VK_FORMAT_R8G8B8A8_UNORM);
+    const char *variant = crt_timing[profile][mode != CRT_SRC];
+    post_prof_mark(cb, PROF_CRT, variant, true);
+    post_pass_n(cb, crt_shaders[profile], &src, 1, out, pc, sizeof pc, false);
+    post_prof_mark(cb, PROF_CRT, variant, false);
+    vk_full_barrier(cb);
+    vk_frame_resume();
+    return post_view(out);
+}
+
 // Inside the window image's rendering (device.c vk_frame_begin): the game image into (vx, vy, vw, vh).
-void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh, const float pv[8]) {
+void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh, const float pv[8], bool final) {
+    crt_geometry.sw = crt_geometry.sh = 0;
     if (!b || !b->image || (b->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) return;
-    VkImageView src = post_process(cb, b, pv[6] > 0 ? vw / pv[6] : vw, pv[7] > 0 ? vh / pv[7] : vh);
+    const float rect[4] = {vx, vy, vw, vh};
+    memcpy(crt_geometry.rect, rect, sizeof rect);
+    memcpy(crt_geometry.crop, pv + 4, sizeof crt_geometry.crop);
+    crt_geometry.flip = pv[0];
+    crt_geometry.sw = b->width;
+    crt_geometry.sh = b->height;
+    bool pre;
+    VkImageView src = post_process(cb, b, pv[6] > 0 ? vw / pv[6] : vw, pv[7] > 0 ? vh / pv[7] : vh, &pre);
+    float placed[8] = {0};
+    if (final) {
+        uint32_t w = g_vk.sc_extent.width, h = g_vk.sc_extent.height;
+        VkImageView filtered = crt_present(cb, src, w, h, pre ? CRT_PRE : CRT_SRC);
+        if (filtered != src) {
+            src = filtered;
+            placed[4] = vx / w; placed[5] = vy / h; placed[6] = vw / w; placed[7] = vh / h;
+            pv = placed;
+        }
+    }
     float cf[12];
     bool filter = renderer_color_filter(cf);
     VkPipeline p = present_pipeline(vk_frame_format(), &filter);
@@ -4517,6 +4697,35 @@ void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, floa
     vkCmdSetViewport(cb, 0, 1, &full);
 }
 
+// ---- HDR10 (runtime/nvn/hdr.h, hdr_glsl.h): the frame drawn into two SDR layers the window's size (device.c), then
+// one pass into the HDR10 swapchain image - the game layer at paper white, the menu layer over it at UI white (or the
+// calibration patterns in place of the game), BT.2020, PQ
+TexBackend *vk_hdr_layer(int ui, uint32_t w, uint32_t h, VkFormat f) { return post_image(ui ? HDR_LAYER_UI : HDR_LAYER_GAME, w, h, f); }
+static const char hdr_fs[] = "hdr_compose.frag";  // (one pointer: post_pipeline's cache compares it)
+void vk_hdr_prepare(VkFormat swapchain_format) { post_pipeline(hdr_fs, swapchain_format); }
+void vk_hdr_compose(VkCommandBuffer cb, TexBackend *game, TexBackend *ui, bool pattern) {
+    VkPipeline p = post_pipeline(hdr_fs, g_vk.sc_format);  // (made with the swapchain: vk_hdr_prepare)
+    VkDescriptorSet ds = vk_alloc_set(post_set_layout);
+    VkDescriptorImageInfo ii[2] = {{vk_default_sampler(false), post_view(game), VK_IMAGE_LAYOUT_GENERAL},
+                                   {vk_default_sampler(false), post_view(ui ? ui : game), VK_IMAGE_LAYOUT_GENERAL}};
+    VkWriteDescriptorSet w[2];
+    for (int i = 0; i < 2; i++)
+        w[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = (uint32_t)i,
+                                      .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                      .pImageInfo = &ii[i]};
+    vkUpdateDescriptorSets(g_vk.dev, 2, w, 0, NULL);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, post_layout, 0, 1, &ds, 0, NULL);
+    VkViewport vp = {0, 0, (float)g_vk.sc_extent.width, (float)g_vk.sc_extent.height, 0, 1};
+    VkRect2D sc = {{0, 0}, g_vk.sc_extent};
+    vkCmdSetViewport(cb, 0, 1, &vp);
+    vkCmdSetScissor(cb, 0, 1, &sc);
+    float pc[HDR_PC_FLOATS];
+    hdr_pack(pc, g_settings.hdr_values, pattern, ui != NULL);
+    vkCmdPushConstants(cb, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, pc);
+    vkCmdDraw(cb, 3, 1, 0, 0);
+}
+
 // ---- frame generation (runtime/nvn/framegen.h; the passes: framegen_src.c, as framegen_metal.m encodes them)
 TexBackend *vk_framegen_image(int i, uint32_t w, uint32_t h) { return post_image(FG_GAME + i, w, h, VK_FORMAT_R8G8B8A8_UNORM); }
 TexBackend *vk_framegen_out(uint32_t w, uint32_t h) { return post_image(FG_OUT, w, h, VK_FORMAT_R8G8B8A8_UNORM); }
@@ -4525,9 +4734,12 @@ VkImageView vk_framegen_view(TexBackend *d) { return post_view(d); }
 // Inside the window image's rendering: src over all of it
 void vk_present_copy(VkCommandBuffer cb, TexBackend *src) {
     static const float pv[8] = {0, 0, 0, 0, 0, 0, 1, 1};  // (no flip: our own image is upright; the whole of it)
+    VkImageView view = post_view(src);
+    if (src->width == g_vk.sc_extent.width && src->height == g_vk.sc_extent.height)
+        view = crt_present(cb, view, src->width, src->height, CRT_PLACED);
     VkPipeline p = present_pipeline(vk_frame_format(), &(bool){false});
     VkDescriptorSet ds = vk_alloc_set(present_set_layout);
-    VkDescriptorImageInfo ii = {vk_default_sampler(true), post_view(src), VK_IMAGE_LAYOUT_GENERAL};
+    VkDescriptorImageInfo ii = {vk_default_sampler(true), view, VK_IMAGE_LAYOUT_GENERAL};
     VkWriteDescriptorSet w = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = 0, .descriptorCount = 1,
                               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii};
     vkUpdateDescriptorSets(g_vk.dev, 1, &w, 0, NULL);
@@ -4554,8 +4766,6 @@ void vk_framegen_encode(VkCommandBuffer cb, TexBackend *prev, TexBackend *cur, f
     uint32_t W = cur->width, H = cur->height;
     if (W != lw || H != lh) reset = true, lw = W, lh = H;
     if (reset) have_prev_pyr = have_last = false;
-    extern void vk_frame_suspend(void);
-    extern void vk_frame_resume(void);
     vk_frame_suspend();  // (before the images: a new one's first layout is a barrier, not allowed inside a rendering)
     uint32_t lv[3][2];
     lv[0][0] = (W + 3) / 4, lv[0][1] = (H + 3) / 4;
@@ -4595,6 +4805,19 @@ void vk_framegen_encode(VkCommandBuffer cb, TexBackend *prev, TexBackend *cur, f
         TexBackend *ti[4] = {rows, dummy, dummy, dummy};
         float ta[4] = {(float)rows->height};
         fg_pass(cb, "fg_cost_total.frag", ti, total, ta, z);
+    }
+    // With CRT on, the warp has its own output. Neither FG_GAME image is touched here.
+    if ((unsigned)g_settings.crt < CRT_OFF && crt_geometry.sw && crt_geometry.sh) {
+        TexBackend *out = vk_framegen_out(W, H);
+        TexBackend *inputs[4] = {prev, cur, med[k], total};
+        const float warp[4] = {t, (float)W, (float)H, 0};
+        fg_pass(cb, "fg_warp.frag", inputs, out, warp, z);
+        vk_full_barrier(cb);
+        vk_frame_resume();
+        vk_present_copy(cb, out);
+        have_prev_pyr = have_last = true;
+        k ^= 1;
+        return;
     }
     // the warp, into the window image (its pipeline made before the rendering resumes, as post_pass does)
     VkPipeline wp = post_pipeline("fg_warp.frag", vk_frame_format());

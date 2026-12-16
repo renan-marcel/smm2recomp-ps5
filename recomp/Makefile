@@ -414,6 +414,8 @@ $(B)/rt/iosbuild.o: RTFLAGS += -DGAMELIB_ID='"$(GAMELIB_ID)"'
 
 $(B)/rt/net/embed_server.o: $(wildcard $(EMBED_LIB))  # (built again when the library appears)
 
+$(B)/rt/nvn/vulkan/shaders.o: $(wildcard runtime/nvn/vulkan/crt/*.inc)
+
 $(B)/rt/%.o: runtime/%.c $(RT_HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(RTFLAGS) -c $< -o $@
@@ -483,6 +485,8 @@ $(GAMELIB): $(GEN_OBJ) | $(EXE)
 	$(CC) $(GAMELIB_LDFLAGS) -o $@.tmp $^
 	mv -f $@.tmp $@
 	echo $(GAMELIB_ID) > $@.id
+
+$(B)/rt/ui/ps5_menu.o: $(wildcard runtime/ui/ps5menu/*.hpp) runtime/ui/ps5menu/MenuData.inc
 
 $(B)/rt/ui/%.o: runtime/ui/%.mm $(RT_HDRS)
 	@mkdir -p $(dir $@)

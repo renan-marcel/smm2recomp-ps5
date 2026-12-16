@@ -93,7 +93,7 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
+static_assert(menu_ps5::data::B_count == 61 && menu_ps5::data::B_hdr_mode == 53 && menu_ps5::data::B_hdr_keep == 60 && menu_ps5::data::B_crt_scanlines_intensity == 52 && menu_ps5::data::B_crt == 32 && menu_ps5::data::B_crt_restore == 51 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
                   menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
@@ -363,10 +363,10 @@ void draw_tabs(const Layout &L) {
 }
 
 // ---- the values as text
-const char *percent(int v, char *buf, size_t n) {
-    if (!v) return tr(data::S_volZero);
-    snprintf(buf, n, "%d%%", v);
-    return buf;
+const char *slider_label(int f, int v, char *buf, size_t n) {
+    const auto &d = data::kFields[f];
+    if (!v && !d.decimals && !strcmp(d.unit, "%")) return tr(data::S_volZero);
+    return menu_ps5::slider_text(d, v, g_model.locale() == 1 ? '.' : ',', buf, n);
 }
 const char *figure_name(int i) { return i >= 0 && i < g_model.ncatalog ? g_model.catalog[i].name : tr(data::S_none); }
 const char *series_name(const char *id) {
@@ -376,6 +376,9 @@ const char *series_name(const char *id) {
 }
 // an action's word: what pressing it does now
 const char *action_text(int f) {
+    if (f == data::F_crt_restore) return tr(data::S_crtRestore);
+    if (f == data::F_hdr_restore) return tr(data::S_hdrRestore);
+    if (f == data::F_hdr_calibrate) return tr(data::S_hdrCalibrate);
     const menu_ps5::Reader &r = g_model.reader;
     if (f == data::F_surprise_me) return tr(data::S_random);
     if (f == data::F_simulate)
@@ -386,6 +389,13 @@ const char *option_text(int f, int i) {
     const data::Field &d = data::kFields[f];
     if (d.type == data::Type::Dynamic) return figure_name(i);
     return i >= 0 && i < d.count ? tr(d.options[i].key) : tr(data::S_none);
+}
+
+// the HDR output's state (bind hdr_status: runtime/nvn/hdr.h HdrReason, in its order)
+const char *hdr_status_text(int reason) {
+    static const data::Str k[] = {data::S_hdr_r_off, data::S_hdr_r_active, data::S_hdr_r_noPixelFormat,
+                                  data::S_hdr_r_noSymbol, data::S_hdr_r_notOffered, data::S_hdr_r_failed};
+    return tr(reason >= 0 && reason < (int)(sizeof k / sizeof *k) ? k[reason] : data::S_hdr_r_off);
 }
 
 // the Mods tab's counts: the installed folders enabled / all of them, and with the game's mod switches too
@@ -442,7 +452,7 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
     }
     case data::Type::Slider: {
         const int v = g_model.val[f];
-        const char *t = percent(v, buf, sizeof buf);
+        const char *t = slider_label(f, v, buf, sizeof buf);
         float tw = L.width(36, t), tx = right - tw, t1 = tx - 30;
         L.text(36, tx, cy, kInk, t);
         if (t1 > x0 + 60) {
@@ -469,6 +479,12 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
         break;
     }
     case data::Type::Read: {  // (Mods ativos: the game mods switched on and the folders enabled, of all of them)
+        if (f == data::F_hdrOutput) {  // (Saída atual: the effective output and why)
+            const char *t = hdr_status_text(g_model.hdr_status);
+            if (strlen(t) > 21 && L.width(36, t) > right - x0) L.wrapped(29, x0, cy, right - x0, kInk, t);
+            else L.text(36, x0, cy, kInk, t, right - x0);
+            break;
+        }
         int on = 0, all = 0;
         mods_count(&on, &all, true);
         snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
@@ -718,7 +734,7 @@ void draw_slider(const Layout &L, ImDrawList *fg, float w, float h) {
     F.sprite(d.icon, sg.x + 136, sg.y + 42, 58, 58);
     F.text(54 / kEm, sg.x + 233, sg.y + 71, kInk, tr(d.label), 680);
     char buf[48];
-    F.text_mid(46, sg.x + sg.w * 0.5f, sg.y + 190, kInk, percent(g_model.slider, buf, sizeof buf));
+    F.text_mid(46, sg.x + sg.w * 0.5f, sg.y + 190, kInk, slider_label(g_model.edit_f, g_model.slider, buf, sizeof buf));
     const Rect mi = sg.minus(), pl = sg.plus(), tr_ = sg.track();
     for (int k = 0; k < 2; k++) {
         const Rect &b = k ? pl : mi;
@@ -770,8 +786,64 @@ void draw_mods(const Layout &L, ImDrawList *fg, float w, float h) {
     }
 }
 
+// the HDR output's confirmation: "Manter esta configuração?", the seconds left, Manter (cross) / Reverter (circle)
+void draw_keep(const Layout &L, ImDrawList *fg, float w, float h) {
+    using namespace menu_ps5;
+    Layout F = L;
+    F.dl = fg;
+    fg->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(14, 19, 53, 168));
+    const SliderGeo sg = keep_geo(g_model.g);
+    F.nine(Id::Shadow, sg.x, sg.y + 12, sg.w, sg.h, IM_COL32(0, 0, 0, 0), 26);
+    F.nine(Id::Card, sg.x, sg.y, sg.w, sg.h, kYellow, 26, IM_COL32(255, 204, 6, 255));
+    fg->AddCircleFilled(F.at(sg.x + 165, sg.y + 71), 46 * F.s, kWine, 48);
+    F.sprite(Id::Hdr, sg.x + 136, sg.y + 42, 58, 58);
+    F.text(54 / kEm, sg.x + 233, sg.y + 71, kInk, tr(data::S_hdrKeepTitle), 680);
+    char buf[96];
+    snprintf(buf, sizeof buf, tr(data::S_hdrKeepCount), g_model.hdr_keep_s);
+    F.text_mid(40, sg.x + sg.w * 0.5f, sg.y + 190, kInk, buf);
+    F.text_mid(30, sg.x + sg.w * 0.5f, sg.y + 260, kLabel, hdr_status_text(g_model.hdr_status));
+    fg->AddLine(F.at(sg.x + 40, sg.y + sg.h - 104), F.at(sg.x + 936, sg.y + sg.h - 104), IM_COL32(175, 113, 7, 225), 3 * F.s);
+    const float y = sg.y + sg.h - 53;
+    F.cross(sg.x + 215, y, 30);
+    F.text(37 / kEm, sg.x + 262, y, kInk, tr(data::S_hdrKeep), 228);
+    fg->AddCircleFilled(F.at(sg.x + 562, y), 30 * F.s, kNavy, 32);
+    fg->AddCircle(F.at(sg.x + 562, y), 16 * F.s, kWhite, 32, 5 * F.s);
+    F.text(37 / kEm, sg.x + 609, y, kInk, tr(data::S_hdrRevert), 250);
+}
+
+// the HDR calibration: the panel is not drawn (the renderer shows its patterns under the menu layer), a bar at the
+// bottom with the three adjustments - its text at the interface white, the patterns' "text" (design section 3)
+void draw_calibration(const Layout &L) {
+    using namespace menu_ps5;
+    const CalGeo cg = cal_geo(g_model.g);
+    L.rect(cg.x, cg.y, cg.w, cg.h, IM_COL32(0x17, 0x18, 0x2E, 0xF0), 24);
+    L.rect(cg.x, cg.y, 8, cg.h, kYellow, 4);
+    L.text(36, cg.x + 40, cg.y + 46, kWhite, tr(data::S_hdrCalTitle));
+    L.text(24, cg.x + 40 + L.width(36, tr(data::S_hdrCalTitle)) + 30, cg.y + 46, IM_COL32(0xD5, 0xD1, 0xC5, 255),
+           tr(data::S_hdrCalPatterns), cg.w - 520);
+    char buf[48];
+    for (int i = 0; i < 3; i++) {
+        const int f = data::F_hdr_peak_nits + i;
+        const Rect r = cg.row(i);
+        const bool sel = g_model.cal_sel == i;
+        if (sel) L.rect(r.x - 12, r.y, r.w + 24, r.h, IM_COL32(0xFF, 0xCB, 0x00, 0x30), 12);
+        L.text(30, r.x, r.cy(), sel ? IM_COL32(0xFF, 0xDB, 0x43, 255) : kWhite, tr(data::kFields[f].label), r.w * 0.5f);
+        const char *t = slider_label(f, g_model.val[f], buf, sizeof buf);
+        L.text(30, r.x + r.w - L.width(30, t), r.cy(), sel ? IM_COL32(0xFF, 0xDB, 0x43, 255) : kWhite, t);
+    }
+    const Rect ok = cg.confirm(), no = cg.cancel();
+    L.rect(ok, g_model.hover.kind == Kind::Confirm ? kWine : kNavy, 14);
+    L.cross(ok.x + 40, ok.cy(), 22);
+    L.text(30, ok.x + 80, ok.cy(), kWhite, tr(data::S_ok), ok.w - 90);
+    L.rect(no, g_model.hover.kind == Kind::Cancel ? kWine : kNavy, 14);
+    L.dl->AddCircle(L.at(no.x + 40, no.cy()), 14 * L.s, kWhite, 32, 4 * L.s);
+    L.text(30, no.x + 80, no.cy(), kWhite, tr(data::S_cancel), no.w - 90);
+    L.text(22, cg.x + 40, cg.y + cg.h - 26, IM_COL32(0xD5, 0xD1, 0xC5, 255), tr(data::S_hdrCalHelp), cg.w - 80);
+}
+
 void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
     using namespace menu_ps5;
+    if (g_model.edit == Model::Edit::Keep) draw_keep(L, fg, w, h);
     if (L.tex && g_model.edit == Model::Edit::Choice) draw_choice(L, fg, w, h);
     if (L.tex && g_model.edit == Model::Edit::Mods) draw_mods(L, fg, w, h);
     if (g_model.edit == Model::Edit::Slider) draw_slider(L, fg, w, h);
@@ -1190,6 +1262,12 @@ void ps5_menu_frame(float w, float h) {
     }
     hud_reset();  // (open: the readings start again when the HUD shows)
     g_model.advance(io.DeltaTime);
+    if (g_model.edit == menu_ps5::Model::Edit::Calibrate) {  // (the patterns, not the panel: no veil either)
+        draw_calibration(L);
+        draw_overlay(L, ImGui::GetForegroundDrawList(), w, h);
+        game_pointer(L, io.DeltaTime, w, h);
+        return;
+    }
     L.dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), kVeil);  // (the whole output: the game around the panel, dimmed)
     const menu_ps5::Rect &p = g_model.g.panel;
     L.rect(p.x, p.y + 17, p.w, p.h, kPanelShade, 32);

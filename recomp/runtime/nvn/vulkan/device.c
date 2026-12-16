@@ -514,6 +514,33 @@ static VkPresentModeKHR present_mode(void) {
     return got;
 }
 
+// HDR10 on the PS5 (runtime/nvn/hdr.h): PS5_Mesa 1c38fdd's wsi_videoout_set_hdr10 (src/vulkan/wsi/wsi_common_videoout.c),
+// weak and hidden - the pinned driver (1ba9874) has none, and the title links and runs without it: the link resolves
+// it to the static driver's definition or to null, never to a dynamic import (the SELF writer needs a stub for those).
+// Given VideoOut's HDR10 pixel format (only from smm2.ini's hdr_videoout_pixel_format: it is in no header and is never
+// guessed) and the Vulkan format laid out as it, the surface then also offers that format in HDR10_ST2084.
+#ifdef __PROSPERO__
+extern int wsi_videoout_set_hdr10(VkFormat format, uint64_t pixel_format) __attribute__((weak, visibility("hidden")));
+#endif
+static HdrMode sc_hdr_mode = (HdrMode)-1;  // the live HDR mode the swapchain was made for (vk_frame_begin remakes it)
+static VkFormat hdr_vk_format(void) {
+    return g_settings.hdr_layout == HDR_LAYOUT_A2R10G10B10 ? VK_FORMAT_A2R10G10B10_UNORM_PACK32 : VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+}
+// what the platform offers now (before the surface's formats are read: the driver is told first)
+static HdrCaps hdr_offer(void) {
+    HdrCaps caps = {.pixel_format = g_settings.hdr_pixel_format};
+#ifdef __PROSPERO__
+    static uint64_t given;
+    static VkFormat given_format;
+    caps.symbol = wsi_videoout_set_hdr10 != NULL;
+    if (caps.symbol && caps.pixel_format && (given != caps.pixel_format || given_format != hdr_vk_format())) {
+        if (wsi_videoout_set_hdr10(hdr_vk_format(), caps.pixel_format) == 0) given = caps.pixel_format, given_format = hdr_vk_format();
+        else LOG("[hdr] wsi_videoout_set_hdr10 refused the format %d\n", (int)hdr_vk_format());
+    }
+#endif
+    return caps;
+}
+
 static void surface_lost(void);
 static void create_swapchain(void) {
     VkSurfaceCapabilitiesKHR caps;
@@ -533,6 +560,7 @@ static void create_swapchain(void) {
     if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) xform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 #endif
     if (!ext.width || !ext.height) return;  // minimised
+    HdrCaps hcaps = hdr_offer();
     uint32_t nf = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, NULL);
     VkSurfaceFormatKHR fmts[64];
@@ -545,6 +573,12 @@ static void create_swapchain(void) {
     if (sf.format != VK_FORMAT_B8G8R8A8_UNORM)  // (Android offers RGBA: still UNORM, not an sRGB format that would re-encode)
         for (uint32_t i = 0; i < nf; i++)
             if (fmts[i].format == VK_FORMAT_R8G8B8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; break; }
+    for (uint32_t i = 0; i < nf; i++)
+        if (fmts[i].format == hdr_vk_format() && fmts[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) hcaps.offered = true;
+    const HdrMode live = settings_hdr_live();
+    const bool want_hdr = hdr_decide(live, &hcaps) == HDR_R_ACTIVE;
+    const VkSurfaceFormatKHR sdr = sf;
+    if (want_hdr) sf = (VkSurfaceFormatKHR){hdr_vk_format(), VK_COLOR_SPACE_HDR10_ST2084_EXT};
     uint32_t count = caps.minImageCount + 1;
     if (count < 3) count = 3;  // (frame generation: two presents per real frame)
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
@@ -560,6 +594,18 @@ static void create_swapchain(void) {
         .presentMode = present_mode(), .clipped = VK_TRUE,
         .oldSwapchain = old};
     cr = vkCreateSwapchainKHR(g_vk.dev, &ci, NULL, &g_vk.swapchain);
+    if (want_hdr && cr != VK_SUCCESS && cr != VK_ERROR_SURFACE_LOST_KHR) {  // (refused: SDR at once, the change undone)
+        LOG("[hdr] the HDR10 swapchain was refused (%d): SDR\n", (int)cr);
+        hcaps.failed = true;
+        sf = sdr;
+        // (a create that fails still retires oldSwapchain: the retry starts without it, the old one gone first)
+        for (uint32_t i = 0; i < g_vk.sc_count; i++) vkDestroyImageView(g_vk.dev, g_vk.sc_views[i], NULL);
+        g_vk.sc_count = 0;
+        if (old) vkDestroySwapchainKHR(g_vk.dev, old, NULL);
+        old = VK_NULL_HANDLE;
+        ci.oldSwapchain = VK_NULL_HANDLE, ci.imageFormat = sf.format, ci.imageColorSpace = sf.colorSpace;
+        cr = vkCreateSwapchainKHR(g_vk.dev, &ci, NULL, &g_vk.swapchain);
+    }
     if (cr == VK_ERROR_SURFACE_LOST_KHR || cr == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) {
         g_vk.swapchain = old;
         surface_lost();
@@ -569,6 +615,21 @@ static void create_swapchain(void) {
     for (uint32_t i = 0; i < g_vk.sc_count; i++) vkDestroyImageView(g_vk.dev, g_vk.sc_views[i], NULL);
     if (old) vkDestroySwapchainKHR(g_vk.dev, old, NULL);
     g_vk.sc_format = sf.format;
+    g_vk.sdr_format = sdr.format;
+    g_vk.sc_hdr = sf.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
+    settings_hdr_caps(&hcaps);  // (a refusal takes a pending change back)
+    sc_hdr_mode = settings_hdr_live();
+    if (g_vk.sc_hdr) vk_hdr_prepare(sf.format);
+    static int logged = -1;
+    const int reason = settings_hdr_reason();
+    if (logged != reason) {
+        logged = reason;
+        static const char *const why[HDR_R_COUNT] = {"off", "HDR10", "no hdr_videoout_pixel_format",
+                                                     "the driver has no wsi_videoout_set_hdr10", "not offered by the surface",
+                                                     "the HDR10 swapchain was refused"};
+        LOG("[hdr] output %s (asked: %s; %s)\n", g_vk.sc_hdr ? "HDR10" : "SDR", hdr_mode_key(settings_hdr_live()),
+            (unsigned)reason < HDR_R_COUNT ? why[reason] : "?");
+    }
     g_vk.sc_extent = ext;
     g_vk.sc_count = 8;
     vkGetSwapchainImagesKHR(g_vk.dev, g_vk.swapchain, &g_vk.sc_count, g_vk.sc_images);
@@ -645,22 +706,26 @@ static void image_barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, V
 }
 
 // What is being rendered into: a window image (acquired), or one of our own images (vk_offscreen_begin)
-typedef struct { uint32_t image; VkSemaphore acquired; bool ok; TexBackend *off; } Frame;
+// With an HDR10 swapchain, a window image's frame is drawn into SDR layers of ours (layer: the game's, then from the
+// menu on the menu's) and composed into the window image at its end (frame_end).
+typedef struct { uint32_t image; VkSemaphore acquired; bool ok; TexBackend *off, *layer; bool ui; } Frame;
 static Frame cur_frame;
 
+static TexBackend *frame_target(void) { return cur_frame.off ? cur_frame.off : cur_frame.layer; }
 static VkImageView frame_view(void) {
     static const VkComponentMapping id = {0};
-    return cur_frame.off ? vk_image_view(cur_frame.off, VK_IMAGE_VIEW_TYPE_2D, cur_frame.off->format, 0, 1, 0, 1, id,
-                                         VK_IMAGE_ASPECT_COLOR_BIT)
-                         : g_vk.sc_views[cur_frame.image];
+    TexBackend *t = frame_target();
+    return t ? vk_image_view(t, VK_IMAGE_VIEW_TYPE_2D, t->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_COLOR_BIT)
+             : g_vk.sc_views[cur_frame.image];
 }
 static VkImageLayout frame_layout(void) {
-    return cur_frame.off ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    return frame_target() ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 }
 static VkExtent2D frame_extent(void) {
-    return cur_frame.off ? (VkExtent2D){cur_frame.off->width, cur_frame.off->height} : g_vk.sc_extent;
+    TexBackend *t = frame_target();
+    return t ? (VkExtent2D){t->width, t->height} : g_vk.sc_extent;
 }
-VkFormat vk_frame_format(void) { return cur_frame.off ? cur_frame.off->format : g_vk.sc_format; }
+VkFormat vk_frame_format(void) { TexBackend *t = frame_target(); return t ? t->format : g_vk.sc_format; }
 
 static void frame_rendering(VkAttachmentLoadOp load, const float clear[4]) {
     VkCommandBuffer cb = vk_cmd();
@@ -742,7 +807,8 @@ bool vk_frame_begin(const float clear[4]) {
     if (!g_vk.surface && !recreate_surface()) return false;
     if (atomic_exchange(&dp_stale, false)) recreate_swapchain();
     if (!g_vk.swapchain || (uint32_t)w != g_vk.sc_extent.width || (uint32_t)h != g_vk.sc_extent.height ||
-        sc_present != g_settings.present)  // (Video > Frame pacing changed)
+        sc_present != g_settings.present ||  // (Video > Frame pacing changed)
+        sc_hdr_mode != settings_hdr_live())  // (Graphics > HDR changed, or its change went back)
         recreate_swapchain();
     if (!g_vk.swapchain) return false;
     static int trace = -1;
@@ -772,8 +838,14 @@ bool vk_frame_begin(const float clear[4]) {
     if (failed) LOG("[vk] acquire works again, after %u failures\n", failed);
     cur_frame.acquired = acquire_sem[slot];
     cur_frame.off = NULL;
+    cur_frame.layer = NULL, cur_frame.ui = false;
     slot_seq[slot] = vk_pending_seq();
     image_barrier(vk_cmd(), g_vk.sc_images[cur_frame.image], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    if (g_vk.sc_hdr) {  // (both layers made here, outside any rendering: a new image's first layout is a barrier)
+        vk_hdr_layer(1, g_vk.sc_extent.width, g_vk.sc_extent.height, g_vk.sdr_format);
+        cur_frame.layer = vk_hdr_layer(0, g_vk.sc_extent.width, g_vk.sc_extent.height, g_vk.sdr_format);
+        vk_full_barrier(vk_cmd());  // (the last frame's compose read them)
+    }
     frame_rendering(VK_ATTACHMENT_LOAD_OP_CLEAR, clear);
     cur_frame.ok = true;
     return true;
@@ -808,6 +880,20 @@ static void frame_end(const char *shot_path, uint64_t present_at) {
     if (!present_at) vk_present_flush();  // (the real frame before it is shown first)
     VkCommandBuffer cb = vk_cmd();
     vkCmdEndRendering(cb);
+    if (cur_frame.layer) {  // HDR10: the layers into the window image, PQ
+        TexBackend *game = vk_hdr_layer(0, g_vk.sc_extent.width, g_vk.sc_extent.height, g_vk.sdr_format);
+        TexBackend *ui = cur_frame.ui ? cur_frame.layer : NULL;
+        cur_frame.layer = NULL;
+        vk_full_barrier(cb);
+        frame_rendering(VK_ATTACHMENT_LOAD_OP_DONT_CARE, NULL);
+        vk_hdr_compose(cb, game, ui, settings_hdr_calibrating());
+        vkCmdEndRendering(cb);
+        if (shot_path) {  // (the window image is PQ: a PNG of it would mean nothing)
+            static int said;
+            if (!said++) LOG("[hdr] no window shots while the output is HDR10\n");
+            shot_path = NULL;
+        }
+    }
     VkSpan shot = {0};
     if (shot_path) save_window_image(cb, &shot);
     image_barrier(cb, g_vk.sc_images[cur_frame.image], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
@@ -925,7 +1011,6 @@ void vk_save_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h) 
 
 // ================================================================== game presentation (metal.m backend_present)
 // Draws the game's image into the window with the widescreen crop, then the overlay menu.
-extern void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh, const float pv[8]);
 void renderer_submit(void);
 void renderer_set_scale(float sx, float sy);
 uint64_t renderer_present_count(void);
@@ -956,6 +1041,24 @@ static void save_image(TexBackend *img, const char *base, const char *suffix) {
     uint8_t *px = out.ptr;
     for (uint64_t i = 0; i < (uint64_t)img->width * img->height; i++) px[i * 4 + 3] = 255;
     vk_save_png(path, px, img->width, img->height);
+}
+
+// The menu (and the PS5 HUD) over the frame: with HDR10, into the menu layer first (cleared to transparent), so the
+// compose puts it at the UI white, not the game's
+static void hdr_menu_layer(void) {
+    if (!cur_frame.ok || !cur_frame.layer || cur_frame.ui) return;
+    VkCommandBuffer cb = vk_cmd();
+    vkCmdEndRendering(cb);
+    vk_full_barrier(cb);
+    cur_frame.layer = vk_hdr_layer(1, g_vk.sc_extent.width, g_vk.sc_extent.height, g_vk.sdr_format);
+    cur_frame.ui = true;
+    static const float clear[4] = {0, 0, 0, 0};
+    frame_rendering(VK_ATTACHMENT_LOAD_OP_CLEAR, clear);
+}
+static void menu_draw(VkCommandBuffer cb, bool again) {
+    hdr_menu_layer();
+    if (again) menu_redraw((void *)cb, g_vk.sc_extent.width, g_vk.sc_extent.height);
+    else menu_render((void *)cb, g_vk.sc_extent.width, g_vk.sc_extent.height);
 }
 
 void backend_present(NvnTexture *t);
@@ -1008,6 +1111,7 @@ static bool fg_ext_generate(int by, TexBackend *prev, TexBackend *cur) {
 }
 
 void backend_present(NvnTexture *t) {
+    settings_hdr_tick(plat_now_ns());  // (an HDR change not kept goes back after 15 s, frames shown or not)
     extern void vk_probe_drain(void);
     vk_probe_drain();  // (exec.c: LARECOMP_DEBUG_PROBE_LAZY)
     g_last_presented = t;
@@ -1081,7 +1185,7 @@ void backend_present(NvnTexture *t) {
         VkCommandBuffer cb = vk_cmd();
         float pv[8] = {renderer_origin_lower_left() ? 1.0f : 0.0f, 0, 0, 0, crop[0], crop[1], crop[2], crop[3]};
         memcpy(g_shot_crop, crop, sizeof crop);
-        vk_present_draw(cb, b, (float)vx, (float)vy, (float)vw, (float)vh, pv);
+        vk_present_draw(cb, b, (float)vx, (float)vy, (float)vw, (float)vh, pv, fgc == NULL);
         static long menu_at = -1;
         if (menu_at < 0) menu_at = getenv("LARECOMP_MENU_AT") ? atol(getenv("LARECOMP_MENU_AT")) : 0;
         if (menu_at && (long)total_frames + 1 == menu_at) { extern void menu_test_open(void); menu_test_open(); }
@@ -1130,7 +1234,7 @@ void backend_present(NvnTexture *t) {
                     vk_framegen_encode(vk_cmd(), fgp, fgc, 0.5f, !fg_last_gen || fg_last_by != FG_BY_BUILTIN);
                 fg_last_by = by;
                 framegen_by_set_active(by);
-                menu_render((void *)vk_cmd(), g_vk.sc_extent.width, g_vk.sc_extent.height);
+                menu_draw(vk_cmd(), false);
                 char gen_path[512];
                 snprintf(gen_path, sizeof gen_path, "%s_gen.png", fg_base);
                 vk_frame_end(fg_base[0] ? gen_path : NULL);
@@ -1150,10 +1254,9 @@ void backend_present(NvnTexture *t) {
             if (!in_hand && !vk_frame_begin(black)) goto presented;
             cb = vk_cmd();
             vk_present_copy(cb, fgc);
-            if (fg_gen) menu_redraw((void *)cb, g_vk.sc_extent.width, g_vk.sc_extent.height);
-            else menu_render((void *)cb, g_vk.sc_extent.width, g_vk.sc_extent.height);
+            menu_draw(cb, fg_gen);
         } else {
-            menu_render((void *)cb, g_vk.sc_extent.width, g_vk.sc_extent.height);
+            menu_draw(cb, false);
         }
         // LARECOMP_WINDOW_SHOT=<frame> saves the window image at that frame (LARECOMP_SHOT_PATH, default
         // build/window.png); <first>:<last>[:<step>] every step-th frame in between, LARECOMP_SHOT_PATH then a printf
@@ -1370,6 +1473,7 @@ void ui_window_init(void) {
     create_swapchain();
     vk_exec_init();
     vk_shaders_init();
+    vk_post_prepare();
 }
 
 SDL_Window *ui_window(void) { return window; }

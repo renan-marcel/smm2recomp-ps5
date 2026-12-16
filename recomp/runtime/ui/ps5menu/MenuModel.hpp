@@ -14,6 +14,7 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "ChoiceState.hpp"
@@ -108,6 +109,18 @@ inline Rect popup_scroll_down(const Geo &g, int count) {
     PopupGeo p = popup_geo(g, count);
     return {p.x + 388, p.y + 130 + 123.f * popup_rows(count), 200, 34};
 }
+inline const char *slider_text(const data::Field &d, int value, char decimal_point, char *buf, size_t n) {
+    if (d.decimals == 0) snprintf(buf, n, "%d%s", value, d.unit);
+    else {
+        constexpr unsigned factors[] = {1, 10, 100, 1000};
+        const unsigned scale = factors[d.decimals];
+        const unsigned magnitude = value < 0 ? 0u - (unsigned)value : (unsigned)value;
+        snprintf(buf, n, "%s%u%c%0*u%s", value < 0 ? "-" : "", magnitude / scale,
+                 decimal_point, (int)d.decimals, magnitude % scale, d.unit);
+    }
+    return buf;
+}
+
 struct SliderGeo {
     float x, y, w, h;
     Rect minus() const { return {x + 48, y + 262, 70, 64}; }
@@ -117,6 +130,19 @@ struct SliderGeo {
     Rect cancel() const { return {x + 527, y + h - 88, 340, 70}; }
 };
 inline SliderGeo slider_geo(const Geo &g) { return {(g.W - 976) * 0.5f, (g.H - 470) * 0.5f, 976, 470}; }
+// the HDR output's confirmation ("Manter esta configuração?"): the slider editor's box, Manter / Reverter
+inline SliderGeo keep_geo(const Geo &g) { return slider_geo(g); }
+// the HDR calibration: the panel hidden (the patterns show), a bar at the bottom - the three adjustments, Gravar / Cancelar
+struct CalGeo {
+    float x, y, w, h;
+    Rect row(int i) const { return {x + 40, y + 92 + 62.f * i, w - 480, 56}; }
+    Rect confirm() const { return {x + w - 400, y + 110, 340, 70}; }
+    Rect cancel() const { return {x + w - 400, y + 200, 340, 70}; }
+};
+inline CalGeo cal_geo(const Geo &g) { return {(g.W - 1400) * 0.5f, g.H - 370, 1400, 334}; }
+static_assert(data::F_hdr_paper_white_nits == data::F_hdr_peak_nits + 1 && data::F_hdr_ui_white_nits == data::F_hdr_peak_nits + 2,
+              "the calibration's three adjustments follow each other");
+constexpr int kHdrActive = 1;  // runtime/nvn/hdr.h HDR_R_ACTIVE (bind hdr_status's value with HDR10 on; 0 is off)
 
 // ---- the simulated Amiibo reader (Prompt 04 §8): configure / select / touch / status, nothing of the host's
 struct Reader {
@@ -212,12 +238,17 @@ struct Model {
     unsigned gen = 0;             // changes with the tab, an edit, the opening: a press across it is void
 
     // ---- the editors: the choice popup (Prompt 02) and the slider's
-    enum class Edit : uint8_t { None, Choice, Slider, Mods };  // (Mods: the installed list, on popup's cursor and rows)
+    // (Mods: the installed list, on popup's cursor and rows; Keep: the HDR output's 15 s confirmation; Calibrate: the
+    // HDR patterns with the three adjustments)
+    enum class Edit : uint8_t { None, Choice, Slider, Mods, Keep, Calibrate };
     Edit edit = Edit::None;
     int edit_f = -1;
     ChoiceState popup;
     int choice_ids[16];           // the popup's rows: option indices (the figure: catalog indices)
     int slider = 0;               // the slider's copy
+    int hdr_status = 0;           // the store's hdr_status (kHdrActive: HDR10 on); its keep countdown (0: none)
+    int hdr_keep_s = 0;
+    int cal_sel = 0;              // the calibration's adjustment: 0 peak, 1 paper white, 2 UI white
     int hold_dir = 0;
     float hold_t = 0;
 
@@ -306,6 +337,10 @@ struct Model {
     bool visible(int f) const {
         const data::Field &d = data::kFields[f];
         if (d.page != tab) return false;
+        if (d.show_field != data::F_count) {
+            const unsigned option = val[d.show_field];
+            if (option >= 32 || !(d.show_mask & (uint32_t{1} << option))) return false;
+        }
         const char *mode = data::kFields[data::F_generation].options[val[data::F_generation]].id;
         if (d.when == data::When::Enabled) return strcmp(mode, "off") != 0;
         if (d.when == data::When::Fixed) return strcmp(mode, "fixed") == 0;
@@ -321,6 +356,10 @@ struct Model {
             return !reader.emulation || (reader.mounted < 0 && !(reader.state == Reader::Seeking && figure >= 0));
         if (f == data::F_simulate) return !reader.emulation || ncatalog == 0 || reader.state == Reader::Read;
         if (f == data::F_figure || f == data::F_surprise_me) return !any;
+        // the HDR adjustments and their patterns: only with HDR10 on (the mode itself never locks: SDR is always there)
+        if (f == data::F_hdr_peak_nits || f == data::F_hdr_paper_white_nits || f == data::F_hdr_ui_white_nits ||
+            f == data::F_hdr_calibrate)
+            return hdr_status != kHdrActive;
         return false;
     }
     // a target at all (the meter and the read-only text are not buttons)
@@ -434,6 +473,15 @@ struct Model {
             }
             return;
         }
+        if (edit == Edit::Keep || edit == Edit::Calibrate) {
+            Rect ok = edit == Edit::Keep ? keep_geo(g).confirm() : cal_geo(g).confirm();
+            Rect no = edit == Edit::Keep ? keep_geo(g).cancel() : cal_geo(g).cancel();
+            fn(Target{int(Kind::Confirm) * 1000, Kind::Confirm, 0, ok});
+            fn(Target{int(Kind::Cancel) * 1000, Kind::Cancel, 0, no});
+            if (edit == Edit::Calibrate)
+                for (int i = 0; i < 3; i++) fn(Target{int(Kind::Row) * 1000 + i, Kind::Row, i, cal_geo(g).row(i)});
+            return;
+        }
         if (edit == Edit::Slider) {
             SliderGeo s = slider_geo(g);
             fn(Target{int(Kind::Minus) * 1000, Kind::Minus, 0, s.minus()});
@@ -473,11 +521,36 @@ struct Model {
         if (!store) return;
         for (int f = 0; f < data::F_count; f++) {
             const data::Field &d = data::kFields[f];
-            if (d.bind == data::B_none) continue;
+            if (d.bind == data::B_none || d.type == data::Type::Action || d.type == data::Type::Read) continue;
             int v = store->load(d.bind), lo = 0, hi = d.count - 1;
             if (d.type == data::Type::Slider) lo = d.min, hi = d.max;
             val[f] = (int16_t)(v < lo ? lo : v > hi ? hi : v);
         }
+        poll_hdr();
+    }
+    // the HDR output's state from the store (each frame while open): the effective output, a change waiting for its
+    // confirmation (the dialog opens over whatever was being edited; gone - kept, reverted or timed out - it closes and
+    // the mode reads again), the calibration running
+    void poll_hdr() {
+        if (!store) return;
+        const int status = store->load(data::B_hdr_status), keep = store->load(data::B_hdr_keep);
+        const bool cal = store->load(data::B_hdr_calibrate) == 1;
+        const bool relayout = status != hdr_status;
+        hdr_status = status, hdr_keep_s = keep;
+        if (keep > 0 && edit != Edit::Keep && open_) {
+            cancel_edit();
+            edit = Edit::Keep, edit_f = data::F_hdrMode, gen++;
+        } else if (keep <= 0 && edit == Edit::Keep) {
+            end_edit();
+            val[data::F_hdrMode] = (int16_t)store->load(data::B_hdr_mode);
+        }
+        if (cal && edit == Edit::None && open_) edit = Edit::Calibrate, edit_f = data::F_hdr_calibrate, cal_sel = 0, gen++;
+        else if (!cal && edit == Edit::Calibrate) {
+            end_edit();
+            for (int f = data::F_hdr_peak_nits; f <= data::F_hdr_ui_white_nits; f++)
+                val[f] = (int16_t)store->load(data::kFields[f].bind);
+        }
+        if (relayout) layout();
     }
     void open() {
         sync();
@@ -498,8 +571,8 @@ struct Model {
         hover = Target();
     }
     void close() {  // (the pending edit is discarded; a seeking reader gets the final choice once, if automatic)
+        cancel_edit();  // (an HDR change not kept goes back; a calibration is cancelled)
         open_ = false;
-        cancel_edit();
         gen++;
         press = Press();
         pointer = false;
@@ -529,7 +602,12 @@ struct Model {
     }
     void action(int f) {
         if (locked(f)) return;
-        if (f == data::F_surprise_me) {  // another of the series, when there is one
+        if (const auto bind = data::kFields[f].bind; bind != data::B_none) {
+            if (store) {
+                store->save(bind, 1);
+                sync();
+            }
+        } else if (f == data::F_surprise_me) {  // another of the series, when there is one
             int vis[16], n = visible_figures(vis, 16), others[16], m = 0;
             for (int i = 0; i < n; i++)
                 if (vis[i] != figure) others[m++] = vis[i];
@@ -586,8 +664,13 @@ struct Model {
             }
         } else if (edit == Edit::Slider) {
             commit(edit_f, slider);
+        } else if (edit == Edit::Keep) {
+            if (store) store->save(data::B_hdr_keep, 1);
+        } else if (edit == Edit::Calibrate) {
+            if (store) store->save(data::B_hdr_calibrate, 2);
         }
         end_edit();
+        if (store) sync();
     }
     // ---- the installed mods' list: the rows in the order shown (Ordem: 0 priority, 1 alphabetical, a stable sort by
     // name, case aside); a toggle or a move acts on the folder under the cursor at once
@@ -632,7 +715,20 @@ struct Model {
     }
     void cancel_edit() {
         if (edit == Edit::Choice) { int v = 0; popup.handle(Command::Cancel, v); }
+        const bool hdr = edit == Edit::Keep || edit == Edit::Calibrate;
+        if (store && edit == Edit::Keep) store->save(data::B_hdr_keep, 0);
+        if (store && edit == Edit::Calibrate) store->save(data::B_hdr_calibrate, 0);
         end_edit();
+        if (hdr && store) sync();
+    }
+    // the calibration: one adjustment up or down a step, applied at once (the patterns follow it)
+    void cal_step(int d) {
+        const int f = data::F_hdr_peak_nits + cal_sel;
+        const data::Field &fd = data::kFields[f];
+        int v = val[f] + d * (fd.step > 1 ? fd.step : 1);
+        v = v < fd.min ? fd.min : v > fd.max ? fd.max : v;
+        val[f] = (int16_t)v;
+        if (store) store->save(fd.bind, v);
     }
     void end_edit() {
         if (edit == Edit::None) return;
@@ -658,7 +754,8 @@ struct Model {
         float k = (x - t.x) / t.w;
         k = k < 0 ? 0 : k > 1 ? 1 : k;
         const int st = f.step > 1 ? f.step : 1;
-        slider = f.min + st * (int)lroundf(k * (f.max - f.min) / st);
+        const int value = f.min + st * (int)lroundf(k * (f.max - f.min) / st);
+        slider = value > f.max || k == 1 ? f.max : value;
     }
     void set_tab(int t) {
         t = (t + data::T_count) % data::T_count;
@@ -744,12 +841,13 @@ struct Model {
         if (dt < 0) dt = 0;
         if (dt > kMaxDt) dt = kMaxDt;
         ui_time += dt;
-        if (hold_dir && edit == Edit::Slider) {  // (a held arrow repeats after a delay)
+        if (hold_dir && (edit == Edit::Slider || edit == Edit::Calibrate)) {  // (a held arrow repeats after a delay)
             float before = hold_t;
             hold_t += dt;
             auto ticks = [](float t) { return t < kRepeatDelay ? 0 : 1 + (int)floorf((t - kRepeatDelay) / kRepeatEvery); };
-            for (int i = ticks(before); i < ticks(hold_t); i++) slider_step(hold_dir);
+            for (int i = ticks(before); i < ticks(hold_t); i++) edit == Edit::Slider ? slider_step(hold_dir) : cal_step(hold_dir);
         }
+        if (open_) poll_hdr();
         float r = sqrtf(stick_x * stick_x + stick_y * stick_y);
         bool moved = false;
         if (stick_wait_neutral) {
@@ -850,6 +948,7 @@ struct Model {
         case Kind::NextTab: set_tab(tab + 1); break;
         case Kind::Item: focus[tab] = t.index; activate(t.index); break;
         case Kind::Row:
+            if (edit == Edit::Calibrate) { cal_sel = t.index; break; }
             popup.cursor = t.index, row_picked = true;  // (the pending choice: Confirmar applies it)
             if (edit == Edit::Mods) mods_toggle();      // (the list: a click flips the folder)
             break;
@@ -885,6 +984,14 @@ struct Model {
         if (edit == Edit::Slider) {
             int d = (down & pad::Left) ? -1 : (down & pad::Right) ? 1 : 0;
             if (d) slider_step(d), hold_dir = d, hold_t = 0;
+            return;
+        }
+        if (edit == Edit::Keep) return;  // (Manter / Reverter: cross, circle, or the pointer)
+        if (edit == Edit::Calibrate) {
+            if (down & pad::Up) cal_sel = (cal_sel + 2) % 3;
+            else if (down & pad::Down) cal_sel = (cal_sel + 1) % 3;
+            int d = (down & pad::Left) ? -1 : (down & pad::Right) ? 1 : 0;
+            if (d) cal_step(d), hold_dir = d, hold_t = 0;
             return;
         }
         int &f = focus[tab];

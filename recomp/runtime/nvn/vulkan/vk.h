@@ -82,6 +82,8 @@ typedef struct {
     VkSurfaceKHR surface;
     VkSwapchainKHR swapchain;
     VkFormat sc_format;
+    VkFormat sdr_format;  // the SDR format the surface offers (UNORM): the swapchain's, or with HDR10 its layers' and ImGui's
+    bool sc_hdr;          // the swapchain is HDR10 (BT.2100 PQ): the frame is drawn in SDR layers, then hdr_compose.frag
     VkExtent2D sc_extent;
     uint32_t sc_count;
     VkImage sc_images[8];
@@ -171,6 +173,14 @@ void vk_offscreen_end(void);
 // exec.c
 TexBackend *vk_framegen_image(int i, uint32_t w, uint32_t h);          // game images 0 / 1: RGBA8, the window's size
 void vk_framegen_encode(VkCommandBuffer cb, TexBackend *prev, TexBackend *cur, float t, bool reset);  // into the window image
+void vk_frame_suspend(void);
+void vk_frame_resume(void);
+void vk_post_prepare(void);
+void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, float vw, float vh, const float pv[8], bool final);
 void vk_present_copy(VkCommandBuffer cb, TexBackend *src);             // src over the whole window image
 TexBackend *vk_framegen_out(uint32_t w, uint32_t h);  // the external generators' in-between frame: RGBA8, storage, GENERAL
 VkImageView vk_framegen_view(TexBackend *d);          // a post image's 2D view
+// HDR10 (runtime/nvn/hdr.h; device.c draws the frame into these layers, then composes them into the swapchain)
+TexBackend *vk_hdr_layer(int ui, uint32_t w, uint32_t h, VkFormat f);  // 0 the game's, 1 the menu's (GENERAL)
+void vk_hdr_prepare(VkFormat swapchain_format);                       // its pipeline, before any frame in it
+void vk_hdr_compose(VkCommandBuffer cb, TexBackend *game, TexBackend *ui, bool pattern);  // inside the swapchain's rendering
