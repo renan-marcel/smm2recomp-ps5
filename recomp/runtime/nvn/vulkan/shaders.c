@@ -12,6 +12,7 @@
 #include "shaders.h"
 #include "pipeline_catalog.h"
 #include "../framegen.h"
+#include "scale_glsl.h"
 
 static void *cache_prune(void *arg);
 
@@ -431,6 +432,10 @@ static const char *builtin_src(const char *name, int *stage) {
     }
     // ---- post passes before the present (Video tab "Anti-aliasing" / "Upscaler"): exec.c vk_present_draw.
     // Each draws a fullscreen triangle into an image the size of its output; push constants: two vec4.
+    if (!strcmp(name, "scale.frag")) {  // the Graphics tab's Scaling filter (scale_glsl.h; exec.c post_process)
+        *stage = STAGE_FRAGMENT;
+        return k_scale_frag;
+    }
     if (!strcmp(name, "post.vert")) {
         *stage = STAGE_VERTEX;
         return "#version 450\n"
