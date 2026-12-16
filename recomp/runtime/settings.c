@@ -4,16 +4,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "hle.h"
 #include "input_bind.h"
+#include "platform.h"
 
 #define SETTINGS_FILE settings_file()
 
 // LARECOMP_SETTINGS=<path>: another settings file (test runs never touch the player's larecomp.ini)
 static const char *settings_file(void) {
     const char *e = getenv("LARECOMP_SETTINGS");
+#ifdef __PROSPERO__
+    // (the PS5 title's working directory isn't its folder: the file beside the runtime's log, in /app0)
+    return e && *e ? e : "/app0/" GAME_SETTINGS;
+#else
     return e && *e ? e : GAME_SETTINGS;
+#endif
 }
 
 Settings g_settings = {
@@ -30,7 +37,11 @@ Settings g_settings = {
     .tracker = true,
     .chaos_letters = CHAOS_LETTERS_MAP,
     .diff_damage = 1.0f,
+#ifdef __PROSPERO__
+    .upscaler = UPSCALE_BILINEAR,  // (the PS5: FSR 1 isn't validated there - its shader crashed glslang, plan 5B)
+#else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
+#endif
     .frame_gen = FRAMEGEN_OFF,
 };
 
@@ -117,6 +128,9 @@ void settings_load(void) {
                                   (n >= 1 && n <= 4) ? n : n > 4 ? 4 : RES_MATCH;  // (5x-8x were removed)
         }
         else if (!strcmp(key, "upscaler")) g_settings.upscaler = !strcmp(val, "bilinear") ? UPSCALE_BILINEAR : UPSCALE_SHARP;  // (metalfx / fsr1: this OS's)
+#ifdef __PROSPERO__
+        if (g_settings.upscaler != UPSCALE_BILINEAR) g_settings.upscaler = UPSCALE_BILINEAR;  // (PS5: bilinear only, as above)
+#endif
         else if (!strcmp(key, "present")) g_settings.present = !strcmp(val, "vsync") ? PRESENT_VSYNC : PRESENT_LOW_LATENCY;
         else if (!strcmp(key, "frame_gen"))
             g_settings.frame_gen = !strcmp(val, "120") ? FRAMEGEN_120 : !strcmp(val, "replay") ? FRAMEGEN_REPLAY : FRAMEGEN_OFF;
@@ -124,6 +138,7 @@ void settings_load(void) {
         else if (!strcmp(key, "inv_keys")) g_settings.inv_keys = atoi(val) != 0;
         else if (!strcmp(key, "dpad_move")) g_settings.dpad_move = atoi(val) != 0;
         else if (!strcmp(key, "menu_ab_swap")) g_settings.menu_ab_swap = atoi(val) != 0;
+        else if (!strcmp(key, "mods_order")) g_settings.mods_order = atoi(val) != 0;
         else if (!strcmp(key, "pads_from_p2")) g_settings.pads_from_p2 = atoi(val) != 0;
         else if (!strcmp(key, "move_360")) g_settings.move_360 = atoi(val) != 0;
         else if (!strcmp(key, "blur_removal")) g_settings.blur_removal = atoi(val) != 0;
@@ -199,6 +214,7 @@ void settings_save(void) {
     fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
     fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
+    fprintf(f, "mods_order = %d\n", g_settings.mods_order);
     fprintf(f, "pads_from_p2 = %d\n", g_settings.pads_from_p2);
     fprintf(f, "stick_deadzone_l = %d\n", g_settings.stick_deadzone_l);
     fprintf(f, "stick_deadzone_r = %d\n", g_settings.stick_deadzone_r);
@@ -227,3 +243,47 @@ void settings_save(void) {
 }
 
 bool settings_ahead_fast(void) { return g_settings.ahead_fast; }  // (nvn/shader_ahead.c: C callers without the struct)
+
+// ---- the PS5 menu's settings cards (settings.h: the numbers)
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+int settings_bind_get(int bind) {
+    Settings *s = &g_settings;
+    switch (bind) {
+    case 1: return (int)lroundf(s->volume * 100);
+    case 2: return s->reverb;
+    case 3: return s->movie_audio;
+    case 4: return s->mute_in_background;
+    case 5: return s->language;
+    case 6: return s->skip_intro;
+    case 7: return s->show_memory;
+    case 8: return s->show_fps;
+    case 9: return s->prompts;
+    case 10: return s->menu_ab_swap;
+    case 11: return s->mods_order;
+    default: return bind >= 12 && bind <= 20 ? game_mod_bind_get(bind) : 0;
+    }
+}
+void settings_bind_set(int bind, int v) {
+    Settings *s = &g_settings;
+    switch (bind) {
+    case 1: s->volume = clampi(v, 0, 200) / 100.0f; break;
+    case 2: s->reverb = v != 0; break;
+    case 3: s->movie_audio = v != 0; break;
+    case 4: s->mute_in_background = v != 0; break;
+    case 5: s->language = clampi(v, LANG_AUTO, N_LANGUAGES - 1); break;
+    case 6: s->skip_intro = v != 0; break;
+    case 7: s->show_memory = v != 0; break;
+    case 8: s->show_fps = v != 0; break;
+    case 9: s->prompts = clampi(v, PROMPTS_AUTO, PROMPTS_PLAYSTATION); break;
+    case 10: s->menu_ab_swap = v != 0; break;
+    case 11: s->mods_order = clampi(v, 0, 1); break;
+    default:
+        if (bind >= 12 && bind <= 20) game_mod_bind_set(bind, v);  // (the game keeps its own file)
+        return;
+    }
+    settings_save();
+}
+uint64_t settings_bind_memory(void) {
+    uint64_t left = 0;  // (some platforms write it unasked)
+    return plat_memory_used(&left);
+}

@@ -38,6 +38,30 @@ extern "C" uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h) {
     return 3;
 }
 menu_ps5::Model &ps5_menu_model(void);  // runtime/ui/ps5_menu.mm (the tests' way in)
+// runtime/settings.c's bridge, faked: the settings in memory (never the player's file), the saves counted
+namespace data = menu_ps5::data;
+static int g_fake[32], g_fake_saves;
+static uint64_t g_fake_mem;
+extern "C" int settings_bind_get(int b) { return b >= 0 && b < 32 ? g_fake[b] : 0; }
+extern "C" void settings_bind_set(int b, int v) { if (b >= 0 && b < 32) g_fake[b] = v; g_fake_saves++; }
+// runtime/usermods.c, faked: the player's folders in memory (never the player's mods/)
+extern "C" {
+#include "../runtime/usermods.h"
+}
+static UserMod g_um[4];
+static int g_um_n, g_um_scans;
+extern "C" void usermods_scan(void) { g_um_scans++; }
+extern "C" int usermods_count(void) { return g_um_n; }
+extern "C" bool usermods_get(int i, UserMod *out) { if (i < 0 || i >= g_um_n) return false; *out = g_um[i]; return true; }
+extern "C" void usermods_set_enabled(int i, bool on, char *off, size_t cap) {
+    if (i >= 0 && i < g_um_n) g_um[i].enabled = on;
+    if (off && cap) off[0] = 0;
+}
+extern "C" void usermods_move(int i, int d) {
+    if (i < 0 || i >= g_um_n || i + d < 0 || i + d >= g_um_n) return;
+    UserMod t = g_um[i]; g_um[i] = g_um[i + d], g_um[i + d] = t;
+}
+extern "C" uint64_t settings_bind_memory(void) { return g_fake_mem; }
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -189,6 +213,7 @@ int main(int argc, char **argv) {
     setenv("LARECOMP_PS5_MENU", "1", 1);
 #endif
     CHECK(ps5_menu_preview(), "LARECOMP_PS5_MENU=1 turns the preview on off the PS5");
+    g_fake[data::B_volume] = 120, g_fake[data::B_reverb] = 1, g_fake[data::B_movie_audio] = 1;
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = NULL;
@@ -213,6 +238,18 @@ int main(int argc, char **argv) {
 
     // through ImGui's key events, as the menu feeds them
     CHECK(ps5_menu_section() == 0, "starts on Gráficos");
+    // the bound fields: the settings' values; the preview's stamped "Prévia", a restart's "Reinicia"; no footer note
+    CHECK(ps5_menu_choice(data::F_volume) == 120 && ps5_menu_choice(data::F_reverb) == 1,
+          "the settings read: volume %d reverb %d", ps5_menu_choice(data::F_volume), ps5_menu_choice(data::F_reverb));
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("Prévia") && !ps5_menu_drew("Valores simulados"), "Gráficos: the preview stamped, no footer note");
+    frame(1920, 1080, false, true), frame(1920, 1080);
+    CHECK(ps5_menu_section() == 1 && ps5_menu_drew("120%") && ps5_menu_drew("Prévia"), "Áudio: 120%%, speakers a preview");
+    frame(1920, 1080, false, true), frame(1920, 1080);
+    CHECK(ps5_menu_section() == 2 && ps5_menu_drew("Reinicia"), "Jogo: the language restarts");
+    CHECK(!ps5_menu_drew("Prévia"), "Jogo: Idioma do menu is real (the menu's own language), no Prévia stamp");
+    frame(1920, 1080, true, false), frame(1920, 1080), frame(1920, 1080, true, false), frame(1920, 1080);
+    CHECK(g_fake_saves == 0, "looking saves nothing: %d", g_fake_saves);
     frame(1920, 1080, false, true);
     frame(1920, 1080, false, false);
     CHECK(ps5_menu_section() == 1, "one R1 press: Áudio, at %d", ps5_menu_section());
@@ -241,7 +278,6 @@ int main(int argc, char **argv) {
 
     // the pictures: every tab at 1080p, Gráficos at 720p, 2160p, ultrawide and a narrow window
     using namespace menu_ps5;
-    namespace data = menu_ps5::data;
     Model &m = ps5_menu_model();
     const char *names[] = {"graficos", "audio", "jogo", "controles", "amiibo", "mods", "depuracao"};
     for (int i = 0; i < n; i++) {
@@ -320,6 +356,44 @@ int main(int argc, char **argv) {
     m.set_tab(data::T_graphics);
     m.focus[0] = data::F_output, m.scroll[0] = 0;
 
+    // ---- the Mods tab (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 5): the game mods' switches, the
+    // installed folders' card and list, the real count
+    {
+        snprintf(g_um[0].id, sizeof g_um[0].id, "skin"), snprintf(g_um[0].name, sizeof g_um[0].name, "Skin do Mario");
+        snprintf(g_um[1].id, sizeof g_um[1].id, "music"), snprintf(g_um[1].name, sizeof g_um[1].name, "Músicas novas");
+        g_um[0].enabled = true, g_um[1].enabled = false, g_um_n = 2;
+        g_fake[data::B_mod_smw_goal] = 1, g_fake[data::B_mod_shell_jumps] = 1;
+        m.close(), m.open();  // (read again: the values and the folders)
+        CHECK(g_um_scans >= 1, "the folders scanned at the open");
+        m.val[data::F_locale] = 0;
+        m.set_tab(data::T_mods);
+        frame(1920, 1080);
+        shot(dir, "ps5_mods_1080p", 1920, 1080);
+        m.focus[data::T_mods] = data::F_installed, m.reveal();  // (the end of the tab: the list's card and the count)
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("1 de 2 ligados"), "installed: 1 of 2");
+        CHECK(ps5_menu_drew("3 de 11 ligados"), "Mods ativos: 2 game mods + 1 folder of 11");
+        CHECK(!ps5_menu_drew("Prévia") && ps5_menu_drew("Reinicia"), "Mods: no preview; the installed card restarts");
+        shot(dir, "ps5_mods_end_1080p", 1920, 1080);
+        m.activate(data::F_installed);
+        frame(1920, 1080);
+        CHECK(m.edit == menu_ps5::Model::Edit::Mods && ps5_menu_drew("Skin do Mario") && ps5_menu_drew("Músicas novas"),
+              "the list: both folders drawn");
+        CHECK(ps5_menu_drew("Quadrado e Triângulo: mover"), "the list says how to move");
+        shot(dir, "ps5_mods_list_1080p", 1920, 1080);
+        shot(dir, "ps5_mods_list_720p", 1280, 720);
+        m.cancel_edit();
+        g_um_n = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_mods);
+        m.focus[data::T_mods] = data::F_installed, m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("Nenhum mod em /app0/mods"), "no folders: the note");
+        g_fake[data::B_mod_smw_goal] = 0, g_fake[data::B_mod_shell_jumps] = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+    }
+
     // ---- the pad driver's way: touchpad + Options, the pointer, a click on a card, the popup, Confirmar
     send(0);  // (the shortcut arms on a sample without either: held since the start, it does nothing)
     CHECK(send(pad::Touch | pad::Options), "touchpad + Options: the menu toggles");
@@ -359,7 +433,13 @@ int main(int argc, char **argv) {
     CHECK(send(pad::Options | pad::Touch), "Options + touchpad: the menu toggles (closes)");
     send(0);
     CHECK(ps5_menu_hud_active(), "the HUD wants frames while closed");
+    CHECK(g_fake[data::B_show_memory] == 1 && g_fake[data::B_show_fps] == 1, "graph and FPS saved on");
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("-- FPS") && ps5_menu_drew("-- GiB"), "the HUD's first frame: no reading yet");
+    g_fake_mem = 3758096384ull;  // (3.5 GiB)
     for (int i = 0; i < 70; i++) frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && ps5_menu_drew("3,50 GiB") && !ps5_menu_drew("Valores simulados"),
+          "the HUD: real readings, no simulated note");
     CHECK(!m.open_ && m.hud_memory() && m.hud_fps() && m.hud_time > 1, "closed: the HUD, its clock %.2f", m.hud_time);
     shot(dir, "ps5_hud_1080p", 1920, 1080);
     m.commit(data::F_locale, 1);

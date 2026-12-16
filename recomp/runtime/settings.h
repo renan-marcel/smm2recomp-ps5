@@ -1,6 +1,7 @@
 // User settings (larecomp.ini next to the executable's working directory), edited from the in-game menu.
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 
 enum { ASPECT_UNLOCKED = 0, ASPECT_ORIGINAL = 1 };
 enum { RES_MATCH = 0, /* 1..8 = 1x..8x */ RES_DYNAMIC = 9, RES_Q75 = 10, RES_Q25 = 11, RES_Q50 = 12 };
@@ -51,6 +52,7 @@ typedef struct {
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
     bool menu_ab_swap;   // a controller's A and B trade places in the game's menus, not in play (#84): runtime/hle/input.c
+    int mods_order;      // the PS5 menu's installed-mods list: 0 its priority order, 1 alphabetical (shown only)
     bool pads_from_p2;   // every controller is player 2, 3, 4 (the keyboard / on-screen controls stay player 1):
                          // runtime/hle/input.c
     int stick_deadzone_l;  // a controller's left stick reads 0 within this much of its centre, percent of a full tilt
@@ -97,3 +99,15 @@ void settings_save(void);
 const char *settings_language(void);
 // That code's name for the menu ("Spanish")
 const char *settings_language_name(void);
+// The PS5 menu's settings cards (runtime/ui/ps5_menu.mm, docs/Menu-04/data/menu.json "bind"): a setting by number -
+// 1 volume (percent), 2 reverb, 3 movie_audio, 4 mute_in_background, 5 language (LANG_*), 6 skip_intro,
+// 7 show_memory, 8 show_fps, 9 prompts (PROMPTS_*), 10 menu_ab_swap, 11 mods_order; 12..20 a game mod's switch, read
+// and written by the game (game_mod_bind_get / _set: games/smm2/mods/ps5_mods.c; none elsewhere) and kept in its own
+// file, not this one (the generator's BINDS order: add only at the end). _set applies the value, kept within its
+// range, and saves the settings file; an unknown number does nothing.
+int settings_bind_get(int bind);
+void settings_bind_set(int bind, int value);
+// The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
+uint64_t settings_bind_memory(void);
+int game_mod_bind_get(int bind);          // (runtime/game_hooks.c: 0, nothing)
+void game_mod_bind_set(int bind, int value);

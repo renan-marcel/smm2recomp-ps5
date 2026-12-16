@@ -22,7 +22,7 @@ CELL = 448  # (the art shows at 249 units: sharp at 1080p, a little soft at 2160
 SPRITES = {"Display", "Upscale", "Frames", "Hdr", "Volume", "Microphone", "Waveform", "Language", "Text",
            "Controller", "Vibration", "Tag", "Mods", "List", "Chart"}
 TYPES = {"choice": "Choice", "toggle": "Toggle", "slider": "Slider", "meter": "Meter", "action": "Action",
-         "read": "Read", "future": "Future", "dynamic": "Dynamic"}
+         "read": "Read", "future": "Future", "dynamic": "Dynamic", "modlist": "ModList"}
 # fields drawn across both columns (the reference's #i-generation, #i-mic)
 FULL = {"generation", "mic"}
 
@@ -102,6 +102,13 @@ def reduce_cell(w, px, x0, size, cell):
     return out
 
 
+# the runtime settings a field may be bound to (runtime/settings.c settings_bind_get / _set): the order is the Bind
+# enum's, and settings.h's numbering - add only at the end
+BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "skip_intro", "show_memory", "show_fps",
+         "prompts", "menu_ab_swap", "mods_order", "mod_shell_jumps", "mod_pound_hop", "mod_spin_catch", "mod_oneway_ledge",
+         "mod_fire_climb", "mod_muncher", "mod_overlap_pipes", "mod_long_down", "mod_smw_goal"]
+
+
 def main():
     src, inc, rgba_out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     menu = json.loads((src / "data/menu.json").read_text(encoding="utf-8"))
@@ -142,13 +149,16 @@ def main():
     L.append("inline constexpr const char *kStringKeys[S_count] = {" + ", ".join(c_str(k) for k in keys) + "};\n")
     L.append("enum Tab : uint8_t { " + ", ".join("T_" + t for t in tabs) + ", T_count };")
     L.append("inline constexpr Str kTabNames[T_count] = {" + ", ".join(names[t] for t in tabs) + "};\n")
-    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic };")
+    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic, ModList };")
     L.append("enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)")
     L.append("struct Option { const char *id; Str key; const char *badge; };")
+    L.append("// the runtime setting a field reads and writes (B_none: a preview field, simulated)")
+    L.append("enum Bind : uint8_t { B_none, " + ", ".join("B_" + b for b in BINDS) + ", B_count };")
     L.append("struct Field {\n    const char *id;\n    Tab page;\n    Str label;\n    Id icon;\n    Type type;\n"
              "    const Option *options;\n    uint8_t count;\n    int16_t initial;  // (a choice / toggle: its option's index; a slider: the value)\n"
              "    When when;\n    Str group;  // (a group header above it: S_nil for none)\n    Str help;\n"
-             "    bool full;  // (across both columns)\n    bool preview_only;\n    int16_t min, max;\n    uint8_t segments;\n};")
+             "    bool full;  // (across both columns)\n    bool preview_only;\n    int16_t min, max;\n    uint8_t segments;\n"
+             "    Bind bind;\n    uint8_t step;  // (a slider's step)\n    bool restart;  // (takes effect at the next start)\n};")
     for i, f in enumerate(menu["fields"]):
         if f["options"]:
             L.append("inline constexpr Option kOpt_%s[] = {" % re.sub(r"\W", "_", f["id"]))
@@ -166,13 +176,17 @@ def main():
             init = int(f["initial"])
         else:
             init = 0
+        bind = f.get("bind")
+        if bind is not None and bind not in BINDS:
+            sys.exit("%s: unknown bind: %s" % (f["id"], bind))
         when = {"enabled": "When::Enabled", "fixed": "When::Fixed"}.get(f.get("when"), "When::Always")
-        L.append("    {%s, T_%s, %s, Id::%s, Type::%s, %s, %d, %d, %s, %s, %s, %s, %s, %d, %d, %d}," % (
+        L.append("    {%s, T_%s, %s, Id::%s, Type::%s, %s, %d, %d, %s, %s, %s, %s, %s, %d, %d, %d, %s, %d, %s}," % (
             c_str(f["id"]), f["page"], names[f["label"]], icon, TYPES[f["type"]],
             ("kOpt_" + fid) if f["options"] else "nullptr", len(f["options"]), init, when,
             names[f["group"]] if f.get("group") else "S_nil", names[f["help"]] if f.get("help") else "S_nil",
             "true" if f["id"] in FULL else "false", "true" if f.get("previewOnly") else "false",
-            int(f.get("min", 0)), int(f.get("max", 100)), int(f.get("segments", 0))))
+            int(f.get("min", 0)), int(f.get("max", 100)), int(f.get("segments", 0)),
+            "B_" + bind if bind else "B_none", int(f.get("step", 1)), "true" if f.get("restart") else "false"))
     L.append("};\n")
     L.append("struct Series { const char *id; Str key; };")
     L.append("inline constexpr Series kSeries[] = {" + ", ".join("{%s, %s}" % (c_str(s["id"]), names[s["key"]]) for s in ami["series"]) + "};")

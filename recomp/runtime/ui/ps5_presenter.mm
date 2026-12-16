@@ -75,7 +75,7 @@ extern "C" bool menu_handle_event(const SDL_Event *e) {
 // preview's HUD is on (Jogo > Gráfico de memória, Depuração > Contador de FPS: drawn over the game then).
 extern "C" void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     g_drew = false;
-    if (!g_open.load() && !(g_ctx && ps5_menu_hud_active())) return;
+    if (!g_open.load() && !ps5_menu_hud_active()) return;  // (the HUD saved on: drawn from the first frame, review 2026-12-15)
     if (!g_ctx) init(target_h);
     ImGui::SetCurrentContext(g_ctx);
     ImGuiIO &io = ImGui::GetIO();

@@ -33,6 +33,11 @@ extern const unsigned char g_ps5_menu_atlas_zst[];
 extern const unsigned int g_ps5_menu_atlas_zst_len;
 extern const unsigned char g_ps5_menu_figures_zst[];
 extern const unsigned int g_ps5_menu_figures_zst_len, g_ps5_menu_figures_bytes;
+// runtime/settings.c: the settings a field is bound to (numbers: data::Bind's), the app's memory in use
+int settings_bind_get(int bind);
+void settings_bind_set(int bind, int value);
+uint64_t settings_bind_memory(void);
+#include "../usermods.h"  // the player's installed mods (the Mods tab's list)
 #ifndef __APPLE__
 uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h);  // runtime/nvn/vulkan/imgui_glue.cpp
 #endif
@@ -66,9 +71,45 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
+static_assert(menu_ps5::data::B_count == 21 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+                  menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
+                  menu_ps5::data::B_mod_smw_goal == 20,
+              "settings.c's settings_bind numbering (and ps5_mods.c's) follows data::Bind");
+struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied and written at each save)
+    int load(menu_ps5::data::Bind b) override { return settings_bind_get(b); }
+    void save(menu_ps5::data::Bind b, int v) override { settings_bind_set(b, v); }
+};
+struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders in /app0/mods on the PS5)
+    int count() override { return usermods_count(); }
+    bool get(int i, char *name, size_t cap, bool *on) override {
+        UserMod m;
+        if (!usermods_get(i, &m)) return false;
+        snprintf(name, cap, "%s", m.name[0] ? m.name : m.id);
+        *on = m.enabled;
+        return true;
+    }
+    void set_enabled(int i, bool on) override { usermods_set_enabled(i, on, nullptr, 0); }
+    void move(int i, int d) override { usermods_move(i, d); }
+    void rescan() override { usermods_scan(); }
+};
 menu_ps5::Model &model() {
-    static menu_ps5::Model *m = new menu_ps5::Model;
+    static SettingsStore store;
+    static UsermodsList mods;
+    static menu_ps5::Model *m = [] {
+        menu_ps5::Model *n = new menu_ps5::Model;
+        n->store = &store;
+        n->mods = &mods;
+        n->sync();
+        return n;
+    }();
     return *m;
+}
+// what the last frame drew, for tests (ps5_menu_drew): each text whole, as one call drew it
+char g_drawn[16384];
+int g_drawn_n;
+void drawn(const char *t) {
+    size_t n = strlen(t) + 1;
+    if (g_drawn_n + n <= sizeof g_drawn) memcpy(g_drawn + g_drawn_n, t, n), g_drawn_n += (int)n;
 }
 #define g_model model()
 ImFont *g_font_text, *g_font_big;
@@ -139,6 +180,7 @@ struct Layout {
         }
         ImVec2 sz = font(px)->CalcTextSizeA(px * kEm * s, FLT_MAX, 0, t);
         dl->AddText(font(px), px * kEm * s, ImVec2(o.x + x * s, o.y + cy * s - sz.y * 0.5f), col, t);
+        drawn(t);
     }
     void text_right(float px, float right, float cy, ImU32 col, const char *t) const { text(px, right - width(px, t), cy, col, t); }
     void text_mid(float px, float cx, float cy, ImU32 col, const char *t, float max_w = 0) const {
@@ -150,6 +192,7 @@ struct Layout {
     void wrapped(float px, float x, float cy, float w, ImU32 col, const char *t) const {
         ImVec2 sz = font(px)->CalcTextSizeA(px * kEm * s, FLT_MAX, w * s, t);
         dl->AddText(font(px), px * kEm * s, ImVec2(o.x + x * s, o.y + cy * s - sz.y * 0.5f), col, t, NULL, w * s);
+        drawn(t);
     }
     void wrapped_top(float px, float x, float y, float w, ImU32 col, const char *t) const {
         dl->AddText(font(px), px * kEm * s, at(x, y), col, t, NULL, w * s);
@@ -223,12 +266,10 @@ void draw_header(const Layout &L) {
     L.dl->AddCircleFilled(L.at(disc, cy + 4), 40 * k * L.s, kToolShade, 48);
     if (L.tex) L.sprite(Id::Settings, disc - 40 * k, cy - 44 * k, 80 * k, 80 * k);
     else L.dl->AddCircleFilled(L.at(disc, cy), 40 * k * L.s, kWhite, 48);
-    const char *title = tr(data::S_title), *demo = tr(data::S_preview);
+    const char *title = tr(data::S_title);
     const float tx = h.x + 157 * k;
     L.text(50 * k, tx, cy, kHeadInk, title);
-    float bx = tx + L.width(50 * k, title) + 26 * k, bw = L.width(24 * k, demo) + 44 * k;
-    L.rect(bx, cy - 22 * k, bw, 44 * k, kWine, 22 * k);
-    L.text(24 * k, bx + 22 * k, cy, kWhite, demo);
+    const float bx = tx + L.width(50 * k, title), bw = 0;  // (no "Prévia" pill: each card says whether it is one)
     char count[16];
     snprintf(count, sizeof count, "%02d / %02d", g_model.tab + 1, (int)data::T_count);
     const float right = h.x + h.w - 52 * k, cw = L.width(31 * k, count);
@@ -304,12 +345,34 @@ const char *option_text(int f, int i) {
     return i >= 0 && i < d.count ? tr(d.options[i].key) : tr(data::S_none);
 }
 
+// the Mods tab's counts: the installed folders enabled / all of them, and with the game's mod switches too
+void mods_count(int *on, int *all, bool with_game) {
+    *on = *all = 0;
+    if (g_model.mods) {
+        const int n = g_model.mods->count();
+        char name[96];
+        bool en = false;
+        for (int i = 0; i < n; i++)
+            if (g_model.mods->get(i, name, sizeof name, &en)) ++*all, *on += en;
+    }
+    if (with_game)
+        for (int f = 0; f < data::F_count; f++)
+            if (data::kFields[f].page == data::T_mods && data::kFields[f].type == data::Type::Toggle && data::kFields[f].bind != data::B_none)
+                ++*all, *on += g_model.val[f] == 1;
+}
+
 // ---- a card of the grid: label above; the yellow slab with the icon; the value after its type
 void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
     const int f = sl.f;
     const data::Field &d = data::kFields[f];
     const menu_ps5::Rect item = g_model.shown(sl.item), c = g_model.shown(sl.card);
-    L.text(30, item.x + 2, item.y + 23, kLabel, tr(d.label), item.w - 4);
+    // a preview's choice, toggle or slider: "Prévia" (simulated); a setting that waits for the next start: "Reinicia" -
+    // on the label's line, at its end (the label shrinks to leave it room)
+    const bool control = d.type == data::Type::Choice || d.type == data::Type::Toggle || d.type == data::Type::Slider;
+    // (Idioma do menu: not a game setting, yet real - the menu's own language; no stamp)
+    const char *mark = control && d.bind == data::B_none && f != data::F_locale ? tr(data::S_stampPreview) : d.restart ? tr(data::S_stampRestart) : nullptr;
+    const float label_end = mark ? L.stamp(item.x + item.w - 2, item.y + 23, mark, 20) - 12 : item.x + item.w - 2;
+    L.text(30, item.x + 2, item.y + 23, kLabel, tr(d.label), label_end - item.x - 4);
     if (outlined) L.dl->AddRect(L.at(c.x - 7, c.y - 7), L.at(c.x + c.w + 7, c.y + c.h + 7), kFocus, 20 * L.s, 0, 6 * L.s);
     L.nine(Id::Shadow, c.x, c.y + 6, c.w, c.h, IM_COL32(0, 0, 0, 0), 14);
     L.nine(Id::Card, c.x, c.y, c.w, c.h, kWhite, 14);
@@ -340,7 +403,7 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
         L.text(36, tx, cy, kInk, t);
         if (t1 > x0 + 60) {
             L.rect(x0, cy - 9, t1 - x0, 18, IM_COL32(0xE1, 0xDF, 0xD8, 255), 9);
-            const float k = v / 100.0f;
+            const float k = d.max > d.min ? (float)(v - d.min) / (d.max - d.min) : 0;  // (Volume: 0..200)
             if (k > 0) L.rect(x0, cy - 9, (t1 - x0) * k, 18, kYellow, 9);
             L.dl->AddCircleFilled(L.at(x0 + (t1 - x0) * k, cy), 15 * L.s, kWine, 32);
         }
@@ -361,7 +424,21 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
         L.text(36, x0, cy, kInk, "100%", end - x0);
         break;
     }
-    case data::Type::Read: L.text(36, x0, cy, kInk, tr(data::S_allMods), right - x0); break;
+    case data::Type::Read: {  // (Mods ativos: the game mods switched on and the folders enabled, of all of them)
+        int on = 0, all = 0;
+        mods_count(&on, &all, true);
+        snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
+        L.text(36, x0, cy, kInk, buf, right - x0);
+        break;
+    }
+    case data::Type::ModList: {
+        int on = 0, all = 0;
+        mods_count(&on, &all, false);
+        if (all) snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
+        float end = all ? L.caret(right, cy) - 18 : right;
+        L.text(36, x0, cy, kInk, all ? buf : tr(data::S_modsNone), end - x0);
+        break;
+    }
     case data::Type::Action: {
         const char *t = action_text(f);
         float w = L.width(29, t) + 40;
@@ -536,7 +613,8 @@ void draw_footer(const Layout &L) {
     const float sel_w = (44 + 13) * k + L.width(px, sel), note_w = L.width(24 * k, note);
     const float move_w = ((touch ? 58 : 0) + 52 + 12) * k + L.width(px, move);
     const float room = pad_x - left_end;
-    const bool with_move = sel_w + move_w + note_w + 4 * 40 * k <= room, with_note = sel_w + note_w + 3 * 32 * k <= room;
+    (void)note_w;  // (no "Valores simulados" note: the cards say which are previews)
+    const bool with_note = false, with_move = sel_w + move_w + 3 * 32 * k <= room;
     const int n = 1 + with_move + with_note;
     const float gap = (room - sel_w - (with_move ? move_w : 0) - (with_note ? note_w : 0)) / (n + 1);
     float x = left_end + gap;
@@ -617,9 +695,39 @@ void draw_slider(const Layout &L, ImDrawList *fg, float w, float h) {
     F.text(37 / kEm, sg.x + 609, y, kInk, tr(data::S_cancel), 250);
 }
 
+// the installed mods' list: the choice popup's look - a folder a row, its state as the row's badge; ✕ flips it,
+// □ / △ move it (priority order), ○ closes
+menu_ps5::Choice g_mod_rows[64];
+char g_mod_names[64][96];
+void draw_mods(const Layout &L, ImDrawList *fg, float w, float h) {
+    using namespace menu_ps5;
+    ChoiceState p = g_model.popup;
+    const int f = g_model.edit_f, n = p.count;
+    if (f < 0 || n > 64 || !g_model.mods) return;
+    for (int i = 0; i < n; i++) {
+        bool on = false;
+        if (!g_model.mods->get(g_model.mods_rows[i], g_mod_names[i], sizeof g_mod_names[i], &on)) g_mod_names[i][0] = 0;
+        g_mod_rows[i].label = g_mod_names[i];
+        g_mod_rows[i].badge = tr(on ? data::S_on : data::S_off);
+        drawn(g_mod_names[i]);
+    }
+    p.current = -1;  // (no "Atual" mark: each row says its own state)
+    Labels labels;
+    labels.current = "", labels.yes = tr(data::S_modsFlip), labels.no = tr(data::S_close);
+    drawChoice(*fg, L.tex, g_font_big ? g_font_big : ImGui::GetFont(), ImVec2(0, 0), ImVec2(w, h), L.o, L.s,
+               ImVec2(g_model.g.W, g_model.g.H), p, tr(data::kFields[f].label), data::kFields[f].icon, g_mod_rows, n, labels);
+    if (g_model.val[data::F_order] != 1) {
+        Layout F = L;
+        F.dl = fg;
+        const PopupGeo pg = popup_geo(g_model.g, n);
+        F.text(26, pg.x + 233, pg.y + 122, kInk, tr(data::S_modsMove), 680);
+    }
+}
+
 void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
     using namespace menu_ps5;
     if (L.tex && g_model.edit == Model::Edit::Choice) draw_choice(L, fg, w, h);
+    if (L.tex && g_model.edit == Model::Edit::Mods) draw_mods(L, fg, w, h);
     if (g_model.edit == Model::Edit::Slider) draw_slider(L, fg, w, h);
     if (g_model.pointer && L.tex) {  // the pointer last, over everything (Prompt 03)
         Model::Cursor c = g_model.cursor();
@@ -629,48 +737,71 @@ void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
     }
 }
 
-// ---- the HUD over the game while the menu is closed (Prompt 04 §7): the fictitious FPS counter, the memory graph
-// under it; simulated values, said so on each block
+// ---- the HUD over the game while the menu is closed (Prompt 04 §7, the settings' Show FPS and Show memory use):
+// the frame rate over the frames it was shown, the memory the app uses read every 500 ms; "--" until there is a reading
+float g_dt[30], g_mem[53], g_mem_t;
+int g_dt_n, g_dt_i, g_mem_n;
+void hud_reset() { g_dt_n = g_dt_i = g_mem_n = 0, g_mem_t = 0; }
+void hud_read(float dt) {
+    if (dt > 0) g_dt[g_dt_i] = dt, g_dt_i = (g_dt_i + 1) % 30, g_dt_n += g_dt_n < 30;
+    if (!g_model.hud_memory() || (g_mem_t -= dt) > 0) return;
+    g_mem_t = 0.5f;
+    if (g_mem_n == 53) memmove(g_mem, g_mem + 1, 52 * sizeof *g_mem), g_mem_n--;
+    g_mem[g_mem_n++] = (float)((double)settings_bind_memory() / (1024.0 * 1024 * 1024));
+}
+float hud_rate() {  // (frames a second, 0: too few frames yet)
+    if (g_dt_n < 10) return 0;
+    float t = 0;
+    for (int i = 0; i < g_dt_n; i++) t += g_dt[i];
+    return t > 0 ? g_dt_n / t : 0;
+}
 void draw_hud(const Layout &L) {
     const bool fps = g_model.hud_fps(), mem = g_model.hud_memory();
     if (!fps && !mem) return;
     float y = 56;
-    const char *sim = tr(data::S_simNote);
     auto block = [&](float w, float h) {
         L.rect(64, y, w, h, IM_COL32(0x17, 0x18, 0x2E, 0xE8), 11);
         L.rect(64, y, 6, h, IM_COL32(0xFF, 0xCC, 0x06, 255), 3);
     };
     if (fps) {
-        const float w = 24 + L.width(27, "60 FPS") + 16 + L.width(17, sim) + 18;
-        block(w, 58);
-        L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), "60 FPS");
-        L.text(17, 88 + L.width(27, "60 FPS") + 16, y + 30, IM_COL32(0xD1, 0xD4, 0xE4, 255), sim);
+        char t[24];
+        const float r = hud_rate();
+        if (r > 0) snprintf(t, sizeof t, "%ld FPS", lroundf(r));
+        else snprintf(t, sizeof t, "-- FPS");
+        block(24 + L.width(27, t) + 18, 58);
+        L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), t);
         y += 58 + 12;
     }
     if (mem) {
-        float v[53];
-        g_model.hud_samples(v, 53);
+        const float now = g_mem_n ? g_mem[g_mem_n - 1] : 0;
         char value[32];
-        snprintf(value, sizeof value, "%.2f GiB", v[52]);
+        if (now > 0) snprintf(value, sizeof value, "%.2f GiB", now);
+        else snprintf(value, sizeof value, "-- GiB");
         if (g_model.locale() == 0)  // (pt-BR: a decimal comma)
             for (char *c = value; *c; c++)
                 if (*c == '.') *c = ',';
         const char *title = tr(data::S_hudMemory);
-        const float tw = fmaxf(L.width(22, title), fmaxf(L.width(27, value), L.width(17, sim)));
-        block(24 + tw + 16 + 312 + 18, 100);
-        L.text(22, 88, y + 22, kWhite, title);
-        L.text(27, 88, y + 52, IM_COL32(0xFF, 0xDB, 0x43, 255), value);
-        L.text(17, 88, y + 80, IM_COL32(0xD1, 0xD4, 0xE4, 255), sim);
-        const float gx = 88 + tw + 16, gy = y + 17;
+        const float tw = fmaxf(L.width(22, title), L.width(27, value));
+        block(24 + tw + 16 + 312 + 18, 84);
+        L.text(22, 88, y + 24, kWhite, title);
+        L.text(27, 88, y + 56, IM_COL32(0xFF, 0xDB, 0x43, 255), value);
+        const float gx = 88 + tw + 16, gy = y + 9;
         for (float ly : {1.f, 33.f, 65.f}) L.rect(gx, gy + ly, 312, 1, IM_COL32(255, 255, 255, 0x30));
-        ImVec2 pts[53];
-        for (int i = 0; i < 53; i++) {
-            float py = fminf(66, fmaxf(0, 33 - 49 * (v[i] - 4.5f)));
-            pts[i] = L.at(gx + i * 6, gy + py);
-            if (i) L.dl->AddQuadFilled(pts[i - 1], pts[i], L.at(gx + i * 6, gy + 66), L.at(gx + (i - 1) * 6, gy + 66),
-                                       IM_COL32(0xFF, 0xCC, 0x06, 0x26));
+        if (g_mem_n >= 2) {  // (the samples so far, the newest at the right; the range they span, padded)
+            float lo = g_mem[0], hi = g_mem[0];
+            for (int i = 1; i < g_mem_n; i++) lo = fminf(lo, g_mem[i]), hi = fmaxf(hi, g_mem[i]);
+            const float pad = fmaxf(0.05f, (hi - lo) * 0.25f);
+            lo -= pad, hi += pad;
+            ImVec2 pts[53];
+            const float x0 = gx + (53 - g_mem_n) * 6;
+            for (int i = 0; i < g_mem_n; i++) {
+                const float py = 66 - 66 * (g_mem[i] - lo) / (hi - lo);
+                pts[i] = L.at(x0 + i * 6, gy + py);
+                if (i) L.dl->AddQuadFilled(pts[i - 1], pts[i], L.at(x0 + i * 6, gy + 66), L.at(x0 + (i - 1) * 6, gy + 66),
+                                           IM_COL32(0xFF, 0xCC, 0x06, 0x26));
+            }
+            L.dl->AddPolyline(pts, g_mem_n, IM_COL32(0xFF, 0xDA, 0x3F, 255), ImDrawFlags_None, 3 * L.s);
         }
-        L.dl->AddPolyline(pts, 53, IM_COL32(0xFF, 0xDA, 0x3F, 255), ImDrawFlags_None, 3 * L.s);
     }
 }
 
@@ -858,11 +989,17 @@ int ps5_menu_choice(int field) {
 }
 int ps5_menu_focus(void) { return g_model.outlined(); }
 int ps5_menu_section_count(void) { return data::T_count; }
+bool ps5_menu_drew(const char *text) {
+    for (int i = 0; i < g_drawn_n; i += (int)strlen(g_drawn + i) + 1)
+        if (!strcmp(g_drawn + i, text)) return true;
+    return false;
+}
 bool ps5_menu_hud_active(void) { return g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter); }
 menu_ps5::Model &ps5_menu_model(void) { return g_model; }
 
 void ps5_menu_frame(float w, float h) {
     textures();
+    g_drawn_n = 0;
     Layout L = layout(w, h);
     // the input since the last frame, in order: the pad driver's samples (with the opening and closing among them),
     // or on a PC the ImGui gamepad keys (the menu open while this is called); then the stick over this frame's time
@@ -882,9 +1019,12 @@ void ps5_menu_frame(float w, float h) {
     }
     if (!g_model.open_) {  // closed: the HUD alone, over the game
         g_model.hud_advance(fminf(io.DeltaTime, menu_ps5::kMaxDt));
+        if (g_model.hud_fps() || g_model.hud_memory()) hud_read(io.DeltaTime);
+        else hud_reset();
         draw_hud(L);
         return;
     }
+    hud_reset();  // (open: the readings start again when the HUD shows)
     g_model.advance(io.DeltaTime);
     L.dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), kVeil);  // (the whole output: the game around the panel, dimmed)
     const menu_ps5::Rect &p = g_model.g.panel;

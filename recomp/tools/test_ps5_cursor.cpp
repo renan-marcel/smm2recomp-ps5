@@ -61,6 +61,49 @@ static int option_index(int f, const char *id) {
     return -1;
 }
 
+// ---- the installed mods (ModList): folders in memory, recording what was asked
+struct FakeModList : ModList {
+    const char *names[8] = {"Zeta", "alpha", "Beta"};
+    bool on[8] = {false, true, false};
+    int n = 3, rescans = 0, sets = 0, moves = 0, last_i = -1, last_d = 0;
+    bool last_on = false;
+    int count() override { return n; }
+    bool get(int i, char *name, size_t cap, bool *o) override {
+        if (i < 0 || i >= n) return false;
+        snprintf(name, cap, "%s", names[i]);
+        *o = on[i];
+        return true;
+    }
+    void set_enabled(int i, bool o) override { if (i >= 0 && i < n) on[i] = o; sets++, last_i = i, last_on = o; }
+    void move(int i, int d) override {
+        moves++, last_i = i, last_d = d;
+        int j = i + d;
+        if (i < 0 || i >= n || j < 0 || j >= n) return;
+        const char *t = names[i]; names[i] = names[j], names[j] = t;
+        bool b = on[i]; on[i] = on[j], on[j] = b;
+    }
+    void rescan() override { rescans++; }
+};
+
+// ---- the settings a field is bound to (Store): a store in memory, counting what was saved
+struct FakeStore : Store {
+    int v[data::B_count] = {};
+    int saves = 0, last_bind = -1, last_value = -1;
+    int load(data::Bind b) override { return v[b]; }
+    void save(data::Bind b, int x) override { v[b] = x, saves++, last_bind = b, last_value = x; }
+};
+static void act(Model &m, int f) {  // (on its tab, as the player gets there: then cross)
+    m.set_tab(data::kFields[f].page);
+    m.activate(f);
+}
+static void pick(Model &m, int f, int row) {  // (the list open on f: down to row, confirmed)
+    act(m, f);
+    int pv = 0;
+    for (int i = m.popup.cursor; i < row; i++) m.popup.handle(Command::Down, pv);
+    for (int i = m.popup.cursor; i > row; i--) m.popup.handle(Command::Up, pv);
+    m.confirm_edit();
+}
+
 int main() {
     // ---- the descriptors: seven tabs (Jogo, not Jogabilidade), the defaults of Prompt 04
     {
@@ -375,6 +418,127 @@ int main() {
         CHECK(r.y >= c.y - 0.5f && r.bottom() <= c.bottom() + 0.5f, "narrow: the focus in view");
         m->set_view(false);
         CHECK(m->g.columns == 2, "wide again");
+        delete m;
+    }
+    // ---- the settings binds (plan 2026-12-15 task 2): read at open, saved at a confirmed change, never otherwise
+    {
+        FakeStore st;
+        st.v[data::B_volume] = 150, st.v[data::B_reverb] = 0, st.v[data::B_movie_audio] = 1;
+        Model *m = new Model;
+        lay_tabs(*m);
+        m->store = &st;
+        m->open();
+        CHECK(m->val[data::F_volume] == 150 && m->val[data::F_reverb] == 0 && m->val[data::F_movieAudio] == 1,
+              "read at open: volume %d reverb %d movie %d", m->val[data::F_volume], m->val[data::F_reverb], m->val[data::F_movieAudio]);
+        CHECK(st.saves == 0, "opening saves nothing: %d", st.saves);
+        pick(*m, data::F_gameLang, 3);
+        CHECK(st.saves == 1 && st.last_bind == data::B_language && st.last_value == 3, "the list confirmed: saved once (%d, %d = %d)",
+              st.saves, st.last_bind, st.last_value);
+        act(*m, data::F_gameLang);
+        CHECK(m->edit == Model::Edit::Choice && m->popup.count == 12, "the language list: 12");
+        int pv = 0;
+        m->popup.handle(Command::Down, pv);
+        m->close();
+        CHECK(st.saves == 1, "closed with the list open: nothing saved (%d)", st.saves);
+        m->open();
+        act(*m, data::F_volume);
+        m->slider_step(1);
+        m->cancel_edit();
+        CHECK(st.saves == 1 && m->val[data::F_volume] == 150, "a slider cancelled: nothing saved (%d, %d)", st.saves, m->val[data::F_volume]);
+        m->commit(data::F_speakers, 2);
+        CHECK(st.saves == 1 && st.v[data::B_none] == 0, "a preview field: nothing saved (%d)", st.saves);
+        act(*m, data::F_reverb);
+        CHECK(st.saves == 2 && st.v[data::B_reverb] == 1, "a toggle: saved at once (%d, %d)", st.saves, st.v[data::B_reverb]);
+        // out of range in the file: clamped to the field's range
+        m->close();
+        st.v[data::B_language] = 99, st.v[data::B_volume] = -20;
+        m->open();
+        CHECK(m->val[data::F_gameLang] == 11 && m->val[data::F_volume] == 0, "clamped: language %d volume %d",
+              m->val[data::F_gameLang], m->val[data::F_volume]);
+        // changed elsewhere while the menu was closed: the new value shows
+        m->close();
+        st.v[data::B_show_fps] = 1;
+        m->open();
+        CHECK(m->on(data::F_fpsCounter), "changed while closed: shown at open");
+        // a step of 5 from off the grid: to the next multiple in its direction
+        m->close();
+        st.v[data::B_volume] = 103;
+        m->open();
+        act(*m, data::F_volume);
+        m->slider_step(1);
+        CHECK(m->slider == 105, "103 + a step: %d", m->slider);
+        m->cancel_edit();
+        act(*m, data::F_volume);
+        m->slider_step(-1);
+        CHECK(m->slider == 100, "103 - a step: %d", m->slider);
+        m->slider_step(-1);
+        CHECK(m->slider == 95, "100 - a step: %d", m->slider);
+        m->confirm_edit();
+        CHECK(st.v[data::B_volume] == 95, "the slider confirmed: saved %d", st.v[data::B_volume]);
+        delete m;
+    }
+    // ---- the installed mods' list (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 3)
+    {
+        FakeModList ml;
+        Model *m = new Model;
+        lay_tabs(*m);
+        m->mods = &ml;
+        m->open();
+        step(*m);  // (in sync: nothing held)
+        CHECK(ml.rescans == 1, "the folders read again at the open: %d", ml.rescans);
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::Mods && m->popup.cursor == 0 && m->popup.count == 3, "the list: open, on the first");
+        press(*m, pad::Down);
+        press(*m, pad::Cross);
+        CHECK(ml.last_i == 1 && !ml.last_on && ml.sets == 1, "cross on row 1: folder 1 off (%d, %d)", ml.last_i, ml.last_on);
+        CHECK(m->edit == Model::Edit::Mods, "the list stays open after a toggle");
+        press(*m, 0x8000);  // (Square: up)
+        CHECK(ml.moves == 1 && ml.last_i == 1 && ml.last_d == -1 && m->popup.cursor == 0, "square: moved up, the cursor follows (%d)",
+              m->popup.cursor);
+        CHECK(!strcmp(ml.names[0], "alpha"), "alpha first now: %s", ml.names[0]);
+        press(*m, 0x8000);
+        CHECK(ml.moves == 1, "square on the first: nothing (%d)", ml.moves);
+        press(*m, pad::Down), press(*m, pad::Down);
+        press(*m, 0x1000);  // (Triangle: down)
+        CHECK(ml.moves == 1 && m->popup.cursor == 2, "triangle on the last: nothing (%d, row %d)", ml.moves, m->popup.cursor);
+        press(*m, pad::Up);
+        press(*m, 0x1000);
+        CHECK(ml.moves == 2 && ml.last_i == 1 && ml.last_d == 1 && m->popup.cursor == 2, "triangle: moved down, followed");
+        press(*m, pad::Circle);
+        CHECK(m->edit == Model::Edit::None, "circle closes the list");
+
+        // alphabetical: shown sorted, the real folder acted on, no moving
+        FakeModList al;
+        m->mods = &al;
+        m->val[data::F_order] = 1;
+        act(*m, data::F_installed);
+        int rows[8], n = m->mods_shown(rows, 8);
+        CHECK(n == 3 && rows[0] == 1 && rows[1] == 2 && rows[2] == 0, "alpha, Beta, Zeta: %d %d %d", rows[0], rows[1], rows[2]);
+        press(*m, pad::Cross);
+        CHECK(al.last_i == 1 && !al.last_on, "row 0 (alpha) is folder 1: %d", al.last_i);
+        press(*m, 0x8000), press(*m, pad::Down), press(*m, 0x1000);
+        CHECK(al.moves == 0, "no moving in alphabetical order: %d", al.moves);
+        m->close();
+        CHECK(m->edit == Model::Edit::None && al.sets == 1, "closed with the list open: closed, nothing more (%d)", al.sets);
+
+        // a folder removed while the menu was closed
+        al.n = 1;
+        m->val[data::F_order] = 0;
+        m->open();
+        step(*m);  // (in sync: nothing held)
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::Mods && m->popup.count == 1 && m->popup.cursor == 0, "one folder left: %d", m->popup.count);
+        press(*m, pad::Down), press(*m, 0x1000), press(*m, 0x8000);
+        CHECK(al.moves == 0 && m->popup.cursor == 0, "nothing out of range");
+        m->cancel_edit();
+
+        // no folders, no list
+        al.n = 0;
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::None, "no folders: no list");
+        m->mods = nullptr;
+        act(*m, data::F_installed);
+        CHECK(m->edit == Model::Edit::None, "no ModList: no list");
         delete m;
     }
     printf("%s: %d checks, %d failed\n", failures ? "FAILED" : "all passed", checks, failures);
