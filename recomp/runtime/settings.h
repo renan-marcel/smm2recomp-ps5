@@ -55,6 +55,8 @@ typedef struct {
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
     bool touch_pointer;  // the PS5 touch pointer (right stick, touchpad; R3 or its click touch): runtime/ui/ps5_menu.mm
     int hud_corner;    // the PS5 HUD's corner (FPS, memory): 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    int anisotropy;    // anisotropic filtering forced on the game's mipmapped linear samplers: 0 off (the game's own),
+                       // 2, 4, 8 or 16; at the next start (runtime/nvn/vulkan/aniso.h, textures.c vk_sampler)
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
     bool menu_ab_swap;   // a controller's A and B trade places in the game's menus, not in play (#84): runtime/hle/input.c
     int output_res;      // the PS5's output (VideoOut buffer) size: 0 3840x2160, 1 2560x1440, 2 1920x1080 (at the next
@@ -114,7 +116,8 @@ const char *settings_language_name(void);
 // range, and saves the settings file; an unknown number does nothing.
 int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index; 23 frame_gen: 0 off, 1 120;
                                   //  24 frame_gen_by: FG_BY_*; 25 hud_corner: 0 top left .. 3 bottom right;
-                                  //  26 touch_pointer; 27..29 the SMM1 mods, the game's as 12..20)
+                                  //  26 touch_pointer; 27..29 the SMM1 mods, the game's as 12..20;
+                                  //  30 anisotropy: 0 off, 1 2x, 2 4x, 3 8x, 4 16x)
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD

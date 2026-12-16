@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
                           "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
                           "B_frame_gen_by", "B_hud_corner", "B_touch_pointer", "B_mod_lanky",
-                          "B_mod_costumes", "B_mod_title_letters", "B_count"][-16:],
+                          "B_mod_costumes", "B_mod_title_letters", "B_anisotropy", "B_count"][-16:],
           "the Bind order: %r" % names[-16:])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
@@ -149,6 +149,15 @@ with tempfile.TemporaryDirectory() as tmp:
             check(strings.get(k) == v, "%s: %s = %r (%r)" % (lang, k, v, strings.get(k)))
         for k in ("h.lanky", "h.costumes", "h.titleLetters"):
             check("Wii U" in (strings.get(k) or ""), "%s: %s names the Wii U game" % (lang, k))
+    # anisotropic filtering: the existing combo bound (spec docs/superpowers/specs/2026-12-16-ps5-anisotropic-design.md)
+    check(names[30:32] == ["B_anisotropy", "B_count"], "anisotropy is bind 30, the last: %r" % names[29:])
+    an = field_line(text, "aniso")
+    check(", T_graphics, " in an and re.search(r"Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_h_aniso,", an)
+          is not None and an.endswith("B_anisotropy, 1, true},"),
+          "aniso: graphics, off first, under Details, a help, bound, at the next start: %r" % an)
+    for lang, want_h in (("pt-BR", "Desligado"), ("en-US", "Off")):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        check(want_h in (strings.get("h.aniso") or ""), "%s: h.aniso says what Off does: %r" % (lang, strings.get("h.aniso")))
     pt = json.loads((src / "data" / "pt-BR.json").read_text(encoding="utf-8"))
     check(pt.get("o.to120") == "Completar até 120 FPS" and pt.get("o.builtin") == "Integrado", "pt-BR names: %r %r" %
           (pt.get("o.to120"), pt.get("o.builtin")))

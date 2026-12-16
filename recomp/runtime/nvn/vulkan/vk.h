@@ -74,6 +74,7 @@ typedef struct {
     VkSemaphore timeline;      // value = last completed submission number
     VkCommandPool pool;        // render thread only
     bool custom_border, divisor, host_import, geometry;
+    bool aniso;  // samplerAnisotropy enabled (textures.c vk_sampler: aniso.h)
     bool mirror_clamp;  // samplerMirrorClampToEdge (not on Turnip / Adreno: textures.c falls back to mirrored repeat)
     bool storage_ext;  // shaderStorageImageExtendedFormats (the external frame generators: fg_ext.h)
     bool bda;  // bufferDeviceAddress: shader global memory through the heap's device address (exec.c gmem_desc)
