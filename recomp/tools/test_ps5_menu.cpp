@@ -611,6 +611,22 @@ int main(int argc, char **argv) {
         CHECK(g_fed_n == 2 && g_fed[0].kind == 0 && g_fed[1].kind == 2 && fabsf(g_fed[0].x - x / 1920) < 0.001f &&
               fabsf(g_fed[0].y - 0.5f) < 0.001f, "R3: a tap where the pointer is (%d: %d %.4f %.4f / %.4f)", g_fed_n, g_fed[0].kind, g_fed[0].x, g_fed[0].y, x / 1920);
         CHECK(ps5_menu_game_input(1, &s, pad::R3) == pad::R3, "player 2's R3 is the game's");
+        s.buttons = pad::R3;  // (a touch held when the menu opens: it lifts then, not at the close)
+        ps5_menu_game_input(0, &s, s.buttons);
+        frame(1920, 1080);
+        CHECK(send(pad::Options | pad::Touch), "the menu opens");
+        s.buttons = pad::Options | pad::Touch;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        CHECK(g_fed_n == 4 && g_fed[3].kind == 2, "the menu opened mid-touch: the game's finger lifts now (%d)", g_fed_n);
+        CHECK(!ps5_menu_game_pointer(nullptr, nullptr), "no pointer over the menu");
+        send(0);
+        CHECK(send(pad::Options | pad::Touch), "the menu closes");
+        send(0);
+        s.buttons = 0;
+        ps5_menu_game_input(0, &s, 0);
+        frame(1920, 1080);
+        g_fed_n = 2;
         g_ov_on = true;
         int asks = g_ov_asks;
         frame(1920, 1080), frame(1920, 1080);

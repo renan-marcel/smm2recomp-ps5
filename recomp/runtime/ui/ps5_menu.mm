@@ -1199,4 +1199,5 @@ void ps5_menu_frame(float w, float h) {
     draw_body(L);
     draw_footer(L);
     draw_overlay(L, ImGui::GetForegroundDrawList(), w, h);
+    game_pointer(L, io.DeltaTime, w, h);  // (open: a touch going on lifts now; nothing drawn - the pointer is hidden)
 }
