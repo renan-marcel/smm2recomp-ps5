@@ -94,6 +94,20 @@ static int load_pointer_in_child(const char *path, const char *ini) {
     waitpid(pid, &st, 0);
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
+// (anisotropy after a load in a child)
+static int load_aniso_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        settings_load();
+        _exit(g_settings.anisotropy);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 // (frame_gen_by after a load in a child, as load_in_child)
 static int load_fgby_in_child(const char *path, const char *ini) {
     pid_t pid = fork();
@@ -178,6 +192,22 @@ int main(void) {
         CHECK(settings_bind_get(b) == 40 + b && g_get_bind == b, "bind %d read from the mod", b);
     }
     g_sets = 0;  // (the count below is of the 12..20 loop)
+    // ---- anisotropic filtering (bind 30: the menu's option index 0 off, 1 2x, 2 4x, 3 8x, 4 16x; off by default)
+    CHECK(settings_bind_get(30) == 0 && g_settings.anisotropy == 0, "anisotropy starts off: %d", settings_bind_get(30));
+    CHECK(load_aniso_in_child(path, "volume = 50\n") == 0, "no anisotropy key: off");
+    settings_bind_set(30, 4);
+    CHECK(settings_bind_get(30) == 4 && g_settings.anisotropy == 16, "16x: %d %d", settings_bind_get(30), g_settings.anisotropy);
+    CHECK(file_has(path, "anisotropy = 16"), "anisotropy = 16 written");
+    settings_bind_set(30, 2);
+    CHECK(settings_bind_get(30) == 2 && g_settings.anisotropy == 4 && file_has(path, "anisotropy = 4"), "4x");
+    settings_bind_set(30, 9);
+    CHECK(settings_bind_get(30) == 4 && g_settings.anisotropy == 16, "clamped to 16x");
+    settings_bind_set(30, -1);
+    CHECK(settings_bind_get(30) == 0 && g_settings.anisotropy == 0 && file_has(path, "anisotropy = off"), "clamped to off");
+    CHECK(load_aniso_in_child(path, "anisotropy = 8\n") == 8, "anisotropy = 8 loads");
+    CHECK(load_aniso_in_child(path, "anisotropy = off\n") == 0, "anisotropy = off loads");
+    CHECK(load_aniso_in_child(path, "anisotropy = 3\n") == 0, "a level that isn't 2, 4, 8 or 16 loads as off");
+    CHECK(load_aniso_in_child(path, "anisotropy = 32\n") == 0, "32 loads as off");
     // ---- frame generation (plan 2026-12-16-ps5-framegen, task 1): frame_gen (bind 23) and frame_gen_by (bind 24)
     CHECK(load_fgby_in_child(path, "frame_gen_by = mako\n") == FG_BY_MAKO, "frame_gen_by = mako loads");
     CHECK(load_fgby_in_child(path, "frame_gen_by = lixo\n") == FG_BY_BUILTIN, "an unknown generator loads as built-in");

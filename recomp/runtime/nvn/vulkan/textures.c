@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "vk.h"
+#include "aniso.h"
+#include "../../settings.h"
 #include "../astc.h"
 #include "../bcsoft.h"
 #include "../renderer.h"
@@ -1014,13 +1016,30 @@ VkSampler vk_sampler(NvnSamplerDesc *d) {
     if (mf <= 1) si.maxLod = si.minLod + 0.25f;  // not mipmapped: stay on the base level
     if (si.maxLod < si.minLod) si.maxLod = si.minLod;
     si.mipLodBias = d->lod_bias;
-    if (d->max_aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = fminf(d->max_aniso, 16); }
+    float aniso = vk_aniso_level(d->max_aniso, mf, d->compare_mode != 0, g_settings.anisotropy, g_vk.aniso,
+                                 g_vk.props.limits.maxSamplerAnisotropy);
+    if (aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = aniso; }
+    {   // (the log: the level forced, once, and how many samplers it raised, at each power of two)
+        static bool told;
+        static unsigned raised;
+        if (!told && g_settings.anisotropy) {
+            told = true;
+            LOG("[vk] anisotropic filtering: %dx forced on mipmapped linear samplers (device max %g%s)\n",
+                g_settings.anisotropy, g_vk.props.limits.maxSamplerAnisotropy, g_vk.aniso ? "" : ", feature off: none");
+        }
+        if (aniso > (d->max_aniso > 1 ? fminf(d->max_aniso, 16) : 1) && !(++raised & (raised - 1)))
+            LOG("[vk] anisotropic filtering: %u samplers raised (last %gx, game %gx, min filter %u)\n", raised, aniso,
+                d->max_aniso, mf);
+    }
     static float lodmin = -1;
     if (lodmin < 0) lodmin = getenv("LARECOMP_LOD_MIN") ? (float)atof(getenv("LARECOMP_LOD_MIN")) : 0;
     if (lodmin > 0 && mf > 1) si.minLod = fmaxf(si.minLod, lodmin);
     static int stest = -1;
     if (stest < 0) stest = getenv("LARECOMP_SAMPLER_TEST") != NULL;
-    if (stest && mf > 1) { si.minLod = 0; si.maxLod = VK_LOD_CLAMP_NONE; si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = 16; }
+    if (stest && mf > 1 && g_vk.aniso) {
+        si.minLod = 0, si.maxLod = VK_LOD_CLAMP_NONE, si.anisotropyEnable = VK_TRUE;
+        si.maxAnisotropy = fminf(16, g_vk.props.limits.maxSamplerAnisotropy);
+    }
     if (d->compare_mode) {
         si.compareEnable = VK_TRUE;
         si.compareOp = getenv("LARECOMP_NO_SHADOW") ? VK_COMPARE_OP_ALWAYS : compare_op(d->compare_func);
