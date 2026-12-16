@@ -79,7 +79,8 @@ with tempfile.TemporaryDirectory() as tmp:
     names = [x.strip() for x in enum.group(1).split(",")] if enum else []
     check(names[-12:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
-                          "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_count"][-12:],
+                          "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
+                          "B_frame_gen_by", "B_count"][-12:],
           "the Bind order: %r" % names[-12:])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
@@ -93,6 +94,25 @@ with tempfile.TemporaryDirectory() as tmp:
     for lang in ("pt-BR", "en-US"):
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         check(strings.get("h.output") and strings.get("h.internal"), "%s: the resolutions' helps" % lang)
+    # frame generation (plan docs/superpowers/plans/2026-12-16-ps5-framegen.md, task 3)
+    check(names.index("B_frame_gen") == 23 and names.index("B_frame_gen_by") == 24, "frame_gen 23, frame_gen_by 24: %r" % names)
+    gen = field_line(text, "generation")
+    check(re.search(r"kOpt_generation, 2, 0, When::Always", gen) and gen.endswith("B_frame_gen, 1, true},"),
+          "generation: off / to120, off first, bound, restart: %r" % gen)
+    check(re.search(r'kOpt_generation\[\] = \{\s*\{"off"[^;]*"to120"', text) is not None, "generation: off, to120")
+    meth = field_line(text, "fgMethod")
+    check(re.search(r"kOpt_fgMethod, 5, 0, When::Enabled", meth) and meth.endswith("B_frame_gen_by, 1, false},"),
+          "fgMethod: 5 options, built-in first, shown while on, bound, live: %r" % meth)
+    check(re.search(r'kOpt_fgMethod\[\] = \{\s*\{"builtin"[^;]*"MihawkGen"[^;]*"ZeroFG"[^;]*"FidelityFX Optical Flow"'
+                    r'[^;]*"MAKO FG"', text) is not None, "fgMethod: built-in, MihawkGen, ZeroFG, Optical Flow, MAKO")
+    check("FSR 3.1 Frame Generation" not in text.split("kOpt_fgMethod[]")[1].split("};")[0], "no FSR 3.1 FG option")
+    for lang in ("pt-BR", "en-US"):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        for k in ("o.to120", "o.builtin", "h.generation", "h.fgMethod"):
+            check(strings.get(k), "%s: %s" % (lang, k))
+    pt = json.loads((src / "data" / "pt-BR.json").read_text(encoding="utf-8"))
+    check(pt.get("o.to120") == "Completar até 120 FPS" and pt.get("o.builtin") == "Integrado", "pt-BR names: %r %r" %
+          (pt.get("o.to120"), pt.get("o.builtin")))
     for lang in ("pt-BR", "en-US"):
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         for k in ["h." + fid for fid, _, _ in MODS] + ["modsNone", "modsSummary", "g.modsMoves", "g.modsEditor", "g.modsLook",

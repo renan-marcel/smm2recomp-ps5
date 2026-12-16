@@ -65,6 +65,9 @@ extern "C" uint64_t settings_bind_memory(void) { return g_fake_mem; }
 // the Internal resolution card's modes and sizes, faked: index i is mode 100 + i, its size the output less the mode
 extern "C" int settings_internal_mode(int index) { return 100 + index; }
 extern "C" void output_scale_size(double dw, double dh, int mode, int *w, int *h) { *w = (int)dw - mode, *h = (int)dh - mode; }
+// runtime/nvn/vulkan/device.c, faked: the generator that made the last in-between frame (-1: none yet)
+static int g_fake_active = -1;
+extern "C" int framegen_by_active(void) { return g_fake_active; }
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -311,11 +314,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < data::kFields[data::F_generation].count; i++)
             if (!strcmp(data::kFields[data::F_generation].options[i].id, id)) m.commit(data::F_generation, i);
     };
-    mode("to60");
+    mode("to120");
     m.focus[0] = data::F_generation, m.reveal();
-    shot(dir, "ps5_menu_1080p_1_generation_to60", 1920, 1080);
-    mode("fixed");
-    shot(dir, "ps5_menu_1080p_1_generation_fixed", 1920, 1080);
+    shot(dir, "ps5_menu_1080p_1_generation_to120", 1920, 1080);
     mode("off");
     // the slider editor (Nitidez), an eight-row list (Resolução interna)
     m.focus[0] = data::F_sharpness, m.reveal();
@@ -427,6 +428,39 @@ int main(int argc, char **argv) {
               "output popup: 2160p, 1440p, 1080p, no 720p");
         m.cancel_edit();
         g_fake[data::B_output_res] = 0, g_fake[data::B_internal_res] = 7;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_output, m.scroll[0] = 0;
+    }
+
+    // ---- frame generation (plan docs/superpowers/plans/2026-12-16-ps5-framegen.md, task 3): the generator chosen,
+    // and the one that made the frames stamped on its card when they differ
+    {
+        g_fake[data::B_frame_gen] = 1, g_fake[data::B_frame_gen_by] = 1, g_fake_active = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_fgMethod, m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_choice(data::F_generation) == 1 && ps5_menu_drew("Completar até 120 FPS"), "generation: to 120 read");
+        CHECK(ps5_menu_choice(data::F_fgMethod) == 1 && ps5_menu_drew("MihawkGen"), "generator: MihawkGen read");
+        CHECK(ps5_menu_drew("Integrado"), "MihawkGen chosen, built-in made the frames: stamped");
+        shot(dir, "ps5_framegen_fallback_1080p", 1920, 1080);
+        g_fake_active = 1;
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("Integrado"), "the chosen one made them: no stamp");
+        g_fake_active = -1;
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("Integrado"), "none made yet: no stamp");
+        m.activate(data::F_fgMethod);
+        frame(1920, 1080);
+        shot(dir, "ps5_framegen_popup_1080p", 1920, 1080);
+        CHECK(ps5_menu_drew("Integrado") && ps5_menu_drew("ZeroFG") && ps5_menu_drew("FidelityFX Optical Flow") &&
+                  !ps5_menu_drew("FSR 3.1 Frame Generation"), "the generators' list (four rows in view), no FSR 3.1 FG");
+        for (int i = 0; i < 4; i++) key(ImGuiKey_GamepadDpadDown);
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("MAKO FG"), "MAKO FG, the fifth, scrolled into view");
+        m.cancel_edit();
+        g_fake[data::B_frame_gen] = 0, g_fake[data::B_frame_gen_by] = 0;
         m.close(), m.open();
         m.set_tab(data::T_graphics);
         m.focus[0] = data::F_output, m.scroll[0] = 0;

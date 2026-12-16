@@ -221,5 +221,8 @@
   "modsMove": "Quadrado e Triângulo: mover",
   "modsFlip": "Ligar / desligar",
   "h.output": "O tamanho da imagem que o jogo entrega ao PS5; o console a converte para a sua TV. Menor alivia o vídeo, maior deixa o menu e o texto mais nítidos. Vale ao reiniciar.",
-  "h.internal": "Em quanto da resolução de saída o jogo desenha cada quadro: menos é mais leve e menos nítido. O selo mostra o tamanho real. Muda na hora."
+  "h.internal": "Em quanto da resolução de saída o jogo desenha cada quadro: menos é mais leve e menos nítido. O selo mostra o tamanho real. Muda na hora.",
+  "o.builtin": "Integrado",
+  "h.generation": "Precisa de uma tela de 120 Hz; o jogo reinicia.",
+  "h.fgMethod": "Se o escolhido não puder rodar, o Integrado faz os quadros."
 }

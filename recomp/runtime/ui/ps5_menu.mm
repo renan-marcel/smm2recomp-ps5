@@ -38,6 +38,7 @@ int settings_bind_get(int bind);
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);                                     // runtime/settings.c
 void output_scale_size(double dw, double dh, int mode, int *w, int *h);    // runtime/nvn/output_scale.c
+int framegen_by_active(void);  // runtime/nvn/vulkan/device.c: the generator (FG_BY_*) of the last in-between frame, -1 none
 uint64_t settings_bind_memory(void);
 #include "../usermods.h"  // the player's installed mods (the Mods tab's list)
 #ifndef __APPLE__
@@ -73,7 +74,7 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 23 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+static_assert(menu_ps5::data::B_count == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
                   menu_ps5::data::B_internal_res == 22,
@@ -112,9 +113,15 @@ char g_drawn[16384];
 int g_drawn_n;
 // the output the menu is drawn on (ps5_menu_frame), and the render size each Internal resolution option gives on it
 float g_out_w = 1920, g_out_h = 1080;
+const char *tr(menu_ps5::data::Str k);  // (below: the menu's language)
 const char *option_badge(int f, int id) {
     const menu_ps5::data::Field &d = menu_ps5::data::kFields[f];
     if (id < 0 || id >= d.count) return nullptr;
+    if (f == menu_ps5::data::F_fgMethod) {  // the generator that made the frames, when it is not the chosen one
+        const int active = framegen_by_active();
+        return active >= 0 && active < d.count && active != id && id == settings_bind_get(menu_ps5::data::B_frame_gen_by)
+                   ? tr(d.options[active].key) : nullptr;
+    }
     if (f != menu_ps5::data::F_internal) return d.options[id].badge;
     static char badges[16][24];
     int w = 0, h = 0;
