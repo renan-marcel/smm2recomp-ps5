@@ -28,7 +28,7 @@
 
 #include "lyt.h"
 
-#define CACHE "mods-generated/smm1-ui-v6"
+#define CACHE MOD_GEN_DIR "/smm1-ui-v6"  // (MOD_GEN_DIR: smm1_data.h)
 #define LOGP "[smm1ui] "
 
 #ifdef _WIN32
@@ -273,7 +273,7 @@ static const char *first_existing(const char *const *rels) {
     return NULL;
 }
 
-static bool generate(void) {
+static __attribute__((unused)) bool generate(void) {  // (not when only serving: ROV_SERVE_ONLY)
     find_dump(), g_found = true;
     if (!g_ntitles) {
         fprintf(stderr, LOGP "no SMM1 dump found (set RECOMP_SMM1_DUMP to the folder of your extracted Super Mario Maker "
@@ -416,7 +416,7 @@ static bool generate(void) {
 // <Layout>.arc)
 static uint8_t *ld_arc_nx(const char *name, size_t *n) {
     char p[400];
-    snprintf(p, sizeof p, "extracted/romfs/Layout/%s.Nin_NX_NVN.szs", name);
+    snprintf(p, sizeof p, MOD_DATA_ROOT "extracted/romfs/Layout/%s.Nin_NX_NVN.szs", name);
     size_t zn, an, in;
     uint8_t *z = smm1_read_file(p, &zn);
     uint8_t *arc = z ? lyt_yaz0(z, zn, &an) : NULL;
@@ -485,7 +485,11 @@ bool smm1_data_open(void) {
         uint8_t *done = smm1_read_file(CACHE "/done", &n);
         bool ok = done != NULL;
         free(done);
+#ifndef ROV_SERVE_ONLY
         if (!ok) ok = generate();
+#else
+        if (!ok) fprintf(stderr, LOGP "no " CACHE "/done: the SMM1 files are made on the PC (tools/gen_smm1_mods.c)\n");
+#endif
         if (ok) {
             LLoader l = {ld_arc, ld_font, ld_msbt};
             lyt_set_loader(&l);

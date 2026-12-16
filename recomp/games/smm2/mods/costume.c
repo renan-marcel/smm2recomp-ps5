@@ -184,6 +184,11 @@ void costumes_set_setting(bool on) {
 // (the models: the shared RomFS overlay's "costumes" generator, smm1/costume_gen.c)
 
 // ---------------------------------------------------------------- owned costumes
+#ifdef __PROSPERO__
+#define COSTUMES_ALL_OWNED 1
+#else
+#define COSTUMES_ALL_OWNED 0
+#endif
 static char (*g_owned)[48];
 static int g_nowned = -1;
 static void load_owned(void) {
@@ -192,8 +197,9 @@ static void load_owned(void) {
     costume_list();
     int n = costume_count();
     g_owned = calloc((size_t)n + 8, sizeof *g_owned);
-    for (int i = 0; i < n; i++)  // category 0: always owned (Goomba, ? Block, Trampoline)
-        if (costume_rare(costume_res(i)) == 0) snprintf(g_owned[g_nowned++], 48, "%s", costume_res(i));
+    for (int i = 0; i < n; i++)  // category 0: always owned (Goomba, ? Block, Trampoline); on the PS5 (no 100 Mario to
+        if (costume_rare(costume_res(i)) == 0 || COSTUMES_ALL_OWNED)  // win them in) all of them
+            snprintf(g_owned[g_nowned++], 48, "%s", costume_res(i));
     FILE *f = fopen("costumes-owned.txt", "r");
     char line[96];
     while (f && fgets(line, sizeof line, f)) {

@@ -4,6 +4,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Where the mods' data folders are: the working directory on a PC; the title's folder on the PS5, which serves only
+// what the PC made from the player's dump (tools/gen_smm1_mods.c): ROV_SERVE_ONLY, no generation and no dump there.
+#ifdef __PROSPERO__
+#define MOD_DATA_ROOT "/app0/"
+#ifndef ROV_SERVE_ONLY
+#define ROV_SERVE_ONLY 1
+#endif
+#else
+#define MOD_DATA_ROOT ""
+#endif
+#define MOD_GEN_DIR MOD_DATA_ROOT "mods-generated"  // the generated files (romfs_overlay.c, smm1_data.c, costumes.txt)
+
 // Generates the cache at the first call if needed and installs the layout loader; false: no SMM1 dump.
 bool smm1_data_open(void);
 // The SMM1 screens' files are there (smm1_data_open found or made them), without trying: for the game thread

@@ -35,6 +35,32 @@ int muncher_hitbox_toggles(GameModToggle *out, int room) {
     return 1;
 }
 void muncher_hitbox_toggles_changed(void) { munch_changed++; }
+// Lanky Mario's list (lanky.c) and the costumes' switch (costume.c: no list, a setting)
+static bool lanky;
+static int lanky_changed, costumes_set = -1;
+int lanky_toggles(GameModToggle *out, int room) {
+    if (room < 1) return 0;
+    out[0] = (GameModToggle){"Lanky Mario (Weird Mushroom)", "", &lanky, false};
+    return 1;
+}
+void lanky_toggles_changed(void) { lanky_changed++; }
+bool costumes_setting(void) { return costumes_set == 1; }
+void costumes_set_setting(bool on) { costumes_set = on; }
+// the images over the game (smw_goal.c, title_letters/): which one shows
+static int polls;
+static unsigned char goal_px[4], letters_px[4];
+static bool goal_img, letters_img;
+void smw_goal_poll(void) { polls++; }
+const unsigned char *smw_goal_image(int *w, int *h, int *full, unsigned long long *seq) {
+    if (!goal_img) return NULL;
+    *w = *h = 1, *full = 0, *seq = 7;
+    return goal_px;
+}
+const unsigned char *title_letters_image(int *w, int *h, int *full, unsigned long long *seq) {
+    if (!letters_img) return NULL;
+    *w = *h = 1, *full = 0, *seq = 9;
+    return letters_px;
+}
 
 // ---- the player's mods (runtime/usermods.h): none
 bool usermods_find(const char *rel, char *out, size_t cap) { (void)rel, (void)out, (void)cap; return false; }
@@ -44,7 +70,7 @@ int game_mod_bind_get(int bind);
 void game_mod_bind_set(int bind, int v);
 void mod_ini_set(const char *key, const char *val);
 bool quick_retry_on(void);
-unsigned char *smm1_sound_file(const char *name, size_t *n);
+const unsigned char *game_overlay_image(int *w, int *h, int *full, unsigned long long *seq);
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -95,8 +121,26 @@ int main(void) {
     CHECK(count_lines(ini, "a=", last, sizeof last) == 1 && !strcmp(last, "a=0\n"), "mod_ini_set: one a=0 line (%s)", last);
     CHECK(count_lines(ini, "b=", last, sizeof last) == 1, "mod_ini_set: b kept");
     CHECK(!quick_retry_on(), "quick level return: off");
-    size_t n = 7;
-    CHECK(smm1_sound_file("x", &n) == NULL, "no SMM1 dump: no sound file");
+
+    // the SMM1 (Wii U) mods' cards (plan 2026-12-16-ps5-smm1-mods, task 5): 27 Lanky Mario, 28 the costumes, 29 the
+    // title letters (smm1_extras' list)
+    CHECK(game_mod_bind_get(27) == 0 && game_mod_bind_get(28) == 0 && game_mod_bind_get(29) == 0, "the SMM1 mods: off");
+    game_mod_bind_set(27, 1);
+    CHECK(lanky && lanky_changed == 1 && game_mod_bind_get(27) == 1, "bind 27: Lanky Mario on, told once");
+    game_mod_bind_set(28, 1);
+    CHECK(costumes_set == 1 && game_mod_bind_get(28) == 1, "bind 28: the costumes on (%d)", costumes_set);
+    game_mod_bind_set(28, 0);
+    CHECK(costumes_set == 0 && game_mod_bind_get(28) == 0, "bind 28: the costumes off");
+    int before = ex_changed;
+    game_mod_bind_set(29, 1);
+    CHECK(ex[8] && ex_changed == before + 1 && game_mod_bind_get(29) == 1, "bind 29: the title letters on");
+    int w = 0, h = 0, full = 1;
+    unsigned long long seq = 0;
+    CHECK(game_overlay_image(&w, &h, &full, &seq) == NULL && polls == 1, "no image: none, the goal wipe polled once");
+    letters_img = true;
+    CHECK(game_overlay_image(&w, &h, &full, &seq) == letters_px && seq == 9, "the title letters' image");
+    goal_img = true;
+    CHECK(game_overlay_image(&w, &h, &full, &seq) == goal_px && seq == 7 && polls == 3, "the goal wipe's circle first");
 
     remove(ini);
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
