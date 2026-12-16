@@ -53,6 +53,9 @@ const char *const g_theme_names[N_THEMES] = {"Default", "NES"};
 static const char *const k_corners[4] = {"top_left", "top_right", "bottom_left", "bottom_right"};
 // the anisotropic filtering levels (anisotropy), in the PS5 menu's order (bind 30's index)
 static const int k_aniso[5] = {0, 2, 4, 8, 16};
+// the scaling filter (scaling_filter): its smm2.ini names by SCALE_FILTER_*, and the PS5 menu's order (bind 31's index)
+static const char *const k_scale_keys[4] = {"off", "catmull_rom", "lanczos", "auto"};
+static const int k_scale_menu[4] = {SCALE_FILTER_CATMULL_ROM, SCALE_FILTER_LANCZOS, SCALE_FILTER_AUTO, SCALE_FILTER_OFF};
 
 // The game's own text languages: its RomFS carries these per region (regionUS/USen|USes|USfr, regionEU/EUen|EUes|...,
 // regionJP/JPja, regionKR/KRkr, regionTW/TWch, regionCN/CNch), and the game picks one from the system language it
@@ -125,6 +128,11 @@ void settings_load(void) {
             g_settings.hud_corner = 0;  // (an unknown name: the top left)
             for (int i = 0; i < 4; i++)
                 if (!strcmp(val, k_corners[i])) g_settings.hud_corner = i;
+        }
+        else if (!strcmp(key, "scaling_filter")) {
+            g_settings.scaling_filter = SCALE_FILTER_OFF;  // (an unknown or empty name: off)
+            for (int i = 0; i < 4; i++)
+                if (!strcmp(val, k_scale_keys[i])) g_settings.scaling_filter = i;
         }
         else if (!strcmp(key, "anisotropy")) {
             g_settings.anisotropy = 0;  // (off, or a level that isn't one of the menu's: off)
@@ -223,6 +231,8 @@ void settings_save(void) {
     fprintf(f, "skip_intro = %d\n", g_settings.skip_intro);
     fprintf(f, "show_fps = %d\n", g_settings.show_fps);
     fprintf(f, "hud_corner = %s\n", k_corners[g_settings.hud_corner >= 0 && g_settings.hud_corner < 4 ? g_settings.hud_corner : 0]);
+    fprintf(f, "scaling_filter = %s\n",
+            k_scale_keys[g_settings.scaling_filter >= 0 && g_settings.scaling_filter < 4 ? g_settings.scaling_filter : 0]);
     if (g_settings.anisotropy) fprintf(f, "anisotropy = %d\n", g_settings.anisotropy);
     else fprintf(f, "anisotropy = off\n");
     fprintf(f, "show_memory = %d\n", g_settings.show_memory);
@@ -309,6 +319,10 @@ int settings_bind_get(int bind) {
     case 24: return clampi(s->frame_gen_by, 0, FG_BY_COUNT - 1);
     case 25: return clampi(s->hud_corner, 0, 3);
     case 26: return s->touch_pointer;
+    case 31:
+        for (int i = 0; i < 4; i++)
+            if (k_scale_menu[i] == s->scaling_filter) return i;
+        return 3;
     case 30:
         for (int i = 0; i < 5; i++)
             if (k_aniso[i] == s->anisotropy) return i;
@@ -337,6 +351,7 @@ void settings_bind_set(int bind, int v) {
     case 25: s->hud_corner = clampi(v, 0, 3); break;
     case 26: s->touch_pointer = v != 0; break;
     case 30: s->anisotropy = k_aniso[clampi(v, 0, 4)]; break;
+    case 31: s->scaling_filter = k_scale_menu[clampi(v, 0, 3)]; break;
     default:
         if ((bind >= 12 && bind <= 20) || (bind >= 27 && bind <= 29)) game_mod_bind_set(bind, v);  // (the game keeps its own file)
         return;

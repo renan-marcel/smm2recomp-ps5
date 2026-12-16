@@ -108,6 +108,20 @@ static int load_aniso_in_child(const char *path, const char *ini) {
     waitpid(pid, &st, 0);
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
+// (scaling_filter after a load in a child)
+static int load_scale_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        settings_load();
+        _exit(g_settings.scaling_filter);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 // (frame_gen_by after a load in a child, as load_in_child)
 static int load_fgby_in_child(const char *path, const char *ini) {
     pid_t pid = fork();
@@ -208,6 +222,25 @@ int main(void) {
     CHECK(load_aniso_in_child(path, "anisotropy = off\n") == 0, "anisotropy = off loads");
     CHECK(load_aniso_in_child(path, "anisotropy = 3\n") == 0, "a level that isn't 2, 4, 8 or 16 loads as off");
     CHECK(load_aniso_in_child(path, "anisotropy = 32\n") == 0, "32 loads as off");
+    // ---- the scaling filter (bind 31: the menu's index 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off; off by default)
+    CHECK(settings_bind_get(31) == 3 && g_settings.scaling_filter == SCALE_FILTER_OFF, "scaling filter starts off: %d",
+          settings_bind_get(31));
+    CHECK(load_scale_in_child(path, "volume = 50\n") == SCALE_FILTER_OFF, "no scaling_filter key: off");
+    settings_bind_set(31, 0);
+    CHECK(settings_bind_get(31) == 0 && g_settings.scaling_filter == SCALE_FILTER_CATMULL_ROM, "Catmull-Rom");
+    CHECK(file_has(path, "scaling_filter = catmull_rom"), "scaling_filter = catmull_rom written");
+    settings_bind_set(31, 2);
+    CHECK(settings_bind_get(31) == 2 && g_settings.scaling_filter == SCALE_FILTER_AUTO &&
+          file_has(path, "scaling_filter = auto"), "Auto kept as auto");
+    settings_bind_set(31, 9);
+    CHECK(settings_bind_get(31) == 3 && g_settings.scaling_filter == SCALE_FILTER_OFF &&
+          file_has(path, "scaling_filter = off"), "clamped to Off");
+    settings_bind_set(31, -1);
+    CHECK(settings_bind_get(31) == 0 && g_settings.scaling_filter == SCALE_FILTER_CATMULL_ROM, "clamped to Catmull-Rom");
+    settings_bind_set(31, 3);
+    CHECK(load_scale_in_child(path, "scaling_filter = lanczos\n") == SCALE_FILTER_LANCZOS, "lanczos loads");
+    CHECK(load_scale_in_child(path, "scaling_filter = bicubic\n") == SCALE_FILTER_OFF, "an unknown name loads as off");
+    CHECK(load_scale_in_child(path, "scaling_filter = \n") == SCALE_FILTER_OFF, "an empty value loads as off");
     // ---- frame generation (plan 2026-12-16-ps5-framegen, task 1): frame_gen (bind 23) and frame_gen_by (bind 24)
     CHECK(load_fgby_in_child(path, "frame_gen_by = mako\n") == FG_BY_MAKO, "frame_gen_by = mako loads");
     CHECK(load_fgby_in_child(path, "frame_gen_by = lixo\n") == FG_BY_BUILTIN, "an unknown generator loads as built-in");

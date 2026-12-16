@@ -240,5 +240,6 @@
   "h.costumes": "In Super Mario Bros. courses the Mystery Mushroom dresses Mario in one of SMM1's costumes, with its sounds; all unlocked. Uses the files made on the PC from your Wii U Super Mario Maker. The game restarts.",
   "h.titleLetters": "On the title screen SMM1's letters react to touch, as on the Wii U. Uses the files made on the PC from your Wii U Super Mario Maker. Immediately.",
   "h.touchPointer": "Right stick or touchpad move it; the touchpad click or R3 touch.",
+  "h.scaleFilter": "Scales the game image to the screen. Catmull-Rom is sharp; Lanczos keeps finer detail and may ring; Auto picks by size. Off keeps the original.",
   "h.aniso": "Keeps textures seen at an angle sharp (backgrounds, 3D World style). Off: only where the game itself asks."
 }

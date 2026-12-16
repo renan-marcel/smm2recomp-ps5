@@ -93,7 +93,7 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
+static_assert(menu_ps5::data::B_count == 32 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
                   menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&

@@ -349,7 +349,9 @@
           "key": "off"
         }
       ],
-      "group": "filters"
+      "group": "filters",
+      "bind": "scaling_filter",
+      "help": "h.scaleFilter"
     },
     {
       "page": "graphics",

@@ -81,7 +81,8 @@ with tempfile.TemporaryDirectory() as tmp:
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
                           "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
                           "B_frame_gen_by", "B_hud_corner", "B_touch_pointer", "B_mod_lanky",
-                          "B_mod_costumes", "B_mod_title_letters", "B_anisotropy", "B_count"][-16:],
+                          "B_mod_costumes", "B_mod_title_letters", "B_anisotropy", "B_scaling_filter",
+                          "B_count"][-16:],
           "the Bind order: %r" % names[-16:])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
@@ -150,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for k in ("h.lanky", "h.costumes", "h.titleLetters"):
             check("Wii U" in (strings.get(k) or ""), "%s: %s names the Wii U game" % (lang, k))
     # anisotropic filtering: the existing combo bound (spec docs/superpowers/specs/2026-12-16-ps5-anisotropic-design.md)
-    check(names[30:32] == ["B_anisotropy", "B_count"], "anisotropy is bind 30, the last: %r" % names[29:])
+    check(names[30:31] == ["B_anisotropy"], "anisotropy is bind 30: %r" % names[29:])
     an = field_line(text, "aniso")
     check(", T_graphics, " in an and re.search(r"Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_h_aniso,", an)
           is not None and an.endswith("B_anisotropy, 1, true},"),
@@ -158,6 +159,15 @@ with tempfile.TemporaryDirectory() as tmp:
     for lang, want_h in (("pt-BR", "Desligado"), ("en-US", "Off")):
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         check(want_h in (strings.get("h.aniso") or ""), "%s: h.aniso says what Off does: %r" % (lang, strings.get("h.aniso")))
+    # the scaling filter (plan docs/superpowers/plans/2026-12-16-ps5-scale-filter.md, task 1)
+    check(names[31:33] == ["B_scaling_filter", "B_count"], "scaling_filter is bind 31, the last: %r" % names[30:])
+    sf = field_line(text, "scaleFilter")
+    check(", T_graphics, " in sf and re.search(r"Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, "
+                                               r"S_h_scaleFilter,", sf) is not None
+          and sf.endswith("B_scaling_filter, 1, false},"), "scaleFilter: 4 options, Off first chosen, help, live: %r" % sf)
+    for lang in ("pt-BR", "en-US"):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        check("Auto" in (strings.get("h.scaleFilter") or ""), "%s: h.scaleFilter names Auto" % lang)
     pt = json.loads((src / "data" / "pt-BR.json").read_text(encoding="utf-8"))
     check(pt.get("o.to120") == "Completar até 120 FPS" and pt.get("o.builtin") == "Integrado", "pt-BR names: %r %r" %
           (pt.get("o.to120"), pt.get("o.builtin")))

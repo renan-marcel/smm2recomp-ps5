@@ -240,5 +240,6 @@
   "h.costumes": "Nos cursos do Super Mario Bros., o Cogumelo Misterioso veste o Mario com um dos trajes do SMM1, com os sons dele; todos liberados. Usa os arquivos gerados no PC a partir do seu Super Mario Maker de Wii U. O jogo reinicia.",
   "h.titleLetters": "Na tela de título, as letras do SMM1 respondem ao toque, como no Wii U. Usa os arquivos gerados no PC a partir do seu Super Mario Maker de Wii U. Vale na hora.",
   "h.touchPointer": "Analógico R ou touchpad movem; clique do touchpad ou R3 tocam.",
+  "h.scaleFilter": "Amplia a imagem do jogo até a tela. Catmull-Rom é nítido; Lanczos preserva mais detalhes e pode criar halos; Auto escolhe pelo tamanho. Desligado mantém o original.",
   "h.aniso": "Deixa nítidas as texturas vistas de lado (fundos, estilo 3D World). Desligado: só onde o próprio jogo pede."
 }

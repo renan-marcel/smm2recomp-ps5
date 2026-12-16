@@ -37,6 +37,8 @@ enum { LANG_AUTO = 0, N_LANGUAGES = 12 };
 extern const char *const g_language_codes[N_LANGUAGES];  // what the game is told: "ja", "en-US", "es", ...
 extern const char *const g_language_names[N_LANGUAGES];  // for the menu ("Auto", "Japanese", ..., "Spanish")
 
+// the Graphics tab's Scaling filter (smm2.ini scaling_filter = off|catmull_rom|lanczos|auto)
+enum { SCALE_FILTER_OFF = 0, SCALE_FILTER_CATMULL_ROM = 1, SCALE_FILTER_LANCZOS = 2, SCALE_FILTER_AUTO = 3 };
 typedef struct {
     int aspect;          // ASPECT_*: unlocked = fill the window (wider/taller views), original = 16:9 with bars
     bool fullscreen;
@@ -55,6 +57,7 @@ typedef struct {
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
     bool touch_pointer;  // the PS5 touch pointer (right stick, touchpad; R3 or its click touch): runtime/ui/ps5_menu.mm
     int hud_corner;    // the PS5 HUD's corner (FPS, memory): 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    int scaling_filter;  // SCALE_FILTER_*: the game image's last scale to the screen (runtime/nvn/scale_filter.h; live)
     int anisotropy;    // anisotropic filtering forced on the game's mipmapped linear samplers: 0 off (the game's own),
                        // 2, 4, 8 or 16; at the next start (runtime/nvn/vulkan/aniso.h, textures.c vk_sampler)
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
@@ -117,7 +120,8 @@ const char *settings_language_name(void);
 int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index; 23 frame_gen: 0 off, 1 120;
                                   //  24 frame_gen_by: FG_BY_*; 25 hud_corner: 0 top left .. 3 bottom right;
                                   //  26 touch_pointer; 27..29 the SMM1 mods, the game's as 12..20;
-                                  //  30 anisotropy: 0 off, 1 2x, 2 4x, 3 8x, 4 16x)
+                                  //  30 anisotropy: 0 off, 1 2x, 2 4x, 3 8x, 4 16x;
+                                  //  31 scaling_filter: 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off - the menu's order)
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
