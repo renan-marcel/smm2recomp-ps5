@@ -2,6 +2,8 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "nvn/crt_params.h"
+#include "nvn/hdr.h"
 
 enum { ASPECT_UNLOCKED = 0, ASPECT_ORIGINAL = 1 };
 enum { RES_MATCH = 0, /* 1..8 = 1x..8x */ RES_DYNAMIC = 9, RES_Q75 = 10, RES_Q25 = 11, RES_Q50 = 12,
@@ -57,6 +59,12 @@ typedef struct {
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
     bool touch_pointer;  // the PS5 touch pointer (right stick, touchpad; R3 or its click touch): runtime/ui/ps5_menu.mm
     int hud_corner;    // the PS5 HUD's corner (FPS, memory): 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    CrtProfile crt;
+    float crt_values[CRT_PARAM_COUNT];
+    int hdr_mode;        // HdrMode (runtime/nvn/hdr.h): the one kept - a change is written once confirmed (settings_hdr_*)
+    int hdr_values[HDR_VALUE_COUNT];  // nits: peak, paper white, UI white (hdr_ranges)
+    uint64_t hdr_pixel_format;  // VideoOut's HDR10 pixel format (hdr_videoout_pixel_format; 0: none, never guessed)
+    int hdr_layout;      // HDR_LAYOUT_*: the Vulkan format laid out as that pixel format (hdr_videoout_layout)
     int scaling_filter;  // SCALE_FILTER_*: the game image's last scale to the screen (runtime/nvn/scale_filter.h; live)
     int anisotropy;    // anisotropic filtering forced on the game's mipmapped linear samplers: 0 off (the game's own),
                        // 2, 4, 8 or 16; at the next start (runtime/nvn/vulkan/aniso.h, textures.c vk_sampler)
@@ -121,9 +129,20 @@ int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 me
                                   //  24 frame_gen_by: FG_BY_*; 25 hud_corner: 0 top left .. 3 bottom right;
                                   //  26 touch_pointer; 27..29 the SMM1 mods, the game's as 12..20;
                                   //  30 anisotropy: 0 off, 1 2x, 2 4x, 3 8x, 4 16x;
-                                  //  31 scaling_filter: 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off - the menu's order)
+                                  //  31 scaling_filter: 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off (menu order);
+                                  //  32..52 CRT profile, adjustments and restore (nvn/crt_params.h);
+                                  //  53..60 HDR: mode, nits, restore, calibration, status, confirmation (nvn/hdr.h))
 void settings_bind_set(int bind, int value);
-int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
+int settings_internal_mode(int index);
+// HDR10 (runtime/nvn/hdr.h; the renderer's side, nvn/vulkan/device.c): the mode the output follows now (a change from
+// the menu applies at once and is written only when kept), what the platform offered at the last swapchain, the
+// effective output's reason, the 15 s deadline (checked each presented frame, before any image is acquired), the
+// calibration patterns' state.
+HdrMode settings_hdr_live(void);
+void settings_hdr_caps(const HdrCaps *caps);   // (caps->failed: the HDR10 swapchain was refused - a pending change goes back)
+HdrReason settings_hdr_reason(void);
+void settings_hdr_tick(uint64_t now_ns);
+bool settings_hdr_calibrating(void);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
 uint64_t settings_bind_memory(void);
 int game_mod_bind_get(int bind);          // (runtime/game_hooks.c: 0, nothing)

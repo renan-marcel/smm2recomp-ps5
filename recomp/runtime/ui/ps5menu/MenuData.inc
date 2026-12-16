@@ -4,7 +4,7 @@ namespace menu_ps5 {
 namespace data {
 
 enum Str : uint16_t {
-    S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug, S_title, S_preview, S_tabs, S_choose, S_cancel, S_ok, S_current, S_close, S_open, S_off, S_on, S_future, S_memory, S_displayGroup, S_motion, S_filters, S_details, S_sim, S_all, S_none, S_empty, S_ready, S_seeking, S_mounted, S_read, S_removed, S_inactive, S_scan, S_finish, S_stop, S_random, S_touch, S_remove, S_value, S_control, S_noImage, S_noFigure, S_previous, S_next, S_nextRow, S_prevRow, S_reader, S_aHelp, S_scroll, S_fixed, S_scaleNote, S_simNote, S_allMods, S_audioIn, S_std, S_other, S_manual, S_alpha, S_volZero, S_sample, S_pending, S_tagOff, S_tapHelp, S_uidHelp, S_autoHelp, S_shuffleHelp, S_seriesHelp, S_emHelp, S_searchHelp, S_removeHelp, S_manualHelp, S_o_720p, S_o_1080p, S_o_1440p, S_o_2160p, S_f_output, S_o_scale33, S_o_scale50, S_o_scale58, S_o_scale67, S_o_scale75, S_o_scale83, S_o_scale92, S_o_scale100, S_f_internal, S_o_tv, S_o_handheld, S_f_profile, S_o_upOff, S_o_AMD_FSR_3_1, S_o_V_Upscale, S_o_Bilinear, S_f_upscaler, S_f_sharpness, S_f_hdr, S_o_to60, S_o_to120, S_f_generation, S_o_MihawkGen, S_o_FSR_3_1_Frame_Generation__AMD_FidelityFX_, S_o_ZeroFG, S_o_FidelityFX_Optical_Flow, S_o_MAKO_FG, S_f_fgMethod, S_o_2x, S_o_3x, S_o_4x, S_o_5x, S_o_6x, S_o_7x, S_o_8x, S_f_multiple, S_o_fps30, S_o_fps60, S_o_fps90, S_o_fps120, S_o_fps144, S_o_fps165, S_o_fps240, S_o_unlimited, S_f_limit, S_o_Catmull_Rom, S_o_Lanczos, S_o_Auto, S_f_scaleFilter, S_o_Lottes_aperture_grille, S_o_Lottes_consumer_TV, S_o_Hyllian_Fast, S_o_zfast_CRT, S_f_crt, S_o_2_, S_o_4_, S_o_8_, S_o_16_, S_f_aniso, S_f_volume, S_o_stereo, S_o_5_1, S_o_Mono, S_f_speakers, S_f_mic, S_f_micGain, S_f_level, S_o_pt_BR, S_o_en_US, S_o_es, S_o_fr, S_f_gameLang, S_f_locale, S_f_graph, S_f_size, S_f_map, S_f_vibration, S_o_orbit, S_o_polar, S_f_amiibo_emulation, S_f_series, S_f_figure, S_f_surprise_me, S_f_random_tag_id, S_f_touch_when_the_game_asks, S_f_touch_remove, S_f_simulate, S_f_modsCount, S_f_order, S_f_fpsCounter, S_f_hudCorner, S_o_topLeft, S_o_topRight, S_o_bottomLeft, S_o_bottomRight, S_f_framePlot, S_hudMemory, S_f_reverb, S_f_movieAudio, S_f_muteBg, S_f_skipIntro, S_f_prompts, S_f_abSwap, S_o_lang_auto, S_o_lang_ja, S_o_lang_en_US, S_o_lang_es, S_o_lang_fr, S_o_lang_de, S_o_lang_it, S_o_lang_nl, S_o_lang_ru, S_o_lang_ko, S_o_lang_zh_CN, S_o_lang_zh_TW, S_o_prompts_auto, S_o_prompts_nintendo, S_o_prompts_xbox, S_o_prompts_playstation, S_stampPreview, S_stampRestart, S_f_modShellJumps, S_f_modPoundHop, S_f_modSpinCatch, S_f_modOnewayLedge, S_f_modFireClimb, S_f_modMuncher, S_f_modOverlapPipes, S_f_modLongDown, S_f_modSmwGoal, S_f_installed, S_g_modsMoves, S_g_modsEditor, S_g_modsLook, S_priority, S_modsNone, S_modsSummary, S_h_modShellJumps, S_h_modPoundHop, S_h_modSpinCatch, S_h_modOnewayLedge, S_h_modFireClimb, S_h_modMuncher, S_h_modOverlapPipes, S_h_modLongDown, S_h_modSmwGoal, S_modsMove, S_modsFlip, S_h_output, S_h_internal, S_o_builtin, S_h_generation, S_h_fgMethod, S_h_hudCorner, S_f_lanky, S_f_costumes, S_f_titleLetters, S_f_touchPointer, S_g_modsSmm1, S_h_lanky, S_h_costumes, S_h_titleLetters, S_h_touchPointer, S_h_scaleFilter, S_h_aniso,
+    S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug, S_title, S_preview, S_tabs, S_choose, S_cancel, S_ok, S_current, S_close, S_open, S_off, S_on, S_future, S_memory, S_displayGroup, S_motion, S_filters, S_details, S_sim, S_all, S_none, S_empty, S_ready, S_seeking, S_mounted, S_read, S_removed, S_inactive, S_scan, S_finish, S_stop, S_random, S_touch, S_remove, S_value, S_control, S_noImage, S_noFigure, S_previous, S_next, S_nextRow, S_prevRow, S_reader, S_aHelp, S_scroll, S_fixed, S_scaleNote, S_simNote, S_allMods, S_audioIn, S_std, S_other, S_manual, S_alpha, S_volZero, S_sample, S_pending, S_tagOff, S_tapHelp, S_uidHelp, S_autoHelp, S_shuffleHelp, S_seriesHelp, S_emHelp, S_searchHelp, S_removeHelp, S_manualHelp, S_o_720p, S_o_1080p, S_o_1440p, S_o_2160p, S_f_output, S_o_scale33, S_o_scale50, S_o_scale58, S_o_scale67, S_o_scale75, S_o_scale83, S_o_scale92, S_o_scale100, S_f_internal, S_o_tv, S_o_handheld, S_f_profile, S_o_upOff, S_o_AMD_FSR_3_1, S_o_V_Upscale, S_o_Bilinear, S_f_upscaler, S_f_sharpness, S_f_hdr, S_o_to60, S_o_to120, S_f_generation, S_o_MihawkGen, S_o_FSR_3_1_Frame_Generation__AMD_FidelityFX_, S_o_ZeroFG, S_o_FidelityFX_Optical_Flow, S_o_MAKO_FG, S_f_fgMethod, S_o_2x, S_o_3x, S_o_4x, S_o_5x, S_o_6x, S_o_7x, S_o_8x, S_f_multiple, S_o_fps30, S_o_fps60, S_o_fps90, S_o_fps120, S_o_fps144, S_o_fps165, S_o_fps240, S_o_unlimited, S_f_limit, S_o_Catmull_Rom, S_o_Lanczos, S_o_Auto, S_f_scaleFilter, S_o_Lottes_consumer_TV, S_o_Hyllian_Fast, S_o_zfast_CRT, S_f_crt, S_o_2_, S_o_4_, S_o_8_, S_o_16_, S_f_aniso, S_f_volume, S_o_stereo, S_o_5_1, S_o_Mono, S_f_speakers, S_f_mic, S_f_micGain, S_f_level, S_o_pt_BR, S_o_en_US, S_o_es, S_o_fr, S_f_gameLang, S_f_locale, S_f_graph, S_f_size, S_f_map, S_f_vibration, S_o_orbit, S_o_polar, S_f_amiibo_emulation, S_f_series, S_f_figure, S_f_surprise_me, S_f_random_tag_id, S_f_touch_when_the_game_asks, S_f_touch_remove, S_f_simulate, S_f_modsCount, S_f_order, S_f_fpsCounter, S_f_hudCorner, S_o_topLeft, S_o_topRight, S_o_bottomLeft, S_o_bottomRight, S_f_framePlot, S_hudMemory, S_f_reverb, S_f_movieAudio, S_f_muteBg, S_f_skipIntro, S_f_prompts, S_f_abSwap, S_o_lang_auto, S_o_lang_ja, S_o_lang_en_US, S_o_lang_es, S_o_lang_fr, S_o_lang_de, S_o_lang_it, S_o_lang_nl, S_o_lang_ru, S_o_lang_ko, S_o_lang_zh_CN, S_o_lang_zh_TW, S_o_prompts_auto, S_o_prompts_nintendo, S_o_prompts_xbox, S_o_prompts_playstation, S_stampPreview, S_stampRestart, S_f_modShellJumps, S_f_modPoundHop, S_f_modSpinCatch, S_f_modOnewayLedge, S_f_modFireClimb, S_f_modMuncher, S_f_modOverlapPipes, S_f_modLongDown, S_f_modSmwGoal, S_f_installed, S_g_modsMoves, S_g_modsEditor, S_g_modsLook, S_priority, S_modsNone, S_modsSummary, S_h_modShellJumps, S_h_modPoundHop, S_h_modSpinCatch, S_h_modOnewayLedge, S_h_modFireClimb, S_h_modMuncher, S_h_modOverlapPipes, S_h_modLongDown, S_h_modSmwGoal, S_modsMove, S_modsFlip, S_h_output, S_h_internal, S_o_builtin, S_h_generation, S_h_fgMethod, S_h_hudCorner, S_f_lanky, S_f_costumes, S_f_titleLetters, S_f_touchPointer, S_g_modsSmm1, S_h_lanky, S_h_costumes, S_h_titleLetters, S_h_touchPointer, S_h_scaleFilter, S_h_aniso, S_f_crt_lottes_hardScan, S_f_crt_lottes_hardPix, S_f_crt_lottes_warpX, S_f_crt_lottes_warpY, S_f_crt_lottes_maskDark, S_f_crt_lottes_maskLight, S_f_crt_lottes_brightBoost, S_f_crt_lottes_bloomAmount, S_f_crt_hyllian_SCANLINES, S_f_crt_hyllian_MASK_INTENSITY, S_f_crt_hyllian_BRIGHTBOOST, S_f_crt_hyllian_SHARPER, S_f_crt_zfast_BLURSCALEX, S_f_crt_zfast_LOWLUMSCAN, S_f_crt_zfast_HILUMSCAN, S_f_crt_zfast_BRIGHTBOOST, S_f_crt_zfast_MASK_DARK, S_f_crt_zfast_MASK_FADE, S_f_crt_restore, S_crtRestore, S_o_scanlines, S_f_crt_scanlines_intensity, S_g_hdr, S_o_HDR10, S_h_hdr, S_f_hdr_peak_nits, S_f_hdr_paper_white_nits, S_f_hdr_ui_white_nits, S_f_hdr_calibrate, S_f_hdr_restore, S_f_hdrOutput, S_hdrCalibrate, S_hdrRestore, S_hdr_r_active, S_hdr_r_off, S_hdr_r_noPixelFormat, S_hdr_r_noSymbol, S_hdr_r_notOffered, S_hdr_r_failed, S_hdrKeepTitle, S_hdrKeepCount, S_hdrKeep, S_hdrRevert, S_hdrCalTitle, S_hdrCalHelp, S_hdrCalPatterns,
     S_count, S_nil = 0xFFFF
 };
 // [key][0] pt-BR, [1] en-US (NULL: not translated - pt-BR is drawn, and the absence logged once)
@@ -136,7 +136,6 @@ inline constexpr const char *kStrings[S_count][2] = {
     {"Lanczos", "Lanczos"},  // o.Lanczos
     {"Auto", "Auto"},  // o.Auto
     {"Filtro de escala", "Scaling filter"},  // f.scaleFilter
-    {"Lottes aperture grille", "Lottes aperture grille"},  // o.Lottes aperture grille
     {"Lottes consumer TV", "Lottes consumer TV"},  // o.Lottes consumer TV
     {"Hyllian Fast", "Hyllian Fast"},  // o.Hyllian Fast
     {"zfast CRT", "zfast CRT"},  // o.zfast CRT
@@ -252,8 +251,54 @@ inline constexpr const char *kStrings[S_count][2] = {
     {"Anal\xc3""\xb3""gico R ou touchpad movem; clique do touchpad ou R3 tocam.", "Right stick or touchpad move it; the touchpad click or R3 touch."},  // h.touchPointer
     {"Amplia a imagem do jogo at\xc3""\xa9"" a tela. Catmull-Rom \xc3""\xa9"" n\xc3""\xad""tido; Lanczos preserva mais detalhes e pode criar halos; Auto escolhe pelo tamanho. Desligado mant\xc3""\xa9""m o original.", "Scales the game image to the screen. Catmull-Rom is sharp; Lanczos keeps finer detail and may ring; Auto picks by size. Off keeps the original."},  // h.scaleFilter
     {"Deixa n\xc3""\xad""tidas as texturas vistas de lado (fundos, estilo 3D World). Desligado: s\xc3""\xb3"" onde o pr\xc3""\xb3""prio jogo pede.", "Keeps textures seen at an angle sharp (backgrounds, 3D World style). Off: only where the game itself asks."},  // h.aniso
+    {"Nitidez das linhas", "Scanline hardness"},  // f.crt_lottes_hardScan
+    {"Nitidez horizontal", "Horizontal hardness"},  // f.crt_lottes_hardPix
+    {"Curvatura horizontal", "Horizontal curvature"},  // f.crt_lottes_warpX
+    {"Curvatura vertical", "Vertical curvature"},  // f.crt_lottes_warpY
+    {"M\xc3""\xa1""scara escura", "Dark mask"},  // f.crt_lottes_maskDark
+    {"M\xc3""\xa1""scara clara", "Light mask"},  // f.crt_lottes_maskLight
+    {"Ganho de brilho", "Brightness boost"},  // f.crt_lottes_brightBoost
+    {"Intensidade do halo", "Bloom strength"},  // f.crt_lottes_bloomAmount
+    {"Intensidade das linhas", "Scanline strength"},  // f.crt_hyllian_SCANLINES
+    {"Intensidade da m\xc3""\xa1""scara", "Mask intensity"},  // f.crt_hyllian_MASK_INTENSITY
+    {"Ganho de brilho", "Brightness boost"},  // f.crt_hyllian_BRIGHTBOOST
+    {"Interpola\xc3""\xa7""\xc3""\xa3""o Hermite", "Hermite interpolation"},  // f.crt_hyllian_SHARPER
+    {"Desfoque horizontal", "Horizontal blur"},  // f.crt_zfast_BLURSCALEX
+    {"Linhas em tons escuros", "Dark-tone scanlines"},  // f.crt_zfast_LOWLUMSCAN
+    {"Linhas em tons claros", "Bright-tone scanlines"},  // f.crt_zfast_HILUMSCAN
+    {"Ganho de brilho", "Brightness boost"},  // f.crt_zfast_BRIGHTBOOST
+    {"Escurecimento da m\xc3""\xa1""scara", "Mask darkening"},  // f.crt_zfast_MASK_DARK
+    {"Atenua\xc3""\xa7""\xc3""\xa3""o da m\xc3""\xa1""scara", "Mask fade"},  // f.crt_zfast_MASK_FADE
+    {"Restaurar este perfil", "Restore this profile"},  // f.crt_restore
+    {"Restaurar", "Restore"},  // crtRestore
+    {"Scanlines", "Scanlines"},  // o.scanlines
+    {"Intensidade das linhas", "Scanline intensity"},  // f.crt_scanlines_intensity
+    {"HDR", "HDR"},  // g.hdr
+    {"HDR10", "HDR10"},  // o.HDR10
+    {"HDR10 quando o console e a TV permitirem. Auto e HDR10 s\xc3""\xb3"" ativam a sa\xc3""\xad""da quando ela est\xc3""\xa1"" dispon\xc3""\xad""vel; sen\xc3""\xa3""o a imagem continua em SDR, com o motivo em Sa\xc3""\xad""da atual. Uma troca de sa\xc3""\xad""da pede confirma\xc3""\xa7""\xc3""\xa3""o em 15 segundos.", "HDR10 when the console and the TV allow it. Auto and HDR10 only turn the output on when it is available; otherwise the picture stays SDR, with the reason under Current output. A change of output asks for confirmation within 15 seconds."},  // h.hdr
+    {"Brilho de pico", "Peak brightness"},  // f.hdr_peak_nits
+    {"Branco do jogo", "Game white"},  // f.hdr_paper_white_nits
+    {"Branco da interface", "Interface white"},  // f.hdr_ui_white_nits
+    {"Calibrar HDR", "Calibrate HDR"},  // f.hdr_calibrate
+    {"Restaurar ajustes de HDR", "Restore HDR settings"},  // f.hdr_restore
+    {"Sa\xc3""\xad""da atual", "Current output"},  // f.hdrOutput
+    {"Calibrar", "Calibrate"},  // hdrCalibrate
+    {"Restaurar", "Restore"},  // hdrRestore
+    {"HDR10 ativo", "HDR10 on"},  // hdr.r.active
+    {"SDR (HDR desligado)", "SDR (HDR off)"},  // hdr.r.off
+    {"SDR: formato de pixel HDR10 do VideoOut indispon\xc3""\xad""vel", "SDR: VideoOut's HDR10 pixel format unavailable"},  // hdr.r.noPixelFormat
+    {"SDR: o driver n\xc3""\xa3""o oferece HDR10", "SDR: the driver offers no HDR10"},  // hdr.r.noSymbol
+    {"SDR: a sa\xc3""\xad""da n\xc3""\xa3""o oferece HDR10", "SDR: the output offers no HDR10"},  // hdr.r.notOffered
+    {"SDR: a sa\xc3""\xad""da HDR10 falhou", "SDR: the HDR10 output failed"},  // hdr.r.failed
+    {"Manter esta configura\xc3""\xa7""\xc3""\xa3""o?", "Keep this setting?"},  // hdrKeepTitle
+    {"Volta \xc3""\xa0"" anterior em %d s", "Going back in %d s"},  // hdrKeepCount
+    {"Manter", "Keep"},  // hdrKeep
+    {"Reverter", "Revert"},  // hdrRevert
+    {"Calibra\xc3""\xa7""\xc3""\xa3""o de HDR", "HDR calibration"},  // hdrCalTitle
+    {"Cima/baixo escolhem, esquerda/direita ajustam. Cruz grava, C\xc3""\xad""rculo cancela.", "Up/down choose, left/right adjust. Cross saves, Circle cancels."},  // hdrCalHelp
+    {"Preto \xc2""\xb7"" sombras \xc2""\xb7"" branco do jogo \xc2""\xb7"" pico; embaixo, rampa at\xc3""\xa9"" o pico", "Black \xc2""\xb7"" shadows \xc2""\xb7"" game white \xc2""\xb7"" peak; below, a ramp to the peak"},  // hdrCalPatterns
 };
-inline constexpr const char *kStringKeys[S_count] = {"graphics", "audio", "game", "controls", "amiibo", "mods", "debug", "title", "preview", "tabs", "choose", "cancel", "ok", "current", "close", "open", "off", "on", "future", "memory", "displayGroup", "motion", "filters", "details", "sim", "all", "none", "empty", "ready", "seeking", "mounted", "read", "removed", "inactive", "scan", "finish", "stop", "random", "touch", "remove", "value", "control", "noImage", "noFigure", "previous", "next", "nextRow", "prevRow", "reader", "aHelp", "scroll", "fixed", "scaleNote", "simNote", "allMods", "audioIn", "std", "other", "manual", "alpha", "volZero", "sample", "pending", "tagOff", "tapHelp", "uidHelp", "autoHelp", "shuffleHelp", "seriesHelp", "emHelp", "searchHelp", "removeHelp", "manualHelp", "o.720p", "o.1080p", "o.1440p", "o.2160p", "f.output", "o.scale33", "o.scale50", "o.scale58", "o.scale67", "o.scale75", "o.scale83", "o.scale92", "o.scale100", "f.internal", "o.tv", "o.handheld", "f.profile", "o.upOff", "o.AMD FSR 3.1", "o.V-Upscale", "o.Bilinear", "f.upscaler", "f.sharpness", "f.hdr", "o.to60", "o.to120", "f.generation", "o.MihawkGen", "o.FSR 3.1 Frame Generation (AMD FidelityFX)", "o.ZeroFG", "o.FidelityFX Optical Flow", "o.MAKO FG", "f.fgMethod", "o.2x", "o.3x", "o.4x", "o.5x", "o.6x", "o.7x", "o.8x", "f.multiple", "o.fps30", "o.fps60", "o.fps90", "o.fps120", "o.fps144", "o.fps165", "o.fps240", "o.unlimited", "f.limit", "o.Catmull-Rom", "o.Lanczos", "o.Auto", "f.scaleFilter", "o.Lottes aperture grille", "o.Lottes consumer TV", "o.Hyllian Fast", "o.zfast CRT", "f.crt", "o.2\xc3""\x97""", "o.4\xc3""\x97""", "o.8\xc3""\x97""", "o.16\xc3""\x97""", "f.aniso", "f.volume", "o.stereo", "o.5.1", "o.Mono", "f.speakers", "f.mic", "f.micGain", "f.level", "o.pt-BR", "o.en-US", "o.es", "o.fr", "f.gameLang", "f.locale", "f.graph", "f.size", "f.map", "f.vibration", "o.orbit", "o.polar", "f.amiibo_emulation", "f.series", "f.figure", "f.surprise_me", "f.random_tag_id", "f.touch_when_the_game_asks", "f.touch_remove", "f.simulate", "f.modsCount", "f.order", "f.fpsCounter", "f.hudCorner", "o.topLeft", "o.topRight", "o.bottomLeft", "o.bottomRight", "f.framePlot", "hudMemory", "f.reverb", "f.movieAudio", "f.muteBg", "f.skipIntro", "f.prompts", "f.abSwap", "o.lang.auto", "o.lang.ja", "o.lang.en-US", "o.lang.es", "o.lang.fr", "o.lang.de", "o.lang.it", "o.lang.nl", "o.lang.ru", "o.lang.ko", "o.lang.zh-CN", "o.lang.zh-TW", "o.prompts.auto", "o.prompts.nintendo", "o.prompts.xbox", "o.prompts.playstation", "stampPreview", "stampRestart", "f.modShellJumps", "f.modPoundHop", "f.modSpinCatch", "f.modOnewayLedge", "f.modFireClimb", "f.modMuncher", "f.modOverlapPipes", "f.modLongDown", "f.modSmwGoal", "f.installed", "g.modsMoves", "g.modsEditor", "g.modsLook", "priority", "modsNone", "modsSummary", "h.modShellJumps", "h.modPoundHop", "h.modSpinCatch", "h.modOnewayLedge", "h.modFireClimb", "h.modMuncher", "h.modOverlapPipes", "h.modLongDown", "h.modSmwGoal", "modsMove", "modsFlip", "h.output", "h.internal", "o.builtin", "h.generation", "h.fgMethod", "h.hudCorner", "f.lanky", "f.costumes", "f.titleLetters", "f.touchPointer", "g.modsSmm1", "h.lanky", "h.costumes", "h.titleLetters", "h.touchPointer", "h.scaleFilter", "h.aniso"};
+inline constexpr const char *kStringKeys[S_count] = {"graphics", "audio", "game", "controls", "amiibo", "mods", "debug", "title", "preview", "tabs", "choose", "cancel", "ok", "current", "close", "open", "off", "on", "future", "memory", "displayGroup", "motion", "filters", "details", "sim", "all", "none", "empty", "ready", "seeking", "mounted", "read", "removed", "inactive", "scan", "finish", "stop", "random", "touch", "remove", "value", "control", "noImage", "noFigure", "previous", "next", "nextRow", "prevRow", "reader", "aHelp", "scroll", "fixed", "scaleNote", "simNote", "allMods", "audioIn", "std", "other", "manual", "alpha", "volZero", "sample", "pending", "tagOff", "tapHelp", "uidHelp", "autoHelp", "shuffleHelp", "seriesHelp", "emHelp", "searchHelp", "removeHelp", "manualHelp", "o.720p", "o.1080p", "o.1440p", "o.2160p", "f.output", "o.scale33", "o.scale50", "o.scale58", "o.scale67", "o.scale75", "o.scale83", "o.scale92", "o.scale100", "f.internal", "o.tv", "o.handheld", "f.profile", "o.upOff", "o.AMD FSR 3.1", "o.V-Upscale", "o.Bilinear", "f.upscaler", "f.sharpness", "f.hdr", "o.to60", "o.to120", "f.generation", "o.MihawkGen", "o.FSR 3.1 Frame Generation (AMD FidelityFX)", "o.ZeroFG", "o.FidelityFX Optical Flow", "o.MAKO FG", "f.fgMethod", "o.2x", "o.3x", "o.4x", "o.5x", "o.6x", "o.7x", "o.8x", "f.multiple", "o.fps30", "o.fps60", "o.fps90", "o.fps120", "o.fps144", "o.fps165", "o.fps240", "o.unlimited", "f.limit", "o.Catmull-Rom", "o.Lanczos", "o.Auto", "f.scaleFilter", "o.Lottes consumer TV", "o.Hyllian Fast", "o.zfast CRT", "f.crt", "o.2\xc3""\x97""", "o.4\xc3""\x97""", "o.8\xc3""\x97""", "o.16\xc3""\x97""", "f.aniso", "f.volume", "o.stereo", "o.5.1", "o.Mono", "f.speakers", "f.mic", "f.micGain", "f.level", "o.pt-BR", "o.en-US", "o.es", "o.fr", "f.gameLang", "f.locale", "f.graph", "f.size", "f.map", "f.vibration", "o.orbit", "o.polar", "f.amiibo_emulation", "f.series", "f.figure", "f.surprise_me", "f.random_tag_id", "f.touch_when_the_game_asks", "f.touch_remove", "f.simulate", "f.modsCount", "f.order", "f.fpsCounter", "f.hudCorner", "o.topLeft", "o.topRight", "o.bottomLeft", "o.bottomRight", "f.framePlot", "hudMemory", "f.reverb", "f.movieAudio", "f.muteBg", "f.skipIntro", "f.prompts", "f.abSwap", "o.lang.auto", "o.lang.ja", "o.lang.en-US", "o.lang.es", "o.lang.fr", "o.lang.de", "o.lang.it", "o.lang.nl", "o.lang.ru", "o.lang.ko", "o.lang.zh-CN", "o.lang.zh-TW", "o.prompts.auto", "o.prompts.nintendo", "o.prompts.xbox", "o.prompts.playstation", "stampPreview", "stampRestart", "f.modShellJumps", "f.modPoundHop", "f.modSpinCatch", "f.modOnewayLedge", "f.modFireClimb", "f.modMuncher", "f.modOverlapPipes", "f.modLongDown", "f.modSmwGoal", "f.installed", "g.modsMoves", "g.modsEditor", "g.modsLook", "priority", "modsNone", "modsSummary", "h.modShellJumps", "h.modPoundHop", "h.modSpinCatch", "h.modOnewayLedge", "h.modFireClimb", "h.modMuncher", "h.modOverlapPipes", "h.modLongDown", "h.modSmwGoal", "modsMove", "modsFlip", "h.output", "h.internal", "o.builtin", "h.generation", "h.fgMethod", "h.hudCorner", "f.lanky", "f.costumes", "f.titleLetters", "f.touchPointer", "g.modsSmm1", "h.lanky", "h.costumes", "h.titleLetters", "h.touchPointer", "h.scaleFilter", "h.aniso", "f.crt_lottes_hardScan", "f.crt_lottes_hardPix", "f.crt_lottes_warpX", "f.crt_lottes_warpY", "f.crt_lottes_maskDark", "f.crt_lottes_maskLight", "f.crt_lottes_brightBoost", "f.crt_lottes_bloomAmount", "f.crt_hyllian_SCANLINES", "f.crt_hyllian_MASK_INTENSITY", "f.crt_hyllian_BRIGHTBOOST", "f.crt_hyllian_SHARPER", "f.crt_zfast_BLURSCALEX", "f.crt_zfast_LOWLUMSCAN", "f.crt_zfast_HILUMSCAN", "f.crt_zfast_BRIGHTBOOST", "f.crt_zfast_MASK_DARK", "f.crt_zfast_MASK_FADE", "f.crt_restore", "crtRestore", "o.scanlines", "f.crt_scanlines_intensity", "g.hdr", "o.HDR10", "h.hdr", "f.hdr_peak_nits", "f.hdr_paper_white_nits", "f.hdr_ui_white_nits", "f.hdr_calibrate", "f.hdr_restore", "f.hdrOutput", "hdrCalibrate", "hdrRestore", "hdr.r.active", "hdr.r.off", "hdr.r.noPixelFormat", "hdr.r.noSymbol", "hdr.r.notOffered", "hdr.r.failed", "hdrKeepTitle", "hdrKeepCount", "hdrKeep", "hdrRevert", "hdrCalTitle", "hdrCalHelp", "hdrCalPatterns"};
 
 enum Tab : uint8_t { T_graphics, T_audio, T_game, T_controls, T_amiibo, T_mods, T_debug, T_count };
 inline constexpr Str kTabNames[T_count] = {S_graphics, S_audio, S_game, S_controls, S_amiibo, S_mods, S_debug};
@@ -262,7 +307,8 @@ enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future,
 enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)
 struct Option { const char *id; Str key; const char *badge; };
 // the runtime setting a field reads and writes (B_none: a preview field, simulated)
-enum Bind : uint8_t { B_none, B_volume, B_reverb, B_movie_audio, B_mute_in_background, B_language, B_skip_intro, B_show_memory, B_show_fps, B_prompts, B_menu_ab_swap, B_mods_order, B_mod_shell_jumps, B_mod_pound_hop, B_mod_spin_catch, B_mod_oneway_ledge, B_mod_fire_climb, B_mod_muncher, B_mod_overlap_pipes, B_mod_long_down, B_mod_smw_goal, B_output_res, B_internal_res, B_frame_gen, B_frame_gen_by, B_hud_corner, B_touch_pointer, B_mod_lanky, B_mod_costumes, B_mod_title_letters, B_anisotropy, B_scaling_filter, B_count };
+enum Bind : uint8_t { B_none, B_volume, B_reverb, B_movie_audio, B_mute_in_background, B_language, B_skip_intro, B_show_memory, B_show_fps, B_prompts, B_menu_ab_swap, B_mods_order, B_mod_shell_jumps, B_mod_pound_hop, B_mod_spin_catch, B_mod_oneway_ledge, B_mod_fire_climb, B_mod_muncher, B_mod_overlap_pipes, B_mod_long_down, B_mod_smw_goal, B_output_res, B_internal_res, B_frame_gen, B_frame_gen_by, B_hud_corner, B_touch_pointer, B_mod_lanky, B_mod_costumes, B_mod_title_letters, B_anisotropy, B_scaling_filter, B_crt, B_crt_lottes_hardScan, B_crt_lottes_hardPix, B_crt_lottes_warpX, B_crt_lottes_warpY, B_crt_lottes_maskDark, B_crt_lottes_maskLight, B_crt_lottes_brightBoost, B_crt_lottes_bloomAmount, B_crt_hyllian_SCANLINES, B_crt_hyllian_MASK_INTENSITY, B_crt_hyllian_BRIGHTBOOST, B_crt_hyllian_SHARPER, B_crt_zfast_BLURSCALEX, B_crt_zfast_LOWLUMSCAN, B_crt_zfast_HILUMSCAN, B_crt_zfast_BRIGHTBOOST, B_crt_zfast_MASK_DARK, B_crt_zfast_MASK_FADE, B_crt_restore, B_crt_scanlines_intensity, B_hdr_mode, B_hdr_peak_nits, B_hdr_paper_white_nits, B_hdr_ui_white_nits, B_hdr_restore, B_hdr_calibrate, B_hdr_status, B_hdr_keep, B_count };
+enum Fid : uint8_t { F_output, F_internal, F_profile, F_upscaler, F_sharpness, F_generation, F_fgMethod, F_multiple, F_limit, F_scaleFilter, F_crt, F_crt_lottes_hardScan, F_crt_lottes_hardPix, F_crt_lottes_warpX, F_crt_lottes_warpY, F_crt_lottes_maskDark, F_crt_lottes_maskLight, F_crt_lottes_brightBoost, F_crt_lottes_bloomAmount, F_crt_hyllian_SCANLINES, F_crt_hyllian_MASK_INTENSITY, F_crt_hyllian_BRIGHTBOOST, F_crt_hyllian_SHARPER, F_crt_zfast_BLURSCALEX, F_crt_zfast_LOWLUMSCAN, F_crt_zfast_HILUMSCAN, F_crt_zfast_BRIGHTBOOST, F_crt_zfast_MASK_DARK, F_crt_zfast_MASK_FADE, F_crt_scanlines_intensity, F_crt_restore, F_hdrMode, F_hdr_peak_nits, F_hdr_paper_white_nits, F_hdr_ui_white_nits, F_hdr_calibrate, F_hdr_restore, F_hdrOutput, F_aniso, F_volume, F_reverb, F_movieAudio, F_muteBg, F_speakers, F_mic, F_micGain, F_level, F_gameLang, F_locale, F_graph, F_skipIntro, F_size, F_map, F_vibration, F_prompts, F_abSwap, F_touchPointer, F_amiibo_emulation, F_series, F_figure, F_surprise_me, F_random_tag_id, F_touch_when_the_game_asks, F_touch_remove, F_simulate, F_modShellJumps, F_modPoundHop, F_modSpinCatch, F_modOnewayLedge, F_modFireClimb, F_modMuncher, F_modOverlapPipes, F_modLongDown, F_modSmwGoal, F_lanky, F_costumes, F_titleLetters, F_installed, F_modsCount, F_order, F_fpsCounter, F_hudCorner, F_framePlot, F_count };
 struct Field {
     const char *id;
     Tab page;
@@ -279,6 +325,10 @@ struct Field {
     bool preview_only;
     int16_t min, max;
     uint8_t segments;
+    Fid show_field;
+    uint32_t show_mask;
+    uint8_t decimals;
+    const char *unit;
     Bind bind;
     uint8_t step;  // (a slider's step)
     bool restart;  // (takes effect at the next start)
@@ -307,10 +357,6 @@ inline constexpr Option kOpt_upscaler[] = {
     {"AMD FSR 3.1", S_o_AMD_FSR_3_1, nullptr},
     {"V-Upscale", S_o_V_Upscale, nullptr},
     {"Bilinear", S_o_Bilinear, nullptr},
-};
-inline constexpr Option kOpt_hdr[] = {
-    {"off", S_off, nullptr},
-    {"on", S_on, nullptr},
 };
 inline constexpr Option kOpt_generation[] = {
     {"off", S_off, nullptr},
@@ -349,11 +395,20 @@ inline constexpr Option kOpt_scaleFilter[] = {
     {"off", S_off, nullptr},
 };
 inline constexpr Option kOpt_crt[] = {
-    {"Lottes aperture grille", S_o_Lottes_aperture_grille, nullptr},
-    {"Lottes consumer TV", S_o_Lottes_consumer_TV, nullptr},
-    {"Hyllian Fast", S_o_Hyllian_Fast, nullptr},
-    {"zfast CRT", S_o_zfast_CRT, nullptr},
+    {"lottes_consumer_tv", S_o_Lottes_consumer_TV, nullptr},
+    {"hyllian_fast", S_o_Hyllian_Fast, nullptr},
+    {"zfast_crt", S_o_zfast_CRT, nullptr},
+    {"scanlines", S_o_scanlines, nullptr},
     {"off", S_off, nullptr},
+};
+inline constexpr Option kOpt_crt_hyllian_SHARPER[] = {
+    {"off", S_off, nullptr},
+    {"on", S_on, nullptr},
+};
+inline constexpr Option kOpt_hdrMode[] = {
+    {"off", S_off, nullptr},
+    {"auto", S_o_Auto, nullptr},
+    {"hdr10", S_o_HDR10, nullptr},
 };
 inline constexpr Option kOpt_aniso[] = {
     {"off", S_off, nullptr},
@@ -511,65 +566,90 @@ inline constexpr Option kOpt_framePlot[] = {
     {"off", S_off, nullptr},
     {"on", S_on, nullptr},
 };
-enum Fid : uint8_t { F_output, F_internal, F_profile, F_upscaler, F_sharpness, F_hdr, F_generation, F_fgMethod, F_multiple, F_limit, F_scaleFilter, F_crt, F_aniso, F_volume, F_reverb, F_movieAudio, F_muteBg, F_speakers, F_mic, F_micGain, F_level, F_gameLang, F_locale, F_graph, F_skipIntro, F_size, F_map, F_vibration, F_prompts, F_abSwap, F_touchPointer, F_amiibo_emulation, F_series, F_figure, F_surprise_me, F_random_tag_id, F_touch_when_the_game_asks, F_touch_remove, F_simulate, F_modShellJumps, F_modPoundHop, F_modSpinCatch, F_modOnewayLedge, F_modFireClimb, F_modMuncher, F_modOverlapPipes, F_modLongDown, F_modSmwGoal, F_lanky, F_costumes, F_titleLetters, F_installed, F_modsCount, F_order, F_fpsCounter, F_hudCorner, F_framePlot, F_count };
 inline constexpr Field kFields[F_count] = {
-    {"output", T_graphics, S_f_output, Id::Display, Type::Choice, kOpt_output, 3, 0, When::Always, S_nil, S_h_output, false, false, 0, 100, 0, B_output_res, 1, true},
-    {"internal", T_graphics, S_f_internal, Id::Upscale, Type::Choice, kOpt_internal, 8, 7, When::Always, S_nil, S_h_internal, false, false, 0, 100, 0, B_internal_res, 1, false},
-    {"profile", T_graphics, S_f_profile, Id::Controller, Type::Toggle, kOpt_profile, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"upscaler", T_graphics, S_f_upscaler, Id::Upscale, Type::Choice, kOpt_upscaler, 4, 3, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"sharpness", T_graphics, S_f_sharpness, Id::Hdr, Type::Slider, nullptr, 0, 35, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"hdr", T_graphics, S_f_hdr, Id::Hdr, Type::Toggle, kOpt_hdr, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"generation", T_graphics, S_f_generation, Id::Frames, Type::Choice, kOpt_generation, 2, 0, When::Always, S_motion, S_h_generation, true, false, 0, 100, 0, B_frame_gen, 1, true},
-    {"fgMethod", T_graphics, S_f_fgMethod, Id::Waveform, Type::Choice, kOpt_fgMethod, 5, 0, When::Enabled, S_nil, S_h_fgMethod, false, false, 0, 100, 0, B_frame_gen_by, 1, false},
-    {"multiple", T_graphics, S_f_multiple, Id::Frames, Type::Choice, kOpt_multiple, 7, 0, When::Fixed, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"limit", T_graphics, S_f_limit, Id::Chart, Type::Choice, kOpt_limit, 8, 1, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"scaleFilter", T_graphics, S_f_scaleFilter, Id::Upscale, Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, S_h_scaleFilter, false, false, 0, 100, 0, B_scaling_filter, 1, false},
-    {"crt", T_graphics, S_f_crt, Id::Display, Type::Choice, kOpt_crt, 5, 4, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"aniso", T_graphics, S_f_aniso, Id::List, Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_h_aniso, false, false, 0, 100, 0, B_anisotropy, 1, true},
-    {"volume", T_audio, S_f_volume, Id::Volume, Type::Slider, nullptr, 0, 100, When::Always, S_nil, S_nil, false, false, 0, 200, 0, B_volume, 5, false},
-    {"reverb", T_audio, S_f_reverb, Id::Volume, Type::Toggle, kOpt_reverb, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_reverb, 1, false},
-    {"movieAudio", T_audio, S_f_movieAudio, Id::Volume, Type::Toggle, kOpt_movieAudio, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_movie_audio, 1, false},
-    {"muteBg", T_audio, S_f_muteBg, Id::Volume, Type::Toggle, kOpt_muteBg, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_mute_in_background, 1, false},
-    {"speakers", T_audio, S_f_speakers, Id::Volume, Type::Choice, kOpt_speakers, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"mic", T_audio, S_f_mic, Id::Microphone, Type::Toggle, kOpt_mic, 2, 0, When::Always, S_audioIn, S_nil, true, false, 0, 100, 0, B_none, 1, false},
-    {"micGain", T_audio, S_f_micGain, Id::Waveform, Type::Slider, nullptr, 0, 45, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"level", T_audio, S_f_level, Id::Waveform, Type::Meter, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 12, B_none, 1, false},
-    {"gameLang", T_game, S_f_gameLang, Id::Language, Type::Choice, kOpt_gameLang, 12, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_language, 1, true},
-    {"locale", T_game, S_f_locale, Id::Text, Type::Choice, kOpt_locale, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"graph", T_game, S_f_graph, Id::Chart, Type::Toggle, kOpt_graph, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_show_memory, 1, false},
-    {"skipIntro", T_game, S_f_skipIntro, Id::Text, Type::Toggle, kOpt_skipIntro, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_skip_intro, 1, true},
-    {"size", T_game, S_f_size, Id::Upscale, Type::Future, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"map", T_controls, S_f_map, Id::Controller, Type::Choice, kOpt_map, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"vibration", T_controls, S_f_vibration, Id::Vibration, Type::Slider, nullptr, 0, 70, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"prompts", T_controls, S_f_prompts, Id::Controller, Type::Choice, kOpt_prompts, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"abSwap", T_controls, S_f_abSwap, Id::Controller, Type::Toggle, kOpt_abSwap, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"touchPointer", T_controls, S_f_touchPointer, Id::Controller, Type::Toggle, kOpt_touchPointer, 2, 1, When::Always, S_nil, S_h_touchPointer, false, false, 0, 100, 0, B_touch_pointer, 1, false},
-    {"amiibo_emulation", T_amiibo, S_f_amiibo_emulation, Id::Tag, Type::Toggle, kOpt_amiibo_emulation, 2, 1, When::Always, S_nil, S_emHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"series", T_amiibo, S_f_series, Id::List, Type::Choice, kOpt_series, 3, 0, When::Always, S_nil, S_seriesHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"figure", T_amiibo, S_f_figure, Id::Tag, Type::Dynamic, nullptr, 0, 0, When::Always, S_nil, S_aHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"surprise_me", T_amiibo, S_f_surprise_me, Id::List, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_shuffleHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"random_tag_id", T_amiibo, S_f_random_tag_id, Id::Tag, Type::Toggle, kOpt_random_tag_id, 2, 1, When::Always, S_nil, S_uidHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"touch_when_the_game_asks", T_amiibo, S_f_touch_when_the_game_asks, Id::Controller, Type::Toggle, kOpt_touch_when_the_game_asks, 2, 1, When::Always, S_nil, S_autoHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"touch_remove", T_amiibo, S_f_touch_remove, Id::Tag, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_tapHelp, false, false, 0, 100, 0, B_none, 1, false},
-    {"simulate", T_amiibo, S_f_simulate, Id::Chart, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_searchHelp, false, true, 0, 100, 0, B_none, 1, false},
-    {"modShellJumps", T_mods, S_f_modShellJumps, Id::Mods, Type::Toggle, kOpt_modShellJumps, 2, 0, When::Always, S_g_modsMoves, S_h_modShellJumps, false, false, 0, 100, 0, B_mod_shell_jumps, 1, false},
-    {"modPoundHop", T_mods, S_f_modPoundHop, Id::Mods, Type::Toggle, kOpt_modPoundHop, 2, 0, When::Always, S_nil, S_h_modPoundHop, false, false, 0, 100, 0, B_mod_pound_hop, 1, false},
-    {"modSpinCatch", T_mods, S_f_modSpinCatch, Id::Mods, Type::Toggle, kOpt_modSpinCatch, 2, 0, When::Always, S_nil, S_h_modSpinCatch, false, false, 0, 100, 0, B_mod_spin_catch, 1, false},
-    {"modOnewayLedge", T_mods, S_f_modOnewayLedge, Id::Mods, Type::Toggle, kOpt_modOnewayLedge, 2, 0, When::Always, S_nil, S_h_modOnewayLedge, false, false, 0, 100, 0, B_mod_oneway_ledge, 1, false},
-    {"modFireClimb", T_mods, S_f_modFireClimb, Id::Mods, Type::Toggle, kOpt_modFireClimb, 2, 0, When::Always, S_nil, S_h_modFireClimb, false, false, 0, 100, 0, B_mod_fire_climb, 1, false},
-    {"modMuncher", T_mods, S_f_modMuncher, Id::Mods, Type::Toggle, kOpt_modMuncher, 2, 0, When::Always, S_nil, S_h_modMuncher, false, false, 0, 100, 0, B_mod_muncher, 1, false},
-    {"modOverlapPipes", T_mods, S_f_modOverlapPipes, Id::Mods, Type::Toggle, kOpt_modOverlapPipes, 2, 0, When::Always, S_g_modsEditor, S_h_modOverlapPipes, false, false, 0, 100, 0, B_mod_overlap_pipes, 1, false},
-    {"modLongDown", T_mods, S_f_modLongDown, Id::Mods, Type::Toggle, kOpt_modLongDown, 2, 0, When::Always, S_g_modsLook, S_h_modLongDown, false, false, 0, 100, 0, B_mod_long_down, 1, false},
-    {"modSmwGoal", T_mods, S_f_modSmwGoal, Id::Mods, Type::Toggle, kOpt_modSmwGoal, 2, 1, When::Always, S_nil, S_h_modSmwGoal, false, false, 0, 100, 0, B_mod_smw_goal, 1, false},
-    {"lanky", T_mods, S_f_lanky, Id::Mods, Type::Toggle, kOpt_lanky, 2, 0, When::Always, S_g_modsSmm1, S_h_lanky, false, false, 0, 100, 0, B_mod_lanky, 1, true},
-    {"costumes", T_mods, S_f_costumes, Id::Mods, Type::Toggle, kOpt_costumes, 2, 0, When::Always, S_nil, S_h_costumes, false, false, 0, 100, 0, B_mod_costumes, 1, true},
-    {"titleLetters", T_mods, S_f_titleLetters, Id::Mods, Type::Toggle, kOpt_titleLetters, 2, 0, When::Always, S_nil, S_h_titleLetters, false, false, 0, 100, 0, B_mod_title_letters, 1, false},
-    {"installed", T_mods, S_f_installed, Id::List, Type::ModList, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, true},
-    {"modsCount", T_mods, S_f_modsCount, Id::Mods, Type::Read, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
-    {"order", T_mods, S_f_order, Id::List, Type::Choice, kOpt_order, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_mods_order, 1, false},
-    {"fpsCounter", T_debug, S_f_fpsCounter, Id::Chart, Type::Toggle, kOpt_fpsCounter, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_show_fps, 1, false},
-    {"hudCorner", T_debug, S_f_hudCorner, Id::Display, Type::Choice, kOpt_hudCorner, 4, 0, When::Always, S_nil, S_h_hudCorner, false, false, 0, 100, 0, B_hud_corner, 1, false},
-    {"framePlot", T_debug, S_f_framePlot, Id::Waveform, Type::Toggle, kOpt_framePlot, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, B_none, 1, false},
+    {"output", T_graphics, S_f_output, Id::Display, Type::Choice, kOpt_output, 3, 0, When::Always, S_nil, S_h_output, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_output_res, 1, true},
+    {"internal", T_graphics, S_f_internal, Id::Upscale, Type::Choice, kOpt_internal, 8, 7, When::Always, S_nil, S_h_internal, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_internal_res, 1, false},
+    {"profile", T_graphics, S_f_profile, Id::Controller, Type::Toggle, kOpt_profile, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"upscaler", T_graphics, S_f_upscaler, Id::Upscale, Type::Choice, kOpt_upscaler, 4, 3, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"sharpness", T_graphics, S_f_sharpness, Id::Hdr, Type::Slider, nullptr, 0, 35, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"generation", T_graphics, S_f_generation, Id::Frames, Type::Choice, kOpt_generation, 2, 0, When::Always, S_motion, S_h_generation, true, false, 0, 100, 0, F_count, 0u, 0, "%", B_frame_gen, 1, true},
+    {"fgMethod", T_graphics, S_f_fgMethod, Id::Waveform, Type::Choice, kOpt_fgMethod, 5, 0, When::Enabled, S_nil, S_h_fgMethod, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_frame_gen_by, 1, false},
+    {"multiple", T_graphics, S_f_multiple, Id::Frames, Type::Choice, kOpt_multiple, 7, 0, When::Fixed, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"limit", T_graphics, S_f_limit, Id::Chart, Type::Choice, kOpt_limit, 8, 1, When::Enabled, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"scaleFilter", T_graphics, S_f_scaleFilter, Id::Upscale, Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, S_h_scaleFilter, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_scaling_filter, 1, false},
+    {"crt", T_graphics, S_f_crt, Id::Display, Type::Choice, kOpt_crt, 5, 4, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_crt, 1, false},
+    {"crt_lottes_hardScan", T_graphics, S_f_crt_lottes_hardScan, Id::Display, Type::Slider, nullptr, 0, -8, When::Always, S_nil, S_nil, false, false, -20, 0, 0, F_crt, 1u, 0, "", B_crt_lottes_hardScan, 1, false},
+    {"crt_lottes_hardPix", T_graphics, S_f_crt_lottes_hardPix, Id::Display, Type::Slider, nullptr, 0, -3, When::Always, S_nil, S_nil, false, false, -20, 0, 0, F_crt, 1u, 0, "", B_crt_lottes_hardPix, 1, false},
+    {"crt_lottes_warpX", T_graphics, S_f_crt_lottes_warpX, Id::Display, Type::Slider, nullptr, 0, 31, When::Always, S_nil, S_nil, false, false, 0, 125, 0, F_crt, 1u, 3, "", B_crt_lottes_warpX, 10, false},
+    {"crt_lottes_warpY", T_graphics, S_f_crt_lottes_warpY, Id::Display, Type::Slider, nullptr, 0, 41, When::Always, S_nil, S_nil, false, false, 0, 125, 0, F_crt, 1u, 3, "", B_crt_lottes_warpY, 10, false},
+    {"crt_lottes_maskDark", T_graphics, S_f_crt_lottes_maskDark, Id::Display, Type::Slider, nullptr, 0, 5, When::Always, S_nil, S_nil, false, false, 0, 20, 0, F_crt, 1u, 1, "\xc3""\x97""", B_crt_lottes_maskDark, 1, false},
+    {"crt_lottes_maskLight", T_graphics, S_f_crt_lottes_maskLight, Id::Display, Type::Slider, nullptr, 0, 15, When::Always, S_nil, S_nil, false, false, 0, 20, 0, F_crt, 1u, 1, "\xc3""\x97""", B_crt_lottes_maskLight, 1, false},
+    {"crt_lottes_brightBoost", T_graphics, S_f_crt_lottes_brightBoost, Id::Display, Type::Slider, nullptr, 0, 100, When::Always, S_nil, S_nil, false, false, 0, 200, 0, F_crt, 1u, 2, "\xc3""\x97""", B_crt_lottes_brightBoost, 5, false},
+    {"crt_lottes_bloomAmount", T_graphics, S_f_crt_lottes_bloomAmount, Id::Display, Type::Slider, nullptr, 0, 15, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 1u, 2, "", B_crt_lottes_bloomAmount, 5, false},
+    {"crt_hyllian_SCANLINES", T_graphics, S_f_crt_hyllian_SCANLINES, Id::Display, Type::Slider, nullptr, 0, 72, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 2u, 2, "", B_crt_hyllian_SCANLINES, 2, false},
+    {"crt_hyllian_MASK_INTENSITY", T_graphics, S_f_crt_hyllian_MASK_INTENSITY, Id::Display, Type::Slider, nullptr, 0, 5, When::Always, S_nil, S_nil, false, false, 0, 10, 0, F_crt, 2u, 1, "", B_crt_hyllian_MASK_INTENSITY, 1, false},
+    {"crt_hyllian_BRIGHTBOOST", T_graphics, S_f_crt_hyllian_BRIGHTBOOST, Id::Display, Type::Slider, nullptr, 0, 15, When::Always, S_nil, S_nil, false, false, 0, 20, 0, F_crt, 2u, 1, "\xc3""\x97""", B_crt_hyllian_BRIGHTBOOST, 1, false},
+    {"crt_hyllian_SHARPER", T_graphics, S_f_crt_hyllian_SHARPER, Id::Display, Type::Toggle, kOpt_crt_hyllian_SHARPER, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 2u, 0, "%", B_crt_hyllian_SHARPER, 1, false},
+    {"crt_zfast_BLURSCALEX", T_graphics, S_f_crt_zfast_BLURSCALEX, Id::Display, Type::Slider, nullptr, 0, 30, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 4u, 2, "", B_crt_zfast_BLURSCALEX, 5, false},
+    {"crt_zfast_LOWLUMSCAN", T_graphics, S_f_crt_zfast_LOWLUMSCAN, Id::Display, Type::Slider, nullptr, 0, 60, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 4u, 1, "", B_crt_zfast_LOWLUMSCAN, 5, false},
+    {"crt_zfast_HILUMSCAN", T_graphics, S_f_crt_zfast_HILUMSCAN, Id::Display, Type::Slider, nullptr, 0, 8, When::Always, S_nil, S_nil, false, false, 0, 50, 0, F_crt, 4u, 0, "", B_crt_zfast_HILUMSCAN, 1, false},
+    {"crt_zfast_BRIGHTBOOST", T_graphics, S_f_crt_zfast_BRIGHTBOOST, Id::Display, Type::Slider, nullptr, 0, 125, When::Always, S_nil, S_nil, false, false, 50, 150, 0, F_crt, 4u, 2, "\xc3""\x97""", B_crt_zfast_BRIGHTBOOST, 5, false},
+    {"crt_zfast_MASK_DARK", T_graphics, S_f_crt_zfast_MASK_DARK, Id::Display, Type::Slider, nullptr, 0, 25, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 4u, 2, "", B_crt_zfast_MASK_DARK, 5, false},
+    {"crt_zfast_MASK_FADE", T_graphics, S_f_crt_zfast_MASK_FADE, Id::Display, Type::Slider, nullptr, 0, 80, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 4u, 2, "", B_crt_zfast_MASK_FADE, 5, false},
+    {"crt_scanlines_intensity", T_graphics, S_f_crt_scanlines_intensity, Id::Display, Type::Slider, nullptr, 0, 35, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 8u, 0, "%", B_crt_scanlines_intensity, 5, false},
+    {"crt_restore", T_graphics, S_f_crt_restore, Id::Display, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_crt, 15u, 0, "%", B_crt_restore, 1, false},
+    {"hdrMode", T_graphics, S_f_hdr, Id::Hdr, Type::Choice, kOpt_hdrMode, 3, 0, When::Always, S_g_hdr, S_h_hdr, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_hdr_mode, 1, false},
+    {"hdr_peak_nits", T_graphics, S_f_hdr_peak_nits, Id::Hdr, Type::Slider, nullptr, 0, 1000, When::Always, S_nil, S_nil, false, false, 400, 4000, 0, F_hdrMode, 6u, 0, " nits", B_hdr_peak_nits, 50, false},
+    {"hdr_paper_white_nits", T_graphics, S_f_hdr_paper_white_nits, Id::Hdr, Type::Slider, nullptr, 0, 200, When::Always, S_nil, S_nil, false, false, 80, 300, 0, F_hdrMode, 6u, 0, " nits", B_hdr_paper_white_nits, 5, false},
+    {"hdr_ui_white_nits", T_graphics, S_f_hdr_ui_white_nits, Id::Hdr, Type::Slider, nullptr, 0, 160, When::Always, S_nil, S_nil, false, false, 60, 300, 0, F_hdrMode, 6u, 0, " nits", B_hdr_ui_white_nits, 5, false},
+    {"hdr_calibrate", T_graphics, S_f_hdr_calibrate, Id::Hdr, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_hdrMode, 6u, 0, "%", B_hdr_calibrate, 1, false},
+    {"hdr_restore", T_graphics, S_f_hdr_restore, Id::Hdr, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_hdrMode, 6u, 0, "%", B_hdr_restore, 1, false},
+    {"hdrOutput", T_graphics, S_f_hdrOutput, Id::Hdr, Type::Read, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_hdr_status, 1, false},
+    {"aniso", T_graphics, S_f_aniso, Id::List, Type::Choice, kOpt_aniso, 5, 0, When::Always, S_details, S_h_aniso, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_anisotropy, 1, true},
+    {"volume", T_audio, S_f_volume, Id::Volume, Type::Slider, nullptr, 0, 100, When::Always, S_nil, S_nil, false, false, 0, 200, 0, F_count, 0u, 0, "%", B_volume, 5, false},
+    {"reverb", T_audio, S_f_reverb, Id::Volume, Type::Toggle, kOpt_reverb, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_reverb, 1, false},
+    {"movieAudio", T_audio, S_f_movieAudio, Id::Volume, Type::Toggle, kOpt_movieAudio, 2, 1, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_movie_audio, 1, false},
+    {"muteBg", T_audio, S_f_muteBg, Id::Volume, Type::Toggle, kOpt_muteBg, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mute_in_background, 1, false},
+    {"speakers", T_audio, S_f_speakers, Id::Volume, Type::Choice, kOpt_speakers, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"mic", T_audio, S_f_mic, Id::Microphone, Type::Toggle, kOpt_mic, 2, 0, When::Always, S_audioIn, S_nil, true, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"micGain", T_audio, S_f_micGain, Id::Waveform, Type::Slider, nullptr, 0, 45, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"level", T_audio, S_f_level, Id::Waveform, Type::Meter, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 12, F_count, 0u, 0, "%", B_none, 1, false},
+    {"gameLang", T_game, S_f_gameLang, Id::Language, Type::Choice, kOpt_gameLang, 12, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_language, 1, true},
+    {"locale", T_game, S_f_locale, Id::Text, Type::Choice, kOpt_locale, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"graph", T_game, S_f_graph, Id::Chart, Type::Toggle, kOpt_graph, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_show_memory, 1, false},
+    {"skipIntro", T_game, S_f_skipIntro, Id::Text, Type::Toggle, kOpt_skipIntro, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_skip_intro, 1, true},
+    {"size", T_game, S_f_size, Id::Upscale, Type::Future, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"map", T_controls, S_f_map, Id::Controller, Type::Choice, kOpt_map, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"vibration", T_controls, S_f_vibration, Id::Vibration, Type::Slider, nullptr, 0, 70, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"prompts", T_controls, S_f_prompts, Id::Controller, Type::Choice, kOpt_prompts, 4, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"abSwap", T_controls, S_f_abSwap, Id::Controller, Type::Toggle, kOpt_abSwap, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"touchPointer", T_controls, S_f_touchPointer, Id::Controller, Type::Toggle, kOpt_touchPointer, 2, 1, When::Always, S_nil, S_h_touchPointer, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_touch_pointer, 1, false},
+    {"amiibo_emulation", T_amiibo, S_f_amiibo_emulation, Id::Tag, Type::Toggle, kOpt_amiibo_emulation, 2, 1, When::Always, S_nil, S_emHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"series", T_amiibo, S_f_series, Id::List, Type::Choice, kOpt_series, 3, 0, When::Always, S_nil, S_seriesHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"figure", T_amiibo, S_f_figure, Id::Tag, Type::Dynamic, nullptr, 0, 0, When::Always, S_nil, S_aHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"surprise_me", T_amiibo, S_f_surprise_me, Id::List, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_shuffleHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"random_tag_id", T_amiibo, S_f_random_tag_id, Id::Tag, Type::Toggle, kOpt_random_tag_id, 2, 1, When::Always, S_nil, S_uidHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"touch_when_the_game_asks", T_amiibo, S_f_touch_when_the_game_asks, Id::Controller, Type::Toggle, kOpt_touch_when_the_game_asks, 2, 1, When::Always, S_nil, S_autoHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"touch_remove", T_amiibo, S_f_touch_remove, Id::Tag, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_tapHelp, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"simulate", T_amiibo, S_f_simulate, Id::Chart, Type::Action, nullptr, 0, 0, When::Always, S_nil, S_searchHelp, false, true, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"modShellJumps", T_mods, S_f_modShellJumps, Id::Mods, Type::Toggle, kOpt_modShellJumps, 2, 0, When::Always, S_g_modsMoves, S_h_modShellJumps, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_shell_jumps, 1, false},
+    {"modPoundHop", T_mods, S_f_modPoundHop, Id::Mods, Type::Toggle, kOpt_modPoundHop, 2, 0, When::Always, S_nil, S_h_modPoundHop, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_pound_hop, 1, false},
+    {"modSpinCatch", T_mods, S_f_modSpinCatch, Id::Mods, Type::Toggle, kOpt_modSpinCatch, 2, 0, When::Always, S_nil, S_h_modSpinCatch, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_spin_catch, 1, false},
+    {"modOnewayLedge", T_mods, S_f_modOnewayLedge, Id::Mods, Type::Toggle, kOpt_modOnewayLedge, 2, 0, When::Always, S_nil, S_h_modOnewayLedge, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_oneway_ledge, 1, false},
+    {"modFireClimb", T_mods, S_f_modFireClimb, Id::Mods, Type::Toggle, kOpt_modFireClimb, 2, 0, When::Always, S_nil, S_h_modFireClimb, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_fire_climb, 1, false},
+    {"modMuncher", T_mods, S_f_modMuncher, Id::Mods, Type::Toggle, kOpt_modMuncher, 2, 0, When::Always, S_nil, S_h_modMuncher, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_muncher, 1, false},
+    {"modOverlapPipes", T_mods, S_f_modOverlapPipes, Id::Mods, Type::Toggle, kOpt_modOverlapPipes, 2, 0, When::Always, S_g_modsEditor, S_h_modOverlapPipes, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_overlap_pipes, 1, false},
+    {"modLongDown", T_mods, S_f_modLongDown, Id::Mods, Type::Toggle, kOpt_modLongDown, 2, 0, When::Always, S_g_modsLook, S_h_modLongDown, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_long_down, 1, false},
+    {"modSmwGoal", T_mods, S_f_modSmwGoal, Id::Mods, Type::Toggle, kOpt_modSmwGoal, 2, 1, When::Always, S_nil, S_h_modSmwGoal, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_smw_goal, 1, false},
+    {"lanky", T_mods, S_f_lanky, Id::Mods, Type::Toggle, kOpt_lanky, 2, 0, When::Always, S_g_modsSmm1, S_h_lanky, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_lanky, 1, true},
+    {"costumes", T_mods, S_f_costumes, Id::Mods, Type::Toggle, kOpt_costumes, 2, 0, When::Always, S_nil, S_h_costumes, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_costumes, 1, true},
+    {"titleLetters", T_mods, S_f_titleLetters, Id::Mods, Type::Toggle, kOpt_titleLetters, 2, 0, When::Always, S_nil, S_h_titleLetters, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mod_title_letters, 1, false},
+    {"installed", T_mods, S_f_installed, Id::List, Type::ModList, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, true},
+    {"modsCount", T_mods, S_f_modsCount, Id::Mods, Type::Read, nullptr, 0, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
+    {"order", T_mods, S_f_order, Id::List, Type::Choice, kOpt_order, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_mods_order, 1, false},
+    {"fpsCounter", T_debug, S_f_fpsCounter, Id::Chart, Type::Toggle, kOpt_fpsCounter, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_show_fps, 1, false},
+    {"hudCorner", T_debug, S_f_hudCorner, Id::Display, Type::Choice, kOpt_hudCorner, 4, 0, When::Always, S_nil, S_h_hudCorner, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_hud_corner, 1, false},
+    {"framePlot", T_debug, S_f_framePlot, Id::Waveform, Type::Toggle, kOpt_framePlot, 2, 0, When::Always, S_nil, S_nil, false, false, 0, 100, 0, F_count, 0u, 0, "%", B_none, 1, false},
 };
 
 struct Series { const char *id; Str key; };

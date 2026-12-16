@@ -77,13 +77,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check("B_mods_order" in order and re.search(r"kOpt_order, 2, 0, When::", order), "order: bound, 2 options: %r" % order)
     enum = re.search(r"enum Bind[^{]*\{([^}]*)\}", text)
     names = [x.strip() for x in enum.group(1).split(",")] if enum else []
-    check(names[-16:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
-                          "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
-                          "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
-                          "B_frame_gen_by", "B_hud_corner", "B_touch_pointer", "B_mod_lanky",
-                          "B_mod_costumes", "B_mod_title_letters", "B_anisotropy", "B_scaling_filter",
-                          "B_count"][-16:],
-          "the Bind order: %r" % names[-16:])
+    check(names[10:32] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop",
+                           "B_mod_spin_catch", "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher",
+                           "B_mod_overlap_pipes", "B_mod_long_down", "B_mod_smw_goal", "B_output_res",
+                           "B_internal_res", "B_frame_gen", "B_frame_gen_by", "B_hud_corner", "B_touch_pointer",
+                           "B_mod_lanky", "B_mod_costumes", "B_mod_title_letters", "B_anisotropy", "B_scaling_filter"],
+          "the Bind order: %r" % names[10:32])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
     out = field_line(text, "output")
@@ -160,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         check(want_h in (strings.get("h.aniso") or ""), "%s: h.aniso says what Off does: %r" % (lang, strings.get("h.aniso")))
     # the scaling filter (plan docs/superpowers/plans/2026-12-16-ps5-scale-filter.md, task 1)
-    check(names[31:33] == ["B_scaling_filter", "B_count"], "scaling_filter is bind 31, the last: %r" % names[30:])
+    check(names[31:33] == ["B_scaling_filter", "B_crt"], "scaling_filter is bind 31, CRT is 32: %r" % names[30:])
     sf = field_line(text, "scaleFilter")
     check(", T_graphics, " in sf and re.search(r"Type::Choice, kOpt_scaleFilter, 4, 3, When::Always, S_filters, "
                                                r"S_h_scaleFilter,", sf) is not None
@@ -176,6 +175,48 @@ with tempfile.TemporaryDirectory() as tmp:
         for k in ["h." + fid for fid, _, _ in MODS] + ["modsNone", "modsSummary", "g.modsMoves", "g.modsEditor", "g.modsLook",
                                                      "f.installed", "priority", "alpha"]:
             check(strings.get(k), "%s: %s" % (lang, k))
+
+    check(len(names) == 62 and names[51:53] == ["B_crt_restore", "B_crt_scanlines_intensity"],
+          "Restore keeps bind 51 and the Scanlines adjustment uses bind 52")
+    check(names[53:] == ["B_hdr_mode", "B_hdr_peak_nits", "B_hdr_paper_white_nits", "B_hdr_ui_white_nits", "B_hdr_restore",
+                         "B_hdr_calibrate", "B_hdr_status", "B_hdr_keep", "B_count"],
+          "the HDR binds are 53..60 (runtime/nvn/hdr.h HDR_BIND_*)")
+    check('F_crt, 1u, 3, "", B_crt_lottes_warpX' in field_line(text, "crt_lottes_warpX"),
+          "Lottes-only slider has three decimal places")
+    check('F_crt, 8u, 0, "%", B_crt_scanlines_intensity' in field_line(text, "crt_scanlines_intensity"),
+          "intensity is visible only for Scanlines")
+    check('F_crt, 15u, 0, "%", B_crt_restore' in field_line(text, "crt_restore"),
+          "Restore action is visible for all active profiles")
+    opts = re.search(r"kOpt_crt\[\] = \{\n(.*?)\n\};", text, re.S)
+    check(opts and re.findall(r'^\s*\{"([^"]+)"', opts[1], re.M) ==
+          ["lottes_consumer_tv", "hyllian_fast", "zfast_crt", "scanlines", "off"], "CRT profile order")
+    check(text.find('{"scaleFilter"') < text.find('{"crt"') < text.find('{"hdrMode"'), "CRT between Scale and HDR")
+    # the HDR section (plan docs/superpowers/plans/2026-12-16-ps5-hdr.md): the mode always, its controls with Auto / HDR10
+    check(text.find('{"crt_restore"') < text.find('{"hdrMode"') < text.find('{"hdr_peak_nits"') <
+          text.find('{"hdr_paper_white_nits"') < text.find('{"hdr_ui_white_nits"') < text.find('{"hdr_calibrate"') <
+          text.find('{"hdr_restore"') < text.find('{"hdrOutput"') < text.find('{"aniso"'), "HDR section order")
+    opts = re.search(r"kOpt_hdrMode\[\] = \{\n(.*?)\n\};", text, re.S)
+    check(opts and re.findall(r'^\s*\{"([^"]+)"', opts[1], re.M) == ["off", "auto", "hdr10"], "HDR mode order")
+    check(field_line(text, "hdrMode").endswith("F_count, 0u, 0, \"%\", B_hdr_mode, 1, false},"), "mode always shown, live")
+    for fid, lo, hi, st, init in (("hdr_peak_nits", 400, 4000, 50, 1000), ("hdr_paper_white_nits", 80, 300, 5, 200),
+                                  ("hdr_ui_white_nits", 60, 300, 5, 160)):
+        line = field_line(text, fid)
+        check(("Type::Slider, nullptr, 0, %d," % init) in line and (", %d, %d, 0, F_hdrMode, 6u, 0, \" nits\", B_%s, %d, false}," %
+              (lo, hi, fid, st)) in line, "%s: range, step, unit, visibility: %r" % (fid, line))
+    for fid in ("hdr_calibrate", "hdr_restore"):
+        check(("F_hdrMode, 6u" in field_line(text, fid)) and ("B_" + fid) in field_line(text, fid), fid)
+    check("Type::Read" in field_line(text, "hdrOutput") and "F_count, 0u" in field_line(text, "hdrOutput") and
+          "B_hdr_status" in field_line(text, "hdrOutput"), "current output: read only, always")
+
+    menu = json.loads((src / "data/menu.json").read_text(encoding="utf-8"))
+    restore = next(f for f in menu["fields"] if f["id"] == "crt_restore")
+    restore["showIf"]["options"].append("unknown")
+    (src / "data/menu.json").write_text(json.dumps(menu), encoding="utf-8")
+    bad, _ = run(src, tmp)
+    check(bad.returncode != 0 and "crt_restore: invalid showIf" in bad.stderr,
+          "an invalid visibility option is rejected")
+    restore["showIf"]["options"].pop()
+    (src / "data/menu.json").write_text(json.dumps(menu), encoding="utf-8")
 
     # an unknown bind stops the generator, naming it
     menu = json.loads((src / "data/menu.json").read_text(encoding="utf-8"))

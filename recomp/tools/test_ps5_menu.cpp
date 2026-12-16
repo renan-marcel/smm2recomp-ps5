@@ -8,9 +8,10 @@
 // model's rules in detail: tools/test_ps5_cursor.cpp). From recomp/:
 //   clang -O2 -c runtime/ps5_menu_assets.c -o build/ps5_menu_assets.o
 //   clang -O2 -c runtime/zstd_lib.c -o build/zstd_lib.o
+//   clang -O2 -c runtime/nvn/crt_params.c -o build/crt_params_host.o
 //   clang++ -std=c++17 -O2 -Ithird_party/imgui -DSMM2_PS5_GAME_LAYER=1 tools/test_ps5_menu.cpp -x c++ runtime/ui/ps5_menu.mm -x none \
 //       third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp \
-//       third_party/imgui/imgui_widgets.cpp build/ps5_menu_assets.o build/zstd_lib.o -o build/test_ps5_menu
+//       third_party/imgui/imgui_widgets.cpp build/crt_params_host.o build/ps5_menu_assets.o build/zstd_lib.o -o build/test_ps5_menu
 //   build/test_ps5_menu [output folder]
 #include <math.h>
 #include <stdint.h>
@@ -24,6 +25,7 @@
 #include "../runtime/ui/ps5_menu.h"
 #include "../runtime/platform/ps5/pad_sample.h"
 #include "../runtime/ui/ps5menu/MenuModel.hpp"
+#include "../runtime/nvn/crt_params.h"
 
 extern "C" const unsigned int g_ps5_menu_figures_bytes;  // (runtime/ps5_menu_assets.c)
 static std::vector<unsigned char> g_atlas, g_figures;  // (what the preview gave the "renderer")
@@ -40,10 +42,26 @@ extern "C" uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h) {
 menu_ps5::Model &ps5_menu_model(void);  // runtime/ui/ps5_menu.mm (the tests' way in)
 // runtime/settings.c's bridge, faked: the settings in memory (never the player's file), the saves counted
 namespace data = menu_ps5::data;
-static int g_fake[32], g_fake_saves;
+static int g_fake[data::B_count], g_fake_saves;
 static uint64_t g_fake_mem;
-extern "C" int settings_bind_get(int b) { return b >= 0 && b < 32 ? g_fake[b] : 0; }
-extern "C" void settings_bind_set(int b, int v) { if (b >= 0 && b < 32) g_fake[b] = v; g_fake_saves++; }
+extern "C" int settings_bind_get(int b) { return b >= 0 && b < data::B_count ? g_fake[b] : 0; }
+static int g_keep_answer = -1;  // (the last answer to the HDR confirmation: 1 kept, 0 reverted)
+extern "C" void settings_bind_set(int b, int v) {
+    if (b == data::B_hdr_keep) {  // (as settings.c: an answer ends the wait)
+        g_keep_answer = v, g_fake[b] = 0;
+    } else if (b == data::B_hdr_calibrate) {  // (1 starts the patterns, 2 / 0 end them)
+        g_fake[b] = v == 1 && g_fake[data::B_hdr_status] == 1;
+    } else if (b == CRT_BIND_RESTORE && v == 1) {
+        for (int bind = CRT_BIND_FIRST; bind < data::B_count; ++bind) {
+            const int i = crt_param_index(bind);
+            if (i >= 0 && crt_params[i].profile == g_fake[CRT_BIND_PROFILE])
+                g_fake[bind] = crt_param_to_menu(&crt_params[i], crt_params[i].initial);
+        }
+    } else if (b >= 0 && b < data::B_count) {
+        g_fake[b] = v;
+    }
+    g_fake_saves++;
+}
 // runtime/usermods.c, faked: the player's folders in memory (never the player's mods/)
 extern "C" {
 #include "../runtime/usermods.h"
@@ -246,6 +264,7 @@ int main(int argc, char **argv) {
     CHECK(ps5_menu_preview(), "LARECOMP_PS5_MENU=1 turns the preview on off the PS5");
     g_fake[data::B_volume] = 120, g_fake[data::B_reverb] = 1, g_fake[data::B_movie_audio] = 1;
     g_fake[data::B_internal_res] = 7;  // (100%: the default)
+    g_fake[CRT_BIND_PROFILE] = CRT_OFF;
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = NULL;
@@ -259,6 +278,143 @@ int main(int argc, char **argv) {
     g_font_tex = Tex{fpx, fw, fh};
     CHECK(ps5_menu_missing_glyphs() == 0, "%d characters have no glyph", ps5_menu_missing_glyphs());
 
+    {
+        struct CrtStore : menu_ps5::Store {
+            int load(data::Bind bind) override { return settings_bind_get(bind); }
+            void save(data::Bind bind, int v) override { settings_bind_set(bind, v); }
+        } store;
+        menu_ps5::Model crt;
+        crt.store = &store;
+        crt.set_tab(data::T_graphics);
+        crt.open();
+        CHECK(!crt.visible(data::F_crt_restore), "CRT off hides Restore");
+        int seen = 0;
+        for (int f = 0; f < data::F_count; ++f) {
+            const auto &d = data::kFields[f];
+            const int i = crt_param_index(d.bind);
+            if (i < 0) continue;
+            const auto &p = crt_params[i];
+            CHECK(!strcmp(d.id, p.key) && d.initial == crt_param_to_menu(&p, p.initial),
+                  "CRT key and default: %s", p.key);
+            if (d.type == data::Type::Slider) {
+                // Percentage sliders display a ratio multiplied by 100.
+                const int decimals = p.decimals - (!strcmp(d.unit, "%") ? 2 : 0);
+                CHECK(d.min == p.min && d.max == p.max && d.step == p.step && d.decimals == decimals,
+                      "CRT range, step and decimals: %s", p.key);
+            } else {
+                CHECK(d.type == data::Type::Toggle && d.count == 2 && p.max == 1, "CRT toggle: %s", p.key);
+            }
+            for (int mode = CRT_LOTTES; mode <= CRT_OFF; ++mode) {
+                crt.val[data::F_crt] = (int16_t)mode;
+                CHECK(crt.visible(f) == (mode == p.profile), "CRT visibility: %s; profile %d", p.key, mode);
+            }
+            ++seen;
+        }
+        CHECK(seen == CRT_PARAM_COUNT, "all CRT adjustments are bound");
+        crt.commit(data::F_crt, CRT_LOTTES);
+        crt.activate(data::F_crt_lottes_warpX);
+        const auto track = menu_ps5::slider_geo(crt.g).track();
+        crt.slider_at(track.x + track.w);
+        CHECK(crt.slider == 125, "pointer can select the upper limit between steps");
+        crt.slider_step(-1);
+        CHECK(crt.slider == 120, "stepping from the upper limit returns to the grid");
+        crt.cancel_edit();
+        crt.commit(data::F_crt_lottes_warpX, 71);
+        int before = g_fake_saves;
+        crt.activate(data::F_crt_restore);
+        CHECK(g_fake_saves == before + 1 && crt.val[data::F_crt_lottes_warpX] == 31,
+              "Restore writes once and syncs the menu");
+        char buf[32];
+        const auto &warp = data::kFields[data::F_crt_lottes_warpX];
+        CHECK(!strcmp(menu_ps5::slider_text(warp, 31, ',', buf, sizeof buf), "0,031"), "pt-BR slider decimals");
+        CHECK(!strcmp(menu_ps5::slider_text(warp, 31, '.', buf, sizeof buf), "0.031"), "en-US slider decimals");
+        CHECK(!strcmp(menu_ps5::slider_text(data::kFields[data::F_volume], 120, '.', buf, sizeof buf), "120%"),
+              "existing percent sliders");
+        crt.commit(data::F_crt, CRT_SCANLINES);
+        crt.commit(data::F_crt_scanlines_intensity, 75);
+        crt.activate(data::F_crt_restore);
+        CHECK(crt.val[data::F_crt_scanlines_intensity] == 35 &&
+              crt.val[data::F_crt_lottes_warpX] == 31, "restoring Scanlines only resets its intensity");
+        crt.commit(data::F_crt, CRT_OFF);
+    }
+
+    {   // ---- the HDR section (plan docs/superpowers/plans/2026-12-16-ps5-hdr.md, task 3)
+        struct HdrStore : menu_ps5::Store {
+            int load(data::Bind bind) override { return settings_bind_get(bind); }
+            void save(data::Bind bind, int v) override { settings_bind_set(bind, v); }
+        } store;
+        menu_ps5::Model hm;
+        hm.store = &store;
+        hm.set_tab(data::T_graphics);
+        hm.open();
+        const int controls[] = {data::F_hdr_peak_nits, data::F_hdr_paper_white_nits, data::F_hdr_ui_white_nits,
+                                data::F_hdr_calibrate, data::F_hdr_restore};
+        CHECK(hm.visible(data::F_hdrMode) && hm.visible(data::F_hdrOutput) && !hm.locked(data::F_hdrMode), "mode and output shown");
+        for (int f : controls) CHECK(!hm.visible(f), "HDR off hides %s", data::kFields[f].id);
+        CHECK(hm.hdr_status == 0 && hm.hdr_keep_s == 0 && hm.edit == menu_ps5::Model::Edit::None, "an empty store: SDR, nothing pending");
+        // HDR10 asked on a console without the pixel format: SDR, its reason, the adjustments shown but locked
+        g_fake[data::B_hdr_status] = 2;
+        hm.commit(data::F_hdrMode, 2);
+        hm.advance(0.016f);
+        CHECK(g_fake[data::B_hdr_mode] == 2 && hm.hdr_status == 2, "HDR10 asked, status %d", hm.hdr_status);
+        for (int f : controls) CHECK(hm.visible(f), "HDR10 shows %s", data::kFields[f].id);
+        for (int f : {data::F_hdr_peak_nits, data::F_hdr_paper_white_nits, data::F_hdr_ui_white_nits, data::F_hdr_calibrate})
+            CHECK(hm.locked(f), "SDR locks %s", data::kFields[f].id);
+        CHECK(!hm.locked(data::F_hdr_restore) && !hm.locked(data::F_hdrMode), "the mode and Restore stay usable");
+        hm.activate(data::F_hdr_calibrate);
+        CHECK(hm.edit == menu_ps5::Model::Edit::None && g_fake[data::B_hdr_calibrate] == 0, "no calibration in SDR");
+        // the output changed: the confirmation opens by itself, counts down, and Manter answers 1
+        g_fake[data::B_hdr_status] = 1, g_fake[data::B_hdr_keep] = 15;
+        hm.advance(0.016f);
+        CHECK(hm.edit == menu_ps5::Model::Edit::Keep && hm.hdr_keep_s == 15, "the confirmation opens");
+        for (int f : {data::F_hdr_peak_nits, data::F_hdr_calibrate}) CHECK(!hm.locked(f), "HDR10 unlocks %s", data::kFields[f].id);
+        g_fake[data::B_hdr_keep] = 3;
+        hm.advance(0.016f);
+        CHECK(hm.hdr_keep_s == 3, "the count follows the store: %d", hm.hdr_keep_s);
+        hm.confirm_edit();
+        CHECK(g_keep_answer == 1 && hm.edit == menu_ps5::Model::Edit::None, "Manter: kept");
+        // a second change: the circle reverts, and so does closing the menu
+        g_fake[data::B_hdr_keep] = 15;
+        hm.advance(0.016f);
+        hm.cancel_edit();
+        CHECK(g_keep_answer == 0 && hm.edit == menu_ps5::Model::Edit::None, "Reverter: back");
+        g_fake[data::B_hdr_keep] = 15, g_keep_answer = -1;
+        hm.advance(0.016f);
+        hm.close();
+        CHECK(g_keep_answer == 0, "closing the menu reverts");
+        hm.open();
+        // the wait ends by itself (the 15 s): the dialog goes, the mode reads again
+        g_fake[data::B_hdr_keep] = 15;
+        hm.advance(0.016f);
+        g_fake[data::B_hdr_keep] = 0, g_fake[data::B_hdr_mode] = 0;
+        hm.advance(0.016f);
+        CHECK(hm.edit == menu_ps5::Model::Edit::None && hm.val[data::F_hdrMode] == 0, "timed out: closed, mode read again");
+        g_fake[data::B_hdr_mode] = 2;
+        hm.sync();
+        // the calibration: with HDR10 on; up / down choose, left / right step (50 nits for the peak), circle cancels
+        g_fake[data::B_hdr_peak_nits] = 1000, g_fake[data::B_hdr_paper_white_nits] = 200, g_fake[data::B_hdr_ui_white_nits] = 160;
+        hm.sync();
+        hm.activate(data::F_hdr_calibrate);
+        CHECK(hm.edit == menu_ps5::Model::Edit::Calibrate && hm.cal_sel == 0, "calibration opens");
+        hm.dpad(menu_ps5::pad::Right);
+        CHECK(g_fake[data::B_hdr_peak_nits] == 1050 && hm.val[data::F_hdr_peak_nits] == 1050, "peak +50: %d", g_fake[data::B_hdr_peak_nits]);
+        hm.dpad(menu_ps5::pad::Down);
+        hm.dpad(menu_ps5::pad::Left);
+        CHECK(hm.cal_sel == 1 && g_fake[data::B_hdr_paper_white_nits] == 195, "paper white -5");
+        hm.dpad(menu_ps5::pad::Up), hm.dpad(menu_ps5::pad::Up);
+        CHECK(hm.cal_sel == 2, "up wraps to the UI white");
+        for (int i = 0; i < 100; i++) hm.dpad(menu_ps5::pad::Right);
+        CHECK(g_fake[data::B_hdr_ui_white_nits] == 300, "the UI white stops at 300");
+        hm.cancel_edit();
+        CHECK(hm.edit == menu_ps5::Model::Edit::None && g_fake[data::B_hdr_calibrate] == 0, "circle: cancelled");
+        hm.activate(data::F_hdr_calibrate);
+        hm.confirm_edit();
+        CHECK(hm.edit == menu_ps5::Model::Edit::None && g_fake[data::B_hdr_calibrate] == 0, "cross: saved");
+        hm.close();
+        for (int b : {data::B_hdr_mode, data::B_hdr_status, data::B_hdr_keep, data::B_hdr_calibrate}) g_fake[b] = 0;
+        g_fake[data::B_hdr_peak_nits] = 1000, g_fake[data::B_hdr_paper_white_nits] = 200, g_fake[data::B_hdr_ui_white_nits] = 160;
+    }
+
     // the rule alone
     const int n = ps5_menu_section_count();
     CHECK(n == 7, "seven sections, not %d", n);
@@ -269,6 +425,7 @@ int main(int argc, char **argv) {
     CHECK(ps5_menu_step(3, false, false, false, false) == 3, "nothing pressed: no step");
 
     // through ImGui's key events, as the menu feeds them
+    const int saves_before_browsing = g_fake_saves;
     CHECK(ps5_menu_section() == 0, "starts on Gráficos");
     // the bound fields: the settings' values; the preview's stamped "Prévia", a restart's "Reinicia"; no footer note
     CHECK(ps5_menu_choice(data::F_volume) == 120 && ps5_menu_choice(data::F_reverb) == 1,
@@ -281,7 +438,7 @@ int main(int argc, char **argv) {
     CHECK(ps5_menu_section() == 2 && ps5_menu_drew("Reinicia"), "Jogo: the language restarts");
     CHECK(!ps5_menu_drew("Prévia"), "Jogo: Idioma do menu is real (the menu's own language), no Prévia stamp");
     frame(1920, 1080, true, false), frame(1920, 1080), frame(1920, 1080, true, false), frame(1920, 1080);
-    CHECK(g_fake_saves == 0, "looking saves nothing: %d", g_fake_saves);
+    CHECK(g_fake_saves == saves_before_browsing, "looking saves nothing: %d", g_fake_saves - saves_before_browsing);
     frame(1920, 1080, false, true);
     frame(1920, 1080, false, false);
     CHECK(ps5_menu_section() == 1, "one R1 press: Áudio, at %d", ps5_menu_section());
@@ -311,6 +468,54 @@ int main(int argc, char **argv) {
     // the pictures: every tab at 1080p, Gráficos at 720p, 2160p, ultrawide and a narrow window
     using namespace menu_ps5;
     Model &m = ps5_menu_model();
+    {
+        int selected = m.focus[data::T_graphics];
+        m.commit(data::F_crt, CRT_LOTTES);
+        m.focus[data::T_graphics] = data::F_crt_lottes_warpX;
+        m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("0,031"), "CRT card draws the decimal setting");
+        m.activate(data::F_crt_lottes_warpX);
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("0,031"), "CRT editor draws the decimal setting");
+        m.cancel_edit();
+        m.focus[data::T_graphics] = data::F_crt_restore;
+        m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("Restaurar este perfil") && ps5_menu_drew("Restaurar"), "CRT restore has the correct action label");
+        m.commit(data::F_crt, CRT_SCANLINES);
+        m.focus[data::T_graphics] = data::F_crt_scanlines_intensity;
+        m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("35%"), "Scanlines displays the default intensity as a percentage");
+        m.commit(data::F_crt, CRT_OFF);
+        // the HDR section: the output's reason, the confirmation, the calibration bar
+        g_fake[data::B_hdr_mode] = 2, g_fake[data::B_hdr_status] = 2;
+        m.sync();
+        m.focus[data::T_graphics] = data::F_hdrOutput;
+        m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("Saída atual") && ps5_menu_drew("SDR: formato de pixel HDR10 do VideoOut indisponível"),
+              "Saída atual says why the output is SDR");
+        CHECK(ps5_menu_drew("1000 nits") && ps5_menu_drew("Calibrar") && ps5_menu_drew("Restaurar ajustes de HDR"),
+              "the HDR adjustments in nits, Calibrar, Restaurar");
+        g_fake[data::B_hdr_status] = 1, g_fake[data::B_hdr_keep] = 12;
+        frame(1920, 1080);
+        CHECK(m.edit == Model::Edit::Keep && ps5_menu_drew("Manter esta configuração?") && ps5_menu_drew("Volta à anterior em 12 s") &&
+              ps5_menu_drew("Manter") && ps5_menu_drew("Reverter") && ps5_menu_drew("HDR10 ativo"), "the confirmation dialog");
+        shot(dir, "ps5_menu_hdr_keep", 1920, 1080);
+        m.confirm_edit();
+        m.activate(data::F_hdr_calibrate);
+        frame(1920, 1080);
+        CHECK(m.edit == Model::Edit::Calibrate && ps5_menu_drew("Calibração de HDR") && ps5_menu_drew("Brilho de pico") &&
+              !ps5_menu_drew("Saída atual"), "the calibration bar, the panel hidden");
+        shot(dir, "ps5_menu_hdr_calibration", 1920, 1080);
+        m.cancel_edit();
+        for (int b : {data::B_hdr_mode, data::B_hdr_status, data::B_hdr_keep, data::B_hdr_calibrate}) g_fake[b] = 0;
+        m.sync();
+        m.focus[data::T_graphics] = selected;
+        m.reveal();
+    }
     const char *names[] = {"graficos", "audio", "jogo", "controles", "amiibo", "mods", "depuracao"};
     for (int i = 0; i < n; i++) {
         char name[64];

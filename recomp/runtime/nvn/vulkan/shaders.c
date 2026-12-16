@@ -13,6 +13,8 @@
 #include "pipeline_catalog.h"
 #include "../framegen.h"
 #include "scale_glsl.h"
+#include "crt_glsl.h"
+#include "hdr_glsl.h"
 
 static void *cache_prune(void *arg);
 
@@ -436,6 +438,11 @@ static const char *builtin_src(const char *name, int *stage) {
         *stage = STAGE_FRAGMENT;
         return k_scale_frag;
     }
+    if (!strcmp(name, "crt_lottes.frag")) { *stage = STAGE_FRAGMENT; return k_crt_lottes; }
+    if (!strcmp(name, "crt_hyllian.frag")) { *stage = STAGE_FRAGMENT; return k_crt_hyllian; }
+    if (!strcmp(name, "crt_zfast.frag")) { *stage = STAGE_FRAGMENT; return k_crt_zfast; }
+    if (!strcmp(name, "crt_scanlines.frag")) { *stage = STAGE_FRAGMENT; return k_crt_scanlines; }
+    if (!strcmp(name, "hdr_compose.frag")) { *stage = STAGE_FRAGMENT; return k_hdr_compose_frag; }  // (hdr_glsl.h)
     if (!strcmp(name, "post.vert")) {
         *stage = STAGE_VERTEX;
         return "#version 450\n"

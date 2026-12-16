@@ -1,0 +1,52 @@
+// hdr_compose.frag (runtime/nvn/hdr.h; exec.c vk_hdr_compose): the HDR10 swapchain's only pass. The game layer and the
+// menu layer (both SDR, the window's size, read 1:1) become one BT.2020 PQ image: the game's sRGB-encoded colour at
+// paper white, the menu's premultiplied colour and coverage over it at UI white, nothing above reference white (no
+// highlight expansion), limited to 0..peak. With pattern set, the calibration patterns replace the game layer. The same
+// maths as hdr.c's hdr_compose_ref / hdr_pattern_nits, which tools/test_hdr_gpu.cpp checks it against.
+#pragma once
+
+static const char k_hdr_compose_frag[] =
+    "#version 450\n"
+    "layout(set = 0, binding = 0) uniform sampler2D game;\n"
+    "layout(set = 0, binding = 1) uniform sampler2D ui;\n"
+    "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;  // a: paper, ui, peak (nits), pattern; b.x: has_ui\n"
+    "layout(location = 0) out vec4 o;\n"
+    "const float M1 = 2610.0 / 16384.0, M2 = 2523.0 / 4096.0 * 128.0, C1 = 3424.0 / 4096.0,\n"
+    "            C2 = 2413.0 / 4096.0 * 32.0, C3 = 2392.0 / 4096.0 * 32.0;\n"
+    "float to_linear(float v) {\n"
+    "  v = clamp(v, 0.0, 1.0);\n"
+    "  return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);\n"
+    "}\n"
+    "vec3 to_linear3(vec3 c) { return vec3(to_linear(c.r), to_linear(c.g), to_linear(c.b)); }\n"
+    "float pq(float nits) {\n"
+    "  float p = pow(clamp(nits / 10000.0, 0.0, 1.0), M1);\n"
+    "  return pow((C1 + C2 * p) / (1.0 + C3 * p), M2);\n"
+    "}\n"
+    "float pq_nits(float e) {\n"
+    "  float p = pow(clamp(e, 0.0, 1.0), 1.0 / M2);\n"
+    "  return 10000.0 * pow(max(p - C1, 0.0) / (C2 - C3 * p), 1.0 / M1);\n"
+    "}\n"
+    "float pattern(vec2 uv) {  // hdr.c hdr_pattern_nits\n"
+    "  float u = clamp(uv.x, 0.0, 1.0);\n"
+    "  if (uv.y >= 0.6) return pq_nits(u * pq(pc.a.z));\n"
+    "  if (u < 0.25) return 0.0;\n"
+    "  if (u < 0.5) {\n"
+    "    const float shadows[6] = float[6](0.05, 0.1, 0.25, 0.5, 1.0, 2.0);\n"
+    "    return shadows[clamp(int((u - 0.25) * 24.0), 0, 5)];\n"
+    "  }\n"
+    "  return u < 0.75 ? pc.a.x : pc.a.z;\n"
+    "}\n"
+    "void main() {\n"
+    "  ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "  vec4 m = pc.b.x > 0.5 ? texelFetch(ui, p, 0) : vec4(0.0);\n"
+    "  float a = clamp(m.a, 0.0, 1.0);\n"
+    "  vec3 base = pc.a.w > 0.5 ? vec3(pattern(gl_FragCoord.xy / vec2(textureSize(game, 0))))\n"
+    "                           : to_linear3(texelFetch(game, p, 0).rgb) * pc.a.x;\n"
+    "  vec3 straight = a > 0.0 ? m.rgb / a : vec3(0.0);\n"
+    "  vec3 l = base * (1.0 - a) + to_linear3(straight) * pc.a.y * a;\n"
+    "  vec3 w = vec3(dot(vec3(0.62740389593469903, 0.3292830383778837, 0.043313065687417225), l),\n"
+    "                dot(vec3(0.069097289358232075, 0.91954039507545871, 0.011362315566309178), l),\n"
+    "                dot(vec3(0.01639143887515028, 0.088013307877225749, 0.89559525324762401), l));\n"
+    "  w = clamp(w, vec3(0.0), vec3(pc.a.z));\n"
+    "  o = vec4(pq(w.r), pq(w.g), pq(w.b), 1.0);\n"
+    "}\n";

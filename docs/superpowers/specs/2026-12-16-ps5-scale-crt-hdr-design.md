@@ -6,7 +6,7 @@ Pedido: o "Prompt 04 · Filtro de Escala, HDR10 e Filtro CRT no PS5_Vulkan", tra
 
 Melhorar a imagem final do jogo no PS5 sem mudar o jogo:
 - **Filtro de Escala:** uma ampliação mais nítida que a bilinear (Catmull-Rom, Lanczos);
-- **Filtro CRT:** um visual de TV de tubo, com três perfis reconhecíveis;
+- **Filtro CRT:** um visual de TV de tubo, com três perfis de CRT e um perfil só de linhas de varredura;
 - **HDR10:** saída HDR10 quando a plataforma permitir, sempre com retorno seguro ao SDR.
 
 Tudo pelo menu, trocando ao vivo, salvo no `smm2.ini`.
@@ -63,24 +63,26 @@ O modo pedido e o efetivo ficam separados, e o motivo vai ao log uma vez por mud
 
 ### 2. Filtro CRT
 
-**Opções:** combo `crt` com Desligado, Lottes consumer TV, Hyllian Fast e zfast CRT. A opção "Lottes aperture grille" sai do combo, que fica entre Filtro de Escala e HDR.
-- Salvo em `crt = off|lottes_consumer_tv|hyllian_fast|zfast_crt`; o padrão é `off`.
+**Opções:** combo `crt` na ordem Lottes consumer TV, Hyllian Fast, zfast CRT, Scanlines e Desligado. A opção "Lottes aperture grille" sai do combo, que fica entre Filtro de Escala e HDR.
+- Salvo em `crt = off|lottes_consumer_tv|hyllian_fast|zfast_crt|scanlines`; o padrão é `off`.
 - Vale ao vivo.
 
 **Ajustes do perfil:** só os controles do perfil ativo, mostrados apenas com o CRT ligado, com valor e unidade, mais a ação "Restaurar este perfil".
 - **Valores iniciais** (os do prompt):
   - Lottes: `hardScan` −8, `hardPix` −3, `warpX` 0,031, `warpY` 0,041, `maskDark` 0,5, `maskLight` 1,5, `brightBoost` 1,0, `bloomAmount` 0,15;
   - Hyllian: `SCANLINES` 0,72, `MASK_INTENSITY` 0,50, `BRIGHTBOOST` 1,50, `SHARPER` desligado;
-  - zfast: `BLURSCALEX` 0,30, `LOWLUMSCAN` 6, `HILUMSCAN` 8, `BRIGHTBOOST` 1,25, `MASK_DARK` 0,25, `MASK_FADE` 0,80.
-- **Faixas:** as dos `#pragma parameter` dos shaders, na revisão fixada.
+  - zfast: `BLURSCALEX` 0,30, `LOWLUMSCAN` 6, `HILUMSCAN` 8, `BRIGHTBOOST` 1,25, `MASK_DARK` 0,25, `MASK_FADE` 0,80;
+  - Scanlines: intensidade 35%, de 0 a 100%, com passo de 5 pontos percentuais.
+- **Faixas dos perfis de TV:** as dos `#pragma parameter` dos shaders, na revisão fixada.
 - **Gravação:** cada perfil é salvo à parte (`crt_lottes_hardScan = -8`, ...), como float, de modo que os valores iniciais exatos sobrevivem a um slider com passo maior. Valor não finito ou fora da faixa é recusado ou limitado; perfil desconhecido vale `off`.
 
-**Shaders:** portados de libretro/slang-shaders num commit fixado e registrado.
+**Shaders:** os três perfis de TV são portados de libretro/slang-shaders num commit fixado e registrado. Scanlines usa um shader original.
 - **Licenças e créditos:** Lottes é domínio público, Hyllian é MIT, zfast é GPLv2+, todas compatíveis com a GPLv3 do projeto. Autoria, revisão e alterações vão num `NOTICE` ao lado das fontes.
 - **Perfis:**
   - Lottes: `shadowMask = 1` (máscara de TV comprimida), com feixe, máscara, bloom e curvatura. Fora do tubo fica preto.
   - Hyllian Fast: reconstrução cúbica horizontal, Hermite com `SHARPER`, linhas de varredura e máscara magenta/verde.
   - zfast: `FINEMASK`, um passe só.
+  - Scanlines: escurece os intervalos da grade vertical da origem. Usa amostragem bilinear quando recebe a textura da origem e o resultado do Filtro de Escala quando já ampliado. A intensidade é neutra em 1:1.
 - **Parâmetros:** push constants. O `post_layout` cresce para 128 bytes, o mínimo garantido pelo Vulkan. Mudar um parâmetro não recompila nada.
 
 **Onde:** uma vez por imagem apresentada, depois da Geração de quadros e antes do menu e do HUD do PS5.

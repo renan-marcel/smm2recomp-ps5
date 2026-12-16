@@ -3,7 +3,7 @@
 // runs it - RGBA8 sRGB in, one or two passes (RGBA16F between them), RGBA8 sRGB out - and scale_filter.c's double
 // reference in linear light, the same clamp and encoding. Mean and largest difference in 8-bit levels.
 //   build/test_scale_gpu.exe <post.vert.spv> <scale.frag.spv>   (tools/test_scale_gpu.sh compiles both and runs it)
-#include "fg_test_vk.h"
+#include "test_post_vk.h"
 
 extern "C" {
 #include "scale_filter.h"
@@ -12,19 +12,6 @@ extern "C" {
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
-
-static std::vector<uint32_t> read_spv(const char *path) {
-    std::vector<uint32_t> w;
-    FILE *f = fopen(path, "rb");
-    if (!f) return w;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    w.resize((size_t)n / 4);
-    if (fread(w.data(), 4, w.size(), f) != w.size()) w.clear();
-    fclose(f);
-    return w;
-}
 
 static TImg image_f16(TVk &v, uint32_t w, uint32_t h) {
     TImg im;
@@ -48,102 +35,6 @@ static TImg image_f16(TVk &v, uint32_t w, uint32_t h) {
     return im;
 }
 
-struct Pass {
-    VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
-    VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline pipe[2] = {};  // RGBA8, RGBA16F targets
-    VkDescriptorPool dp = VK_NULL_HANDLE;
-    VkSampler smp = VK_NULL_HANDLE;
-};
-
-static bool make_pass(TVk &v, Pass &p, const std::vector<uint32_t> &vs, const std::vector<uint32_t> &fs) {
-    VkDescriptorSetLayoutBinding b = {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    li.bindingCount = 1, li.pBindings = &b;
-    vkCreateDescriptorSetLayout(v.dev, &li, nullptr, &p.dsl);
-    VkPushConstantRange r = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
-    VkPipelineLayoutCreateInfo pl = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    pl.setLayoutCount = 1, pl.pSetLayouts = &p.dsl, pl.pushConstantRangeCount = 1, pl.pPushConstantRanges = &r;
-    vkCreatePipelineLayout(v.dev, &pl, nullptr, &p.layout);
-    VkShaderModule m[2];
-    const std::vector<uint32_t> *code[2] = {&vs, &fs};
-    for (int i = 0; i < 2; i++) {
-        VkShaderModuleCreateInfo si = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        si.codeSize = code[i]->size() * 4, si.pCode = code[i]->data();
-        if (vkCreateShaderModule(v.dev, &si, nullptr, &m[i]) != VK_SUCCESS) return false;
-    }
-    VkPipelineShaderStageCreateInfo st[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO},
-                                             {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
-    st[0].stage = VK_SHADER_STAGE_VERTEX_BIT, st[0].module = m[0], st[0].pName = "main";
-    st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT, st[1].module = m[1], st[1].pName = "main";
-    VkPipelineVertexInputStateCreateInfo vi = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-    ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-    vp.viewportCount = 1, vp.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo rs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-    rs.polygonMode = VK_POLYGON_MODE_FILL, rs.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo ms = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineColorBlendAttachmentState cba = {};
-    cba.colorWriteMask = 0xF;
-    VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-    cb.attachmentCount = 1, cb.pAttachments = &cba;
-    VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dy = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-    dy.dynamicStateCount = 2, dy.pDynamicStates = dyn;
-    VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-    VkFormat fmts[2] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT};
-    for (int i = 0; i < 2; i++) {
-        VkPipelineRenderingCreateInfo ri = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
-        ri.colorAttachmentCount = 1, ri.pColorAttachmentFormats = &fmts[i];
-        VkGraphicsPipelineCreateInfo pi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        pi.pNext = &ri, pi.stageCount = 2, pi.pStages = st, pi.pVertexInputState = &vi, pi.pInputAssemblyState = &ia;
-        pi.pViewportState = &vp, pi.pRasterizationState = &rs, pi.pMultisampleState = &ms, pi.pDepthStencilState = &ds;
-        pi.pColorBlendState = &cb, pi.pDynamicState = &dy, pi.layout = p.layout;
-        if (vkCreateGraphicsPipelines(v.dev, VK_NULL_HANDLE, 1, &pi, nullptr, &p.pipe[i]) != VK_SUCCESS) return false;
-    }
-    VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64};
-    VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    dpi.maxSets = 64, dpi.poolSizeCount = 1, dpi.pPoolSizes = &ps;
-    vkCreateDescriptorPool(v.dev, &dpi, nullptr, &p.dp);
-    VkSamplerCreateInfo sci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    vkCreateSampler(v.dev, &sci, nullptr, &p.smp);
-    return true;
-}
-
-// one pass: src -> dst (dst f16: the RGBA16F pipeline), push constants pc
-static void run_pass(TVk &v, Pass &p, TImg &src, TImg &dst, bool f16, const float pc[8]) {
-    VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    ai.descriptorPool = p.dp, ai.descriptorSetCount = 1, ai.pSetLayouts = &p.dsl;
-    VkDescriptorSet set;
-    vkAllocateDescriptorSets(v.dev, &ai, &set);
-    VkDescriptorImageInfo ii = {p.smp, src.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    w.dstSet = set, w.descriptorCount = 1, w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, w.pImageInfo = &ii;
-    vkUpdateDescriptorSets(v.dev, 1, &w, 0, nullptr);
-    VkCommandBuffer cb = tvk_begin(v);
-    tvk_barrier(cb, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    tvk_barrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    VkRenderingAttachmentInfo ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-    ca.imageView = dst.view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO};
-    ri.renderArea = {{0, 0}, {dst.w, dst.h}}, ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
-    vkCmdBeginRendering(cb, &ri);
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p.pipe[f16]);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p.layout, 0, 1, &set, 0, nullptr);
-    VkViewport vp = {0, 0, (float)dst.w, (float)dst.h, 0, 1};
-    VkRect2D sc = {{0, 0}, {dst.w, dst.h}};
-    vkCmdSetViewport(cb, 0, 1, &vp);
-    vkCmdSetScissor(cb, 0, 1, &sc);
-    vkCmdPushConstants(cb, p.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc);
-    vkCmdDraw(cb, 3, 1, 0, 0);
-    vkCmdEndRendering(cb);
-    tvk_submit(v);
-}
-
 static double lin(uint8_t v8) {
     double c = v8 / 255.0;
     return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
@@ -154,7 +45,7 @@ static double srgb(double c) {
 }
 
 // GPU result of scaling `in` (sw x sh RGBA8) to dw x dh with exec.c's passes, and the CPU reference
-static std::vector<uint8_t> compare(TVk &v, Pass &p, const char *name, int mode, const std::vector<uint8_t> &in, uint32_t sw,
+static std::vector<uint8_t> compare(TVk &v, TestPost &p, const char *name, int mode, const std::vector<uint8_t> &in, uint32_t sw,
                                     uint32_t sh, uint32_t dw, uint32_t dh) {
     ScaleDecision d = scale_decide(mode, sw, sh, dw, dh);
     if (!d.kernel) { CHECK(false, "%s: no kernel (%s)", name, d.reason); return {}; }
@@ -208,7 +99,7 @@ int main(int argc, char **argv) {
     TVk v;
     if (!tvk_open(v)) { printf("skipped: no Vulkan device\n"); return 0; }
     printf("gpu: %s\n", v.name);
-    Pass p;
+    TestPost p;
     if (!make_pass(v, p, vs, fs)) { printf("FAIL: the pipeline\n"); return 1; }
     // test pictures: the textured scene, a hard black/white edge with one-pixel lines, a gradient
     std::vector<uint8_t> scene = tscene(160, 90, 0, 0), edge(96 * 64 * 4), grad(7 * 5 * 4);
@@ -240,6 +131,7 @@ int main(int argc, char **argv) {
     compare(v, p, "edge catmull-rom x only", SCALE_FILTER_CATMULL_ROM, edge, 96, 64, 150, 64);
     compare(v, p, "gradient lanczos odd 7x5->19x11", SCALE_FILTER_LANCZOS, grad, 7, 5, 19, 11);
     compare(v, p, "gradient catmull-rom y only", SCALE_FILTER_CATMULL_ROM, grad, 7, 5, 7, 12);
+    free_pass(v, p);
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }

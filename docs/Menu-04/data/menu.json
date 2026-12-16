@@ -171,24 +171,6 @@
     },
     {
       "page": "graphics",
-      "id": "hdr",
-      "label": "f.hdr",
-      "icon": "Hdr",
-      "type": "toggle",
-      "initial": "on",
-      "options": [
-        {
-          "id": "off",
-          "key": "off"
-        },
-        {
-          "id": "on",
-          "key": "on"
-        }
-      ]
-    },
-    {
-      "page": "graphics",
       "id": "generation",
       "label": "f.generation",
       "icon": "Frames",
@@ -362,26 +344,579 @@
       "initial": "off",
       "options": [
         {
-          "id": "Lottes aperture grille",
-          "key": "o.Lottes aperture grille"
-        },
-        {
-          "id": "Lottes consumer TV",
+          "id": "lottes_consumer_tv",
           "key": "o.Lottes consumer TV"
         },
         {
-          "id": "Hyllian Fast",
+          "id": "hyllian_fast",
           "key": "o.Hyllian Fast"
         },
         {
-          "id": "zfast CRT",
+          "id": "zfast_crt",
           "key": "o.zfast CRT"
+        },
+        {
+          "id": "scanlines",
+          "key": "o.scanlines"
         },
         {
           "id": "off",
           "key": "off"
         }
-      ]
+      ],
+      "bind": "crt"
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_hardScan",
+      "label": "f.crt_lottes_hardScan",
+      "icon": "Display",
+      "type": "slider",
+      "initial": -8,
+      "options": [],
+      "min": -20,
+      "max": 0,
+      "step": 1,
+      "decimals": 0,
+      "unit": "",
+      "bind": "crt_lottes_hardScan",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_hardPix",
+      "label": "f.crt_lottes_hardPix",
+      "icon": "Display",
+      "type": "slider",
+      "initial": -3,
+      "options": [],
+      "min": -20,
+      "max": 0,
+      "step": 1,
+      "decimals": 0,
+      "unit": "",
+      "bind": "crt_lottes_hardPix",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_warpX",
+      "label": "f.crt_lottes_warpX",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 31,
+      "options": [],
+      "min": 0,
+      "max": 125,
+      "step": 10,
+      "decimals": 3,
+      "unit": "",
+      "bind": "crt_lottes_warpX",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_warpY",
+      "label": "f.crt_lottes_warpY",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 41,
+      "options": [],
+      "min": 0,
+      "max": 125,
+      "step": 10,
+      "decimals": 3,
+      "unit": "",
+      "bind": "crt_lottes_warpY",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_maskDark",
+      "label": "f.crt_lottes_maskDark",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 5,
+      "options": [],
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "decimals": 1,
+      "unit": "×",
+      "bind": "crt_lottes_maskDark",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_maskLight",
+      "label": "f.crt_lottes_maskLight",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 15,
+      "options": [],
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "decimals": 1,
+      "unit": "×",
+      "bind": "crt_lottes_maskLight",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_brightBoost",
+      "label": "f.crt_lottes_brightBoost",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 100,
+      "options": [],
+      "min": 0,
+      "max": 200,
+      "step": 5,
+      "decimals": 2,
+      "unit": "×",
+      "bind": "crt_lottes_brightBoost",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_lottes_bloomAmount",
+      "label": "f.crt_lottes_bloomAmount",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 15,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "decimals": 2,
+      "unit": "",
+      "bind": "crt_lottes_bloomAmount",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_hyllian_SCANLINES",
+      "label": "f.crt_hyllian_SCANLINES",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 72,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 2,
+      "decimals": 2,
+      "unit": "",
+      "bind": "crt_hyllian_SCANLINES",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "hyllian_fast"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_hyllian_MASK_INTENSITY",
+      "label": "f.crt_hyllian_MASK_INTENSITY",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 5,
+      "options": [],
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "decimals": 1,
+      "unit": "",
+      "bind": "crt_hyllian_MASK_INTENSITY",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "hyllian_fast"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_hyllian_BRIGHTBOOST",
+      "label": "f.crt_hyllian_BRIGHTBOOST",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 15,
+      "options": [],
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "decimals": 1,
+      "unit": "×",
+      "bind": "crt_hyllian_BRIGHTBOOST",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "hyllian_fast"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_hyllian_SHARPER",
+      "label": "f.crt_hyllian_SHARPER",
+      "icon": "Display",
+      "type": "toggle",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "on",
+          "key": "on"
+        }
+      ],
+      "bind": "crt_hyllian_SHARPER",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "hyllian_fast"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_BLURSCALEX",
+      "label": "f.crt_zfast_BLURSCALEX",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 30,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "decimals": 2,
+      "unit": "",
+      "bind": "crt_zfast_BLURSCALEX",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_LOWLUMSCAN",
+      "label": "f.crt_zfast_LOWLUMSCAN",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 60,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "decimals": 1,
+      "unit": "",
+      "bind": "crt_zfast_LOWLUMSCAN",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_HILUMSCAN",
+      "label": "f.crt_zfast_HILUMSCAN",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 8,
+      "options": [],
+      "min": 0,
+      "max": 50,
+      "step": 1,
+      "decimals": 0,
+      "unit": "",
+      "bind": "crt_zfast_HILUMSCAN",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_BRIGHTBOOST",
+      "label": "f.crt_zfast_BRIGHTBOOST",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 125,
+      "options": [],
+      "min": 50,
+      "max": 150,
+      "step": 5,
+      "decimals": 2,
+      "unit": "×",
+      "bind": "crt_zfast_BRIGHTBOOST",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_MASK_DARK",
+      "label": "f.crt_zfast_MASK_DARK",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 25,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "decimals": 2,
+      "unit": "",
+      "bind": "crt_zfast_MASK_DARK",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_zfast_MASK_FADE",
+      "label": "f.crt_zfast_MASK_FADE",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 80,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "decimals": 2,
+      "unit": "",
+      "bind": "crt_zfast_MASK_FADE",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "zfast_crt"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_scanlines_intensity",
+      "label": "f.crt_scanlines_intensity",
+      "icon": "Display",
+      "type": "slider",
+      "initial": 35,
+      "options": [],
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "bind": "crt_scanlines_intensity",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "scanlines"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "crt_restore",
+      "label": "f.crt_restore",
+      "icon": "Display",
+      "type": "action",
+      "options": [],
+      "bind": "crt_restore",
+      "showIf": {
+        "field": "crt",
+        "options": [
+          "lottes_consumer_tv",
+          "hyllian_fast",
+          "zfast_crt",
+          "scanlines"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdrMode",
+      "label": "f.hdr",
+      "icon": "Hdr",
+      "type": "choice",
+      "initial": "off",
+      "options": [
+        {
+          "id": "off",
+          "key": "off"
+        },
+        {
+          "id": "auto",
+          "key": "o.Auto"
+        },
+        {
+          "id": "hdr10",
+          "key": "o.HDR10"
+        }
+      ],
+      "group": "g.hdr",
+      "bind": "hdr_mode",
+      "help": "h.hdr"
+    },
+    {
+      "page": "graphics",
+      "id": "hdr_peak_nits",
+      "label": "f.hdr_peak_nits",
+      "icon": "Hdr",
+      "type": "slider",
+      "initial": 1000,
+      "options": [],
+      "min": 400,
+      "max": 4000,
+      "step": 50,
+      "decimals": 0,
+      "unit": " nits",
+      "bind": "hdr_peak_nits",
+      "showIf": {
+        "field": "hdrMode",
+        "options": [
+          "auto",
+          "hdr10"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdr_paper_white_nits",
+      "label": "f.hdr_paper_white_nits",
+      "icon": "Hdr",
+      "type": "slider",
+      "initial": 200,
+      "options": [],
+      "min": 80,
+      "max": 300,
+      "step": 5,
+      "decimals": 0,
+      "unit": " nits",
+      "bind": "hdr_paper_white_nits",
+      "showIf": {
+        "field": "hdrMode",
+        "options": [
+          "auto",
+          "hdr10"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdr_ui_white_nits",
+      "label": "f.hdr_ui_white_nits",
+      "icon": "Hdr",
+      "type": "slider",
+      "initial": 160,
+      "options": [],
+      "min": 60,
+      "max": 300,
+      "step": 5,
+      "decimals": 0,
+      "unit": " nits",
+      "bind": "hdr_ui_white_nits",
+      "showIf": {
+        "field": "hdrMode",
+        "options": [
+          "auto",
+          "hdr10"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdr_calibrate",
+      "label": "f.hdr_calibrate",
+      "icon": "Hdr",
+      "type": "action",
+      "options": [],
+      "bind": "hdr_calibrate",
+      "showIf": {
+        "field": "hdrMode",
+        "options": [
+          "auto",
+          "hdr10"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdr_restore",
+      "label": "f.hdr_restore",
+      "icon": "Hdr",
+      "type": "action",
+      "options": [],
+      "bind": "hdr_restore",
+      "showIf": {
+        "field": "hdrMode",
+        "options": [
+          "auto",
+          "hdr10"
+        ]
+      }
+    },
+    {
+      "page": "graphics",
+      "id": "hdrOutput",
+      "label": "f.hdrOutput",
+      "icon": "Hdr",
+      "type": "read",
+      "options": [],
+      "bind": "hdr_status"
     },
     {
       "page": "graphics",

@@ -74,6 +74,9 @@ cp "$vulkan/sce_sys/pic0.dds" "$app/sce_sys/pic0.dds"
 cp "$vulkan/sce_sys/pic1.dds" "$app/sce_sys/pic1.dds"
 (cd "$vulkan/runtime" && sha256sum --check --strict --quiet libc.prx.sha256)
 cp "$vulkan/runtime/libc.prx" "$app/sce_module/libc.prx"
+mkdir -p "$app/licenses"
+cp "$root/runtime/nvn/vulkan/crt/NOTICE" "$app/licenses/CRT-NOTICE.txt"
+cp "$root/../LICENSE" "$app/licenses/GPL-3.0.txt"
 cp -aL "$root/work/private/smm2/extracted" "$app/extracted"
 "$native_tool" self --inspect --file "$app/eboot.bin" > "$work/eboot-inspect.txt"
 "$native_tool" self --inspect --file "$app/sce_module/libc.prx" > /dev/null

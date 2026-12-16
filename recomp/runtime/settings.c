@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <ctype.h>
 
 #include "hle.h"
 #include "input_bind.h"
@@ -44,6 +45,9 @@ Settings g_settings = {
 #else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
 #endif
+    .crt = CRT_OFF,
+    .hdr_mode = HDR_OFF,
+    .hdr_values = {1000, 200, 160},  // (hdr_ranges' initial values)
     .frame_gen = FRAMEGEN_OFF,
     .frame_gen_by = FG_BY_BUILTIN,
 };
@@ -103,6 +107,7 @@ void settings_load(void) {
     static bool loaded;
     if (loaded) return;
     loaded = true;
+    for (int i = 0; i < CRT_OFF; ++i) crt_reset(g_settings.crt_values, (CrtProfile)i);
     FILE *f = fopen(SETTINGS_FILE, "r");
     if (!f) return;
     char line[256];
@@ -110,13 +115,44 @@ void settings_load(void) {
     while (fgets(line, sizeof line, f)) {
         char key[64];
         char val[128];
-        if (sscanf(line, " %63[^= ] = %127[^\n]", key, val) < 1) continue;
+        int fields = sscanf(line, " %63[^= ] = %127[^\n]", key, val);
+        if (fields < 1) continue;
+        if (fields < 2) val[0] = 0;
         if (!strcmp(key, "rando_seed")) {
             if (sscanf(line, " %63[^= ] = %127[^\n]", key, val) != 2) val[0] = 0;
             strlcpy(g_settings.rando_seed, val, sizeof g_settings.rando_seed);
             continue;
         }
-        if (!strcmp(key, "aspect")) g_settings.aspect = !strcmp(val, "original") ? ASPECT_ORIGINAL : ASPECT_UNLOCKED;
+        if (!strcmp(key, "hdr_mode")) {
+            size_t n = strlen(val);
+            while (n && isspace((unsigned char)val[n - 1])) val[--n] = 0;
+            g_settings.hdr_mode = hdr_mode_parse(val);
+            continue;
+        }
+        if (!strcmp(key, "hdr_videoout_pixel_format")) { g_settings.hdr_pixel_format = hdr_pixel_format_parse(val); continue; }
+        if (!strcmp(key, "hdr_videoout_layout")) { g_settings.hdr_layout = hdr_layout_parse(val); continue; }
+        {
+            int h = -1;
+            for (int i = 0; i < HDR_VALUE_COUNT; i++) if (!strcmp(key, hdr_ranges[i].key)) h = i;
+            if (h >= 0) { g_settings.hdr_values[h] = hdr_value_parse(h, val); continue; }  // (one bad value: its default only)
+        }
+        if (!strcmp(key, "crt")) {
+            size_t n = strlen(val);
+            while (n && isspace((unsigned char)val[n - 1])) val[--n] = 0;
+            g_settings.crt = crt_profile_parse(val);
+        } else if (!strncmp(key, "crt_", 4)) {
+            for (int i = 0; i < CRT_PARAM_COUNT; ++i) {
+                const CrtParam *param = &crt_params[i];
+                if (strcmp(key, param->key)) continue;
+                char *end;
+                float value = strtof(val, &end);
+                bool parsed = end != val;
+                while (isspace((unsigned char)*end)) ++end;
+                g_settings.crt_values[i] = crt_param_clamp(param, parsed && !*end ? value : param->initial);
+                break;
+            }
+        }
+        else if (!strcmp(key, "aspect")) g_settings.aspect = !strcmp(val, "original") ? ASPECT_ORIGINAL : ASPECT_UNLOCKED;
         else if (!strcmp(key, "fullscreen")) g_settings.fullscreen = atoi(val) != 0;
         else if (!strcmp(key, "volume")) g_settings.volume = (float)atof(val);
         else if (!strcmp(key, "reverb")) g_settings.reverb = atoi(val) != 0;
@@ -238,6 +274,14 @@ void settings_save(void) {
     fprintf(f, "show_memory = %d\n", g_settings.show_memory);
     fprintf(f, "ahead_fast = %d\n", g_settings.ahead_fast);
     fprintf(f, "theme = %s\n", g_theme_names[g_settings.theme >= 0 && g_settings.theme < N_THEMES ? g_settings.theme : THEME_DEFAULT]);
+    fprintf(f, "hdr_mode = %s\n", hdr_mode_key((HdrMode)g_settings.hdr_mode));
+    for (int i = 0; i < HDR_VALUE_COUNT; i++) fprintf(f, "%s = %d\n", hdr_ranges[i].key, g_settings.hdr_values[i]);
+    if (g_settings.hdr_pixel_format) fprintf(f, "hdr_videoout_pixel_format = 0x%llx\n", (unsigned long long)g_settings.hdr_pixel_format);
+    else fprintf(f, "hdr_videoout_pixel_format = \n");
+    fprintf(f, "hdr_videoout_layout = %s\n", hdr_layout_key(g_settings.hdr_layout));
+    fprintf(f, "crt = %s\n", crt_profile_key(g_settings.crt));
+    for (int i = 0; i < CRT_PARAM_COUNT; ++i)
+        fprintf(f, "%s = %g\n", crt_params[i].key, g_settings.crt_values[i]);
     fprintf(f, "upscaler = %s\n", g_settings.upscaler == UPSCALE_METALFX ? "metalfx" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" : "bilinear");
     fprintf(f, "frame_gen = %s\n", g_settings.frame_gen == FRAMEGEN_120 ? "120" : g_settings.frame_gen == FRAMEGEN_REPLAY ? "replay" : "off");
     fprintf(f, "frame_gen_by = %s\n", fg_by_key(g_settings.frame_gen_by));
@@ -296,9 +340,110 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 static const int k_internal[] = {RES_P33, RES_Q50, RES_P58, RES_P67, RES_Q75, RES_P83, RES_P92, RES_MATCH};
 enum { N_INTERNAL = sizeof k_internal / sizeof k_internal[0] };
 int settings_internal_mode(int index) { return k_internal[clampi(index, 0, N_INTERNAL - 1)]; }
+// ---- HDR10 (settings.h settings_hdr_*): the confirmation, the platform's offer, the calibration
+static HdrConfirm g_hdr;
+static bool g_hdr_ready;
+static HdrCaps g_hdr_caps;
+static bool g_hdr_calibrating;
+static int g_hdr_backup[HDR_VALUE_COUNT];
+static HdrConfirm *hdr_state(void) {
+    if (!g_hdr_ready) g_hdr_ready = true, hdr_confirm_init(&g_hdr, (HdrMode)g_settings.hdr_mode);
+    return &g_hdr;
+}
+HdrMode settings_hdr_live(void) { return hdr_state()->live; }
+HdrReason settings_hdr_reason(void) {
+    HdrCaps c = g_hdr_caps;
+    c.pixel_format = g_settings.hdr_pixel_format;  // (the key, whatever the last swapchain saw)
+    return hdr_decide(hdr_state()->live, &c);
+}
+static void hdr_calibration_end(bool keep) {
+    if (!g_hdr_calibrating) return;
+    g_hdr_calibrating = false;
+    if (!keep) memcpy(g_settings.hdr_values, g_hdr_backup, sizeof g_hdr_backup);
+    settings_save();
+}
+void settings_hdr_caps(const HdrCaps *caps) {
+    g_hdr_caps = *caps;
+    HdrConfirm *c = hdr_state();
+    if (caps->failed && c->pending) {
+        hdr_confirm_resolve(c, false);
+        LOG("[hdr] the HDR10 output was refused: back to %s\n", hdr_mode_key(c->live));
+    }
+    if (settings_hdr_reason() != HDR_R_ACTIVE) hdr_calibration_end(false);
+}
+void settings_hdr_tick(uint64_t now_ns) {
+    HdrConfirm *c = hdr_state();
+    if (hdr_confirm_tick(c, now_ns)) LOG("[hdr] not confirmed in 15 s: back to %s\n", hdr_mode_key(c->live));
+    if (g_hdr_calibrating && settings_hdr_reason() != HDR_R_ACTIVE) hdr_calibration_end(false);
+}
+bool settings_hdr_calibrating(void) { return g_hdr_calibrating; }
+static bool hdr_wants_output(HdrMode m) {
+    HdrCaps c = g_hdr_caps;
+    c.pixel_format = g_settings.hdr_pixel_format;
+    c.failed = false;  // (a new request tries again)
+    return hdr_decide(m, &c) == HDR_R_ACTIVE;
+}
+static void hdr_bind_set(int bind, int v) {
+    HdrConfirm *c = hdr_state();
+    switch (bind) {
+    case HDR_BIND_MODE: {
+        HdrMode m = (HdrMode)(v < 0 ? 0 : v >= HDR_MODE_COUNT ? HDR_MODE_COUNT - 1 : v);
+        bool changes = hdr_wants_output(m) != hdr_wants_output(c->live);
+        if (hdr_wants_output(m)) g_hdr_caps.failed = false;
+        bool saved = hdr_confirm_request(c, m, changes, plat_now_ns());
+        LOG("[hdr] mode %s (%s)\n", hdr_mode_key(m), saved ? "saved" : c->pending ? "awaiting confirmation" : "unchanged");
+        if (saved) g_settings.hdr_mode = c->saved, settings_save();
+        if (!hdr_wants_output(c->live)) hdr_calibration_end(false);
+        return;
+    }
+    case HDR_BIND_PEAK: case HDR_BIND_PAPER: case HDR_BIND_UI:
+        g_settings.hdr_values[bind - HDR_BIND_PEAK] = hdr_value_clamp(bind - HDR_BIND_PEAK, v);
+        break;
+    case HDR_BIND_RESTORE:
+        if (v != 1) return;
+        for (int i = 0; i < HDR_VALUE_COUNT; i++) g_settings.hdr_values[i] = hdr_ranges[i].initial;
+        break;
+    case HDR_BIND_CALIBRATE:
+        if (v == 1) {
+            if (g_hdr_calibrating || settings_hdr_reason() != HDR_R_ACTIVE) return;
+            memcpy(g_hdr_backup, g_settings.hdr_values, sizeof g_hdr_backup);
+            g_hdr_calibrating = true;
+            LOG("[hdr] calibration\n");
+        } else {
+            hdr_calibration_end(v == 2);
+        }
+        return;
+    case HDR_BIND_KEEP:
+        if (!c->pending) return;
+        hdr_confirm_resolve(c, v == 1);
+        LOG("[hdr] %s %s\n", v == 1 ? "kept" : "back to", hdr_mode_key(c->live));
+        if (v == 1) g_settings.hdr_mode = c->saved;
+        else return;
+        break;
+    default: return;
+    }
+    settings_save();
+}
+static int hdr_bind_get(int bind) {
+    switch (bind) {
+    case HDR_BIND_MODE: return hdr_state()->live;
+    case HDR_BIND_PEAK: case HDR_BIND_PAPER: case HDR_BIND_UI: return g_settings.hdr_values[bind - HDR_BIND_PEAK];
+    case HDR_BIND_CALIBRATE: return g_hdr_calibrating;
+    case HDR_BIND_STATUS: return settings_hdr_reason();
+    case HDR_BIND_KEEP: { int s = hdr_confirm_seconds(hdr_state(), plat_now_ns()); return s < 0 ? 0 : s; }  // (0: none)
+    default: return 0;
+    }
+}
+
 int settings_bind_get(int bind) {
     Settings *s = &g_settings;
+    if (bind >= HDR_BIND_MODE && bind <= HDR_BIND_KEEP) return hdr_bind_get(bind);
+    const int i = crt_param_index(bind);
+    if (i >= 0) {
+        return crt_param_to_menu(&crt_params[i], s->crt_values[i]);
+    }
     switch (bind) {
+    case CRT_BIND_PROFILE: return s->crt;
     case 1: return (int)lroundf(s->volume * 100);
     case 2: return s->reverb;
     case 3: return s->movie_audio;
@@ -332,7 +477,19 @@ int settings_bind_get(int bind) {
 }
 void settings_bind_set(int bind, int v) {
     Settings *s = &g_settings;
+    if (bind >= HDR_BIND_MODE && bind <= HDR_BIND_KEEP) { hdr_bind_set(bind, v); return; }
+    const int i = crt_param_index(bind);
+    if (i >= 0) {
+        s->crt_values[i] = crt_param_from_menu(&crt_params[i], v);
+        settings_save();
+        return;
+    }
     switch (bind) {
+    case CRT_BIND_PROFILE: s->crt = (CrtProfile)clampi(v, CRT_LOTTES, CRT_OFF); break;
+    case CRT_BIND_RESTORE:
+        if (v != 1 || s->crt == CRT_OFF) return;
+        crt_reset(s->crt_values, s->crt);
+        break;
     case 1: s->volume = clampi(v, 0, 200) / 100.0f; break;
     case 2: s->reverb = v != 0; break;
     case 3: s->movie_audio = v != 0; break;
