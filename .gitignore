@@ -8,6 +8,15 @@
 *.nso
 *.rpx
 *.rpl
+*.wua
+# Nintendo 3DS (Super Mario Maker for Nintendo 3DS): cartridge images, installables and their partitions
+*.3ds
+*.cci
+*.cia
+*.cxi
+*.cfa
+# the local ROMs folder (the .nsp, .3ds and any extracted Wii U dump - meta/, content/, code/ - put there)
+/Rom/
 *keys*.txt
 *.keys
 prod.keys
