@@ -1,8 +1,9 @@
 # Mods do SMM1 (Wii U) no PS5 — design
 
 **Pedido do dono:** "Pode preparar e enviar os mods baseados no smm1 do wiiu e os envie para o ps5". Na conversa, o dono
-escolheu "todos os mods possíveis" e, para tocar no jogo, a opção 1: o touchpad do DualSense vira a tela de toque do
-Switch no jogo inteiro.
+escolheu "todos os mods possíveis" e, para tocar no jogo, a opção 1: tocar no jogo inteiro. Depois pediu que o analógico
+R também comande o toque, "baseado no funcionamento do mouse no menu de configuração": um ponteiro movido pelo analógico R
+e pelo touchpad.
 
 ## Intenção
 
@@ -17,7 +18,8 @@ console.
    - No PS5, **todos os trajes vêm liberados**. No PC eles se ganham no fim do Desafio dos 100 Marios, que não existe no
      PS5.
 3. **Letras do título** (`title_letters/`): tocar as letras do logo faz o que fazia no SMM1.
-4. **Touchpad como tela de toque.** O dedo no touchpad vira um toque na tela do jogo, e um ponto mostra onde está.
+4. **Ponteiro de toque.** Um ponteiro na tela do jogo, igual ao do menu de configurações, toca onde está.
+   - O analógico R e o touchpad (como trackpad) movem o ponteiro; o clique do touchpad ou o R3 tocam.
    - Fica numa opção nova do menu, em Controles, ligada por padrão.
    - As letras do título precisam disso, e o Editor de Cursos ganha os toques também.
 
@@ -102,22 +104,31 @@ o touchpad só na tela de título e um ponteiro movido pelo analógico.
   atualizada só quando a sequência da imagem muda (`vk_imgui_texture_stream`).
 - Enquanto há imagem, o ImGui roda com o menu fechado, como já acontece quando o HUD está ligado.
 
-### 4. O touchpad como tela de toque
+### 4. O ponteiro de toque
 
-- **De onde vem o toque.** Em `Smm2PS5_PadInput`, o primeiro dedo do primeiro controle conectado vira um toque. A
-  posição `x / touch_w` e `y / touch_h` cobre o retângulo do jogo na tela.
-  - O toque começa quando o dedo encosta, se move com ele e termina quando ele sai.
+O ponteiro segue as regras do ponteiro do menu de configurações (`ps5menu/MenuModel.hpp`), com os mesmos valores. A
+matemática do movimento vai para um arquivo comum aos dois, para não haver duas cópias.
+
+- **Analógico R:** move o ponteiro com a zona morta de 16%, a curva de 1,65 e a velocidade máxima de 1500 unidades por
+  segundo (na tela de referência de 1920 × 1080). Um analógico já inclinado quando a opção liga só move depois de voltar
+  ao centro.
+- **Touchpad como trackpad:** o dedo move o ponteiro pelo deslocamento, não pela posição. Abaixo de 6 unidades é ruído.
+  Com um dedo no touchpad, o analógico não soma movimento.
+- **Tocar:** apertar o clique do touchpad ou o R3 começa um toque onde o ponteiro está. Mover com o botão apertado
+  arrasta o toque, e soltar o botão termina o toque.
   - Entra por uma função nova, `touch_feed(finger, x, y, kind)`, em `runtime/hle/touch.c`, a mesma usada pelo mouse e
-    pelos dedos.
-- **Quando não toca:**
-  - com o menu aberto;
-  - com a opção desligada;
-  - se o controle não informou a resolução do touchpad.
-- **O clique do touchpad** continua sendo o botão de sempre, e o atalho do menu (touchpad + Options) não muda.
-- **O ponto na tela.** Enquanto o dedo está no touchpad, um ponto discreto aparece onde o jogo recebe o toque. Ele é
-  desenhado na camada do HUD.
-- **A opção nova.** Em Controles, "Touchpad como tela de toque" (en-US: "Touchpad as touch screen"), ligada por padrão.
-  Fica no `smm2.ini` como `touchpad_touch = 1`, bind 26.
+    pelos dedos. A posição é a do ponteiro dentro do retângulo do jogo.
+- **O que o jogo deixa de receber, com a opção ligada:**
+  - o **analógico R** (o jogo vê o analógico parado), como o dono pediu: o SMM2 não usa o analógico R;
+  - o **R3**;
+  - o **clique do touchpad**, que hoje chega ao jogo como o botão "−". O **Create** continua dando "−".
+  - O atalho do menu (clique do touchpad + Options) continua igual. Com o menu aberto, nada disso vai para o jogo.
+- **O desenho:** a seta do menu de configurações, com os estados normal e apertado, desenhada por cima do jogo e do HUD.
+  Ela some depois de 3 s sem movimento nem toque, como no menu, e volta ao primeiro movimento. Com a opção desligada, ela
+  nunca aparece.
+- **Primeiro controle:** só o controle do jogador 1 comanda o ponteiro.
+- **A opção nova.** Em Controles, "Ponteiro de toque" (en-US: "Touch pointer"), ligada por padrão, com a ajuda "Analógico
+  R ou touchpad movem; clique do touchpad ou R3 toca". Fica no `smm2.ini` como `touch_pointer = 1`, bind 26.
 
 ### 5. O menu
 
@@ -146,7 +157,9 @@ o touchpad só na tela de título e um ponteiro movido pelo analógico.
 ## Testes
 
 - **Host, sem arquivos da Nintendo:**
-  - o mapeamento do touchpad para o toque: posições, começo e fim, menu aberto, opção desligada e resolução zero;
+  - o ponteiro de toque: o analógico (zona morta, velocidade, espera pelo centro), o trackpad (deslocamento, ruído, o
+    dedo que manda), o toque (começo no clique, arrasto, fim ao soltar), o que o jogo deixa de ver com a opção ligada,
+    menu aberto, opção desligada e o sumiço após 3 s;
   - os binds novos no `smm2.ini`;
   - os cartões do menu e a opção de Controles;
   - o índice dos trajes, lido de um `costumes.txt` feito à mão;
@@ -157,13 +170,12 @@ o touchpad só na tela de título e um ponteiro movido pelo analógico.
 - **Console, pelo dono:**
   - um curso SMB1 com o Cogumelo Estranho e o Cogumelo Misterioso;
   - os sons dos trajes;
-  - as letras do título, tocadas pelo touchpad;
-  - um toque no Editor de Cursos;
-  - a opção do touchpad desligada.
+  - as letras do título, tocadas pelo ponteiro (analógico R e touchpad);
+  - um toque e um arrasto no Editor de Cursos;
+  - a opção do ponteiro desligada: o analógico R, o R3 e o clique do touchpad voltam ao jogo.
 
 ## O que fica para quem implementar
 
 - Onde o selo do overlay é gravado e como é lido.
-- O tamanho e a cor do ponto do toque, desde que seja discreto.
 - Se o modo só-cache do `smm1_data` vale para todas as plataformas (sem dump, com cache) ou só para o PS5. A regra é não
   mudar nada no PC quando o dump existe.
