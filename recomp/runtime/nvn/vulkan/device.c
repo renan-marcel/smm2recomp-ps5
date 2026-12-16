@@ -984,15 +984,14 @@ static bool fg_ext_generate(int by, TexBackend *prev, TexBackend *cur) {
         image_barrier(cb, prev->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         image_barrier(cb, cur->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         image_barrier(cb, out->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);  // (the last read of it first)
-        static uint64_t seq;
-        seq += 2;
+        uint64_t seq = total_frames + 1;  // (the real frames' numbers: cur this one, prev the last; never 0)
         FgxImage p = {prev->image, vk_framegen_view(prev), prev->format, prev->width, prev->height,
                       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, seq - 1};
         FgxImage c = p;
         c.image = cur->image, c.view = vk_framegen_view(cur), c.seq = seq;
         FgxImage o = {out->image, vk_framegen_view(out), out->format, out->width, out->height,
-                      p.usage | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_LAYOUT_GENERAL, 0};
+                      p.usage | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_LAYOUT_GENERAL, 0};
         st = fgx_record(by, cb, (uint32_t)slot, &p, &c, 0.5f, &o, why, sizeof why);
         image_barrier(cb, prev->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
         image_barrier(cb, cur->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
@@ -1122,7 +1121,9 @@ void backend_present(NvnTexture *t) {
                 int by = fg_by_pick(&g_fgby, g_settings.frame_gen_by);
                 if (fg_by_take_reset(&g_fgby))
                     for (int i = 0; i < FG_BY_COUNT; i++) fgx_reset(i);
-                if (by != FG_BY_BUILTIN && (!fg_last_gen || fg_last_by != by)) fgx_reset(by);  // (a gap, or its first)
+                // (another generator made the last one: what it carries is stale; a gap alone is not - the frames'
+                // numbers tell the generator, and a new engine would cost its pipelines)
+                if (by != FG_BY_BUILTIN && fg_last_by != by) fgx_reset(by);
                 if (by != FG_BY_BUILTIN && !fg_ext_generate(by, fgp, fgc)) by = FG_BY_BUILTIN;
                 if (by == FG_BY_BUILTIN)  // (its history: only frames it made itself, one after the other)
                     vk_framegen_encode(vk_cmd(), fgp, fgc, 0.5f, !fg_last_gen || fg_last_by != FG_BY_BUILTIN);

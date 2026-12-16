@@ -41,7 +41,9 @@ static void scene_free(TVk &v, Scene &s) { tvk_free(v, s.a), tvk_free(v, s.b), t
 
 // One in-between frame of `by` at t, recorded and waited for; out's pixels (empty when not READY)
 static FgxStatus generate(TVk &v, int by, Scene &s, float t, uint32_t slot, std::vector<uint8_t> *px, char *why, size_t n) {
-    FgxImage p = fgx_of(s.a, 1), c = fgx_of(s.b, 2), o = fgx_of(s.out, 0);
+    static uint64_t seq = 1;  // (each pair its own real frames, apart from the last pair's: no history carried over)
+    seq += 3;
+    FgxImage p = fgx_of(s.a, seq), c = fgx_of(s.b, seq + 1), o = fgx_of(s.out, 0);
     VkCommandBuffer cb = tvk_begin(v);
     FgxStatus st = fgx_record(by, cb, slot, &p, &c, t, &o, why, n);
     tvk_submit(v);
@@ -58,32 +60,52 @@ static void set_env(const char *k, const char *val) {
 }
 
 // A generator's in-between frame lies halfway: 16 px right gives 6..10, down the same, 16 px left -10..-6, a still
-// picture 0 +- 1 (task 6-8's rule)
-static void check_motion(TVk &v, FgxDevice &d, int by) {
+// picture 0 +- 1 (task 6-8's rule). As in a game, the motion runs over `frames` real frames (frame k: the scene moved
+// k steps), each pair after the last with consecutive frame numbers, and the last pair's in-between frame is measured
+// against its first picture.
+static void check_motion(TVk &v, FgxDevice &d, int by, int frames = 6) {
     static const struct { int dx, dy; } cases[] = {{16, 0}, {0, 16}, {-16, 0}, {0, 0}};
+    static uint64_t seq = 1000;
     const char *name = fg_by_name(by);
     char why[256];
     uint32_t slot = 0;
     for (auto c : cases) {
-        Scene s = scene(v, 256, 256, c.dx, c.dy);
+        std::vector<TImg> im(frames);
+        std::vector<std::vector<uint8_t>> px(frames);
+        for (int k = 0; k < frames; k++) {
+            px[k] = tscene(256, 256, c.dx * k, c.dy * k);
+            im[k] = tvk_image(v, 256, 256);
+            tvk_upload(v, im[k], px[k].data(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
+        TImg out = tvk_image(v, 256, 256);
+        std::vector<uint8_t> black((size_t)256 * 256 * 4, 0), o;
+        tvk_upload(v, out, black.data(), VK_IMAGE_LAYOUT_GENERAL);
         why[0] = 0;
+        fgx_reset(by);  // (a new scene: as device.c on a switch of generator, before prepare)
         FgxStatus st = fgx_prepare(by, &d, 256, 256, why, sizeof why);
         CHECK(st == FGX_READY, "%s: ready (%s)", name, why);
-        if (st != FGX_READY) { scene_free(v, s); return; }
-        fgx_reset(by);
-        std::vector<uint8_t> o;
-        st = generate(v, by, s, 0.5f, slot++ % FGX_SLOTS, &o, why, sizeof why);
-        CHECK(st == FGX_READY, "%s: recorded (%s)", name, why);
+        seq += 100;
+        for (int k = 1; k < frames && st == FGX_READY; k++) {
+            FgxImage p = fgx_of(im[k - 1], seq + k - 1), cu = fgx_of(im[k], seq + k), ou = fgx_of(out, 0);
+            VkCommandBuffer cb = tvk_begin(v);
+            st = fgx_record(by, cb, slot++ % FGX_SLOTS, &p, &cu, 0.5f, &ou, why, sizeof why);
+            tvk_submit(v);
+            CHECK(st == FGX_READY, "%s: recorded (%s)", name, why);
+        }
         if (st == FGX_READY) {
-            int sx = measure_shift_x(o.data(), s.pa.data(), 256, 256), sy = measure_shift_y(o.data(), s.pa.data(), 256, 256);
+            o = tvk_read(v, out);
+            const uint8_t *ref = px[frames - 2].data();
+            int sx = measure_shift_x(o.data(), ref, 256, 256), sy = measure_shift_y(o.data(), ref, 256, 256);
             if (c.dx > 0) CHECK(sx >= 6 && sx <= 10, "%s: 16 px right, halfway %d", name, sx);
             if (c.dx < 0) CHECK(sx >= -10 && sx <= -6, "%s: 16 px left, halfway %d", name, sx);
             if (c.dy > 0) CHECK(sy >= 6 && sy <= 10, "%s: 16 px down, halfway %d", name, sy);
             if (!c.dx && !c.dy) CHECK(abs(sx) <= 1 && abs(sy) <= 1, "%s: still, %d %d", name, sx, sy);
+            std::vector<uint8_t> mid = tscene(256, 256, c.dx * (frames - 2) + c.dx / 2, c.dy * (frames - 2) + c.dy / 2);
             printf("%s: (%d, %d) -> (%d, %d), %.1f from the middle picture\n", name, c.dx, c.dy, sx, sy,
-                   tmad(o.data(), tscene(256, 256, c.dx / 2, c.dy / 2).data(), 256 * 256));
+                   tmad(o.data(), mid.data(), 256 * 256));
         }
-        scene_free(v, s);
+        for (TImg &i : im) tvk_free(v, i);
+        tvk_free(v, out);
     }
 }
 
@@ -169,6 +191,13 @@ int main() {
         set_env("SMM2_FG_MIHAWKGEN_NET", nullptr);
         fgx_release(FG_BY_MIHAWKGEN);
     }
+#endif
+
+#if SMM2_FG_ZEROFG
+    // ---- ZeroFG (task 7): halfway motion
+    CHECK(fgx_built(FG_BY_ZEROFG), "ZeroFG built");
+    check_motion(v, d, FG_BY_ZEROFG);
+    fgx_release(FG_BY_ZEROFG);
 #endif
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
