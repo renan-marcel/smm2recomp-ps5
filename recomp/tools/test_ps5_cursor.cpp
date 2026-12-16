@@ -233,12 +233,12 @@ int main() {
         CHECK(!m->editing() && m->val[data::F_hdr] == 0, "HDR off: %d", m->val[data::F_hdr]);
         m->focus[0] = data::F_output;
         press(*m, pad::Cross);
-        CHECK(m->edit == Model::Edit::Choice && m->popup.count == 4, "output's list");
+        CHECK(m->edit == Model::Edit::Choice && m->popup.count == 3, "output's list: 2160p, 1440p, 1080p");
         press(*m, pad::R1);
         CHECK(m->tab == 0 && m->editing(), "R1 blocked in the popup");
         press(*m, pad::Down), press(*m, pad::Down);
         press(*m, pad::Cross);
-        CHECK(!m->editing() && m->val[data::F_output] == 3, "2160p: %d", m->val[data::F_output]);
+        CHECK(!m->editing() && m->val[data::F_output] == 2, "1080p: %d", m->val[data::F_output]);
         // the language: en-US at once (the model's locale; the drawing reads it)
         m->set_tab(data::T_game);
         m->focus[data::T_game] = data::F_locale;

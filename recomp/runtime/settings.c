@@ -261,6 +261,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 // the Internal resolution card's options, in order (a mode not among them, from another platform's menu, reads 100%)
 static const int k_internal[] = {RES_P33, RES_Q50, RES_P58, RES_P67, RES_Q75, RES_P83, RES_P92, RES_MATCH};
 enum { N_INTERNAL = sizeof k_internal / sizeof k_internal[0] };
+int settings_internal_mode(int index) { return k_internal[clampi(index, 0, N_INTERNAL - 1)]; }
 int settings_bind_get(int bind) {
     Settings *s = &g_settings;
     switch (bind) {

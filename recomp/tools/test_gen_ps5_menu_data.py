@@ -79,7 +79,20 @@ with tempfile.TemporaryDirectory() as tmp:
     names = [x.strip() for x in enum.group(1).split(",")] if enum else []
     check(names[-12:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
-                          "B_mod_long_down", "B_mod_smw_goal", "B_count"], "the Bind order: %r" % names[-12:])
+                          "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_count"][-12:],
+          "the Bind order: %r" % names[-12:])
+    check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
+    # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
+    out = field_line(text, "output")
+    check("Type::Choice" in out and re.search(r"kOpt_output, 3, 0, When::", out) and out.endswith("B_output_res, 1, true},"),
+          "output: 3 options from 2160p, bound, restart: %r" % out)
+    check(re.search(r'kOpt_output\[\] = \{\s*\{"2160p"[^;]*"1440p"[^;]*"1080p"', text) is not None, "output: 2160p, 1440p, 1080p")
+    inn = field_line(text, "internal")
+    check(re.search(r"kOpt_internal, 8, 7, When::", inn) and inn.endswith("B_internal_res, 1, false},"),
+          "internal: 8 options, 100%% first chosen, bound, live: %r" % inn)
+    for lang in ("pt-BR", "en-US"):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        check(strings.get("h.output") and strings.get("h.internal"), "%s: the resolutions' helps" % lang)
     for lang in ("pt-BR", "en-US"):
         strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
         for k in ["h." + fid for fid, _, _ in MODS] + ["modsNone", "modsSummary", "g.modsMoves", "g.modsEditor", "g.modsLook",

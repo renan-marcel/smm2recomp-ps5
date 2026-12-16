@@ -111,6 +111,7 @@ const char *settings_language_name(void);
 // range, and saves the settings file; an unknown number does nothing.
 int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index)
 void settings_bind_set(int bind, int value);
+int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
 uint64_t settings_bind_memory(void);
 int game_mod_bind_get(int bind);          // (runtime/game_hooks.c: 0, nothing)
