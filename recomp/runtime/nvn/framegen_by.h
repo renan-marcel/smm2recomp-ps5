@@ -6,6 +6,10 @@
 #pragma once
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 enum { FG_BY_BUILTIN, FG_BY_MIHAWKGEN, FG_BY_ZEROFG, FG_BY_FFX_OF, FG_BY_MAKO, FG_BY_COUNT };
 
 const char *fg_by_key(int by);     // the ini's word: "builtin" "mihawkgen" "zerofg" "ffx_of" "mako" (out of range: "builtin")
@@ -29,3 +33,11 @@ bool fg_by_refuse(FgByState *s, int by, const char *why);
 void fg_by_clear_refusals(FgByState *s);
 // True once after a change of choice
 bool fg_by_take_reset(FgByState *s);
+// The generator (FG_BY_*) that made the last in-between frame, -1 none (the menu's stamp, ui/ps5_menu.mm): the
+// Vulkan present sets it; other backends leave it at -1
+int framegen_by_active(void);
+void framegen_by_set_active(int by);
+
+#ifdef __cplusplus
+}
+#endif

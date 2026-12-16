@@ -75,6 +75,7 @@ typedef struct {
     VkCommandPool pool;        // render thread only
     bool custom_border, divisor, host_import, geometry;
     bool mirror_clamp;  // samplerMirrorClampToEdge (not on Turnip / Adreno: textures.c falls back to mirrored repeat)
+    bool storage_ext;  // shaderStorageImageExtendedFormats (the external frame generators: fg_ext.h)
     bool bda;  // bufferDeviceAddress: shader global memory through the heap's device address (exec.c gmem_desc)
     // window
     VkSurfaceKHR surface;
@@ -170,3 +171,5 @@ void vk_offscreen_end(void);
 TexBackend *vk_framegen_image(int i, uint32_t w, uint32_t h);          // game images 0 / 1: RGBA8, the window's size
 void vk_framegen_encode(VkCommandBuffer cb, TexBackend *prev, TexBackend *cur, float t, bool reset);  // into the window image
 void vk_present_copy(VkCommandBuffer cb, TexBackend *src);             // src over the whole window image
+TexBackend *vk_framegen_out(uint32_t w, uint32_t h);  // the external generators' in-between frame: RGBA8, storage, GENERAL
+VkImageView vk_framegen_view(TexBackend *d);          // a post image's 2D view

@@ -41,3 +41,7 @@ bool fg_by_take_reset(FgByState *s) {
     s->reset = false;
     return r;
 }
+
+static int g_active = -1;
+int framegen_by_active(void) { return __atomic_load_n(&g_active, __ATOMIC_RELAXED); }
+void framegen_by_set_active(int by) { __atomic_store_n(&g_active, by, __ATOMIC_RELAXED); }

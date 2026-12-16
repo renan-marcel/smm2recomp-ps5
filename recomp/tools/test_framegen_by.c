@@ -51,6 +51,13 @@ int main(void) {
     fg_by_refuse(&s, FG_BY_MAKO, longwhy);
     CHECK(strlen(s.why[FG_BY_MAKO]) < sizeof s.why[FG_BY_MAKO], "a long reason is cut");
 
+    // the generator of the last in-between frame (the menu's stamp): none before the first, then what the present set
+    CHECK(framegen_by_active() == -1, "no in-between frame yet: -1, got %d", framegen_by_active());
+    framegen_by_set_active(FG_BY_ZEROFG);
+    CHECK(framegen_by_active() == FG_BY_ZEROFG, "ZeroFG made the last one");
+    framegen_by_set_active(-1);
+    CHECK(framegen_by_active() == -1, "generation off again: -1");
+
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }

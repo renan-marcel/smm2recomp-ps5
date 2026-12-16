@@ -23,6 +23,8 @@
 #include "pipeline_catalog.h"
 #include "../output_scale.h"
 #include "../framegen.h"
+#include "../framegen_by.h"
+#include "fg_ext.h"
 #include "../renderer.h"
 #ifdef __PROSPERO__
 #include "../../romfs_build.h"
@@ -293,6 +295,10 @@ static void create_device(void) {
     b->vertexPipelineStoresAndAtomics = h->vertexPipelineStoresAndAtomics;
     b->robustBufferAccess = h->robustBufferAccess;  // guest shaders index cbufs freely: keep OOB reads harmless
     b->shaderClipDistance = h->shaderClipDistance;
+    // the external frame generators' storage images (fg_ext.h): asked when the device has them
+    b->shaderStorageImageExtendedFormats = h->shaderStorageImageExtendedFormats;
+    b->shaderStorageImageWriteWithoutFormat = h->shaderStorageImageWriteWithoutFormat;
+    g_vk.storage_ext = h->shaderStorageImageExtendedFormats;
     if (!h->shaderInt64) LOG("[vk] warning: no shaderInt64 (64-bit address math in shaders)\n");
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = g_vk.qfam,
@@ -961,6 +967,46 @@ void backend_represent(void) {
     g_held = false;
 }
 
+// Frame generation by an external generator (fg_ext.h; the Video tab's "Generation method"): the in-between frame of
+// prev and cur into FG_OUT, then over the window image. Called inside the window image's rendering. False: it could
+// not (its reason logged once, and refused until a new size), and the built-in generator makes this one instead.
+static FgByState g_fgby;
+static bool fg_ext_generate(int by, TexBackend *prev, TexBackend *cur) {
+    char why[192] = "";
+    vk_frame_suspend();  // (barriers and a new image's first layout: outside any rendering)
+    VkCommandBuffer cb = vk_cmd();
+    FgxDevice d = {.inst = g_vk.inst, .phys = g_vk.phys, .dev = g_vk.dev, .qfam = g_vk.qfam,
+                   .gipa = vkGetInstanceProcAddr, .storage_ext_formats = g_vk.storage_ext};
+    FgxStatus st = fgx_prepare(by, &d, cur->width, cur->height, why, sizeof why);
+    TexBackend *out = NULL;
+    if (st == FGX_READY) {
+        out = vk_framegen_out(cur->width, cur->height);
+        image_barrier(cb, prev->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        image_barrier(cb, cur->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        image_barrier(cb, out->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);  // (the last read of it first)
+        static uint64_t seq;
+        seq += 2;
+        FgxImage p = {prev->image, vk_framegen_view(prev), prev->format, prev->width, prev->height,
+                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, seq - 1};
+        FgxImage c = p;
+        c.image = cur->image, c.view = vk_framegen_view(cur), c.seq = seq;
+        FgxImage o = {out->image, vk_framegen_view(out), out->format, out->width, out->height,
+                      p.usage | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_LAYOUT_GENERAL, 0};
+        st = fgx_record(by, cb, (uint32_t)slot, &p, &c, 0.5f, &o, why, sizeof why);
+        image_barrier(cb, prev->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
+        image_barrier(cb, cur->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL);
+        image_barrier(cb, out->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);  // (its writes, to the fragment reads)
+    }
+    vk_frame_resume();
+    if (st != FGX_READY) {  // (what a failed record wrote to FG_OUT is never shown)
+        if (fg_by_refuse(&g_fgby, by, why)) LOG("[framegen] %s unavailable: %s; Built-in makes the frames\n", fg_by_name(by), why);
+        return false;
+    }
+    vk_present_copy(vk_cmd(), out);
+    return true;
+}
+
 void backend_present(NvnTexture *t) {
     extern void vk_probe_drain(void);
     vk_probe_drain();  // (exec.c: LARECOMP_DEBUG_PROBE_LAZY)
@@ -974,7 +1020,9 @@ void backend_present(NvnTexture *t) {
     // from there to an in-between window image (with the last frame's, fg_k ^ 1) and this frame's own
     static int fg_k;
     static bool fg_last_gen;
+    static int fg_last_by = -1;  // who made the last in-between frame (FG_BY_*)
     bool fg_on = g_settings.frame_gen != FRAMEGEN_OFF;
+    if (!fg_on) framegen_by_set_active(-1);  // (the menu's stamp: no generator while it is off)
 #ifdef __ANDROID__
     {   // (the display's refresh follows what the app asks for: 120 while frame generation is on)
         // (the request belongs to the surface: asked again for a new one, after the app was in the background)
@@ -1063,7 +1111,23 @@ void backend_present(NvnTexture *t) {
                 LOG("[framegen] the window changed size under the in-between frame: this frame's own goes there\n");
                 fg_gen = false, in_hand = true;
             } else if (fg_gen && cur_frame.ok) {
-                vk_framegen_encode(vk_cmd(), fgp, fgc, 0.5f, !fg_last_gen);
+                // the generator chosen (Video tab), or the built-in one where that one cannot run; a new size: every
+                // external context goes (once its frames are done) and each one is tried again
+                static uint32_t ext_w, ext_h;
+                if (ext_w != fgc->width || ext_h != fgc->height) {
+                    if (ext_w) device_wait_idle(), fgx_release_all();
+                    fg_by_clear_refusals(&g_fgby);
+                    ext_w = fgc->width, ext_h = fgc->height;
+                }
+                int by = fg_by_pick(&g_fgby, g_settings.frame_gen_by);
+                if (fg_by_take_reset(&g_fgby))
+                    for (int i = 0; i < FG_BY_COUNT; i++) fgx_reset(i);
+                if (by != FG_BY_BUILTIN && (!fg_last_gen || fg_last_by != by)) fgx_reset(by);  // (a gap, or its first)
+                if (by != FG_BY_BUILTIN && !fg_ext_generate(by, fgp, fgc)) by = FG_BY_BUILTIN;
+                if (by == FG_BY_BUILTIN)  // (its history: only frames it made itself, one after the other)
+                    vk_framegen_encode(vk_cmd(), fgp, fgc, 0.5f, !fg_last_gen || fg_last_by != FG_BY_BUILTIN);
+                fg_last_by = by;
+                framegen_by_set_active(by);
                 menu_render((void *)vk_cmd(), g_vk.sc_extent.width, g_vk.sc_extent.height);
                 char gen_path[512];
                 snprintf(gen_path, sizeof gen_path, "%s_gen.png", fg_base);
