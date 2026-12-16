@@ -36,8 +36,8 @@ for(let i=0;i<7;i++){changeTab(i);for(let f of fields.filter(visible)){
  }else if(f.type==='toggle')A.notEqual(v[f.id],val)
 }}
 changeTab(0);mark('internal');activate(byId.internal);for(let i=0;i<8;i++)key('ArrowUp');A.equal(modal.cursor,0);for(let i=0;i<8;i++)key('ArrowDown');A.equal(modal.cursor,7);A(el('#choices').scrollTop>0);key('Escape');
-activate(byId.sharpness);for(let i=0;i<100;i++)adjust(-1);A.equal(modal.cursor,0);key('Enter');A.equal(v.sharpness,0);
-activate(byId.sharpness);for(let i=0;i<101;i++)adjust(1);key('Enter');A.equal(v.sharpness,100);
+changeTab(1);activate(byId.micGain);for(let i=0;i<100;i++)adjust(-1);A.equal(modal.cursor,0);key('Enter');A.equal(v.micGain,0);
+activate(byId.micGain);for(let i=0;i<101;i++)adjust(1);key('Enter');A.equal(v.micGain,100);changeTab(0);
 activate(byId.generation);adjust(3);finish(true);A.equal(v.generation,'fixed');A(el('#i-multiple').id==='i-multiple');
 activate(byId.multiple);adjust(3);key('Space');A(!open&&!modal);A.equal(v.multiple,'2x');key('Space');A(open);
 for(let i=0;i<7;i++)changeTab(i);console.log('interactions ok');

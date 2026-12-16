@@ -118,7 +118,7 @@ int main() {
         CHECK(data::kFields[data::F_internal].count == 8, "8 internal presets");
         CHECK(!strcmp(data::kFields[data::F_internal].options[m->val[data::F_internal]].badge, "1280 \xc3\x97 720"),
               "Native 100%%: 1280 x 720");
-        CHECK(m->val[data::F_sharpness] == 35 && m->val[data::F_micGain] == 45, "sharpness %d gain %d", m->val[data::F_sharpness], m->val[data::F_micGain]);
+        CHECK(m->val[data::F_micGain] == 45, "gain %d", m->val[data::F_micGain]);
         CHECK(!m->on(data::F_mic) && !m->on(data::F_graph) && !m->on(data::F_fpsCounter), "mic, graph, FPS off");
         CHECK(m->locked(data::F_size) && data::kFields[data::F_size].type == data::Type::Future, "Tamanho do menu: Em breve, locked");
         CHECK(data::kFields[data::F_multiple].count == 7 && !strcmp(data::kFields[data::F_multiple].options[0].id, "2x"), "2x..8x");
@@ -189,26 +189,28 @@ int main() {
     // ---- the slider editor: a copy, ←/→ one step, held arrows repeat, the track, cancel restores, confirm applies
     {
         Model *m = fresh();
-        m->focus[0] = data::F_sharpness;
+        m->set_tab(data::T_audio);  // (Ganho do microfone: a preview slider at 45)
+        m->focus[data::T_audio] = data::F_micGain;
         press(*m, pad::Cross);
-        CHECK(m->edit == Model::Edit::Slider && m->edit_f == data::F_sharpness, "the slider's editor");
+        CHECK(m->edit == Model::Edit::Slider && m->edit_f == data::F_micGain, "the slider's editor");
         press(*m, pad::Right);
-        CHECK(m->slider == 36 && m->val[data::F_sharpness] == 35, "a copy: %d / %d", m->slider, m->val[data::F_sharpness]);
+        CHECK(m->slider == 46 && m->val[data::F_micGain] == 45, "a copy: %d / %d", m->slider, m->val[data::F_micGain]);
         press(*m, pad::Circle);
-        CHECK(!m->editing() && m->val[data::F_sharpness] == 35 && m->focus[0] == data::F_sharpness, "cancelled");
+        CHECK(!m->editing() && m->val[data::F_micGain] == 45 && m->focus[data::T_audio] == data::F_micGain, "cancelled");
         press(*m, pad::Cross);
         step(*m, pad::Right);
         for (int i = 0; i < 60; i++) { m->sample(S(pad::Right)); m->advance(1 / 60.f); }  // (held one second)
         const int held = m->slider;
-        CHECK(held > 40 && held < 60, "held: %d", held);
+        CHECK(held > 50 && held < 70, "held: %d", held);
         step(*m, 0);
         for (int i = 0; i < 30; i++) m->advance(1 / 60.f);
         CHECK(m->slider == held, "let go: stops at %d", m->slider);
         press(*m, pad::Cross);
-        CHECK(m->val[data::F_sharpness] == held, "confirmed: %d", m->val[data::F_sharpness]);
+        CHECK(m->val[data::F_micGain] == held, "confirmed: %d", m->val[data::F_micGain]);
         // the pointer: the track's left end is 0, the plus button one step up, Confirmar applies
-        m->focus[0] = data::F_sharpness;
-        Rect c = card_of(*m, data::F_sharpness);
+        m->focus[data::T_audio] = data::F_micGain;
+        m->reveal();  // (in view: Ganho do microfone sits low on Áudio)
+        Rect c = card_of(*m, data::F_micGain);
         point(*m, c.cx(), c.cy());
         click(*m);
         CHECK(m->edit == Model::Edit::Slider, "a click opened it");
@@ -221,7 +223,7 @@ int main() {
         CHECK(m->slider == 1, "plus: %d", m->slider);
         point(*m, sg.confirm().cx(), sg.confirm().cy());
         click(*m);
-        CHECK(!m->editing() && m->val[data::F_sharpness] == 1, "Confirmar: %d", m->val[data::F_sharpness]);
+        CHECK(!m->editing() && m->val[data::F_micGain] == 1, "Confirmar: %d", m->val[data::F_micGain]);
         delete m;
     }
     // ---- toggles switch in place; a choice goes through the popup (L1 / R1 do nothing there)
@@ -382,9 +384,9 @@ int main() {
         slide(*m, 960, 540, 960, 300, pad::Touch, 8, 9);
         step(*m, 0);
         CHECK(m->val[data::F_profile] == 1, "released off it: nothing");
-        m->focus[0] = data::F_upscaler;
+        m->focus[0] = data::F_output;
         m->reveal();
-        Rect u = card_of(*m, data::F_upscaler);
+        Rect u = card_of(*m, data::F_output);
         point(*m, u.cx(), u.cy());
         step(*m, pad::Touch);
         PadSample d = S(0);
