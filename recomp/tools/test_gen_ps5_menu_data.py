@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(names[-12:] == ["B_menu_ab_swap", "B_mods_order", "B_mod_shell_jumps", "B_mod_pound_hop", "B_mod_spin_catch",
                           "B_mod_oneway_ledge", "B_mod_fire_climb", "B_mod_muncher", "B_mod_overlap_pipes",
                           "B_mod_long_down", "B_mod_smw_goal", "B_output_res", "B_internal_res", "B_frame_gen",
-                          "B_frame_gen_by", "B_count"][-12:],
+                          "B_frame_gen_by", "B_hud_corner", "B_count"][-12:],
           "the Bind order: %r" % names[-12:])
     check(names.index("B_output_res") == 21 and names.index("B_internal_res") == 22, "output 21, internal 22: %r" % names)
     # the output and internal resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md)
@@ -96,6 +96,18 @@ with tempfile.TemporaryDirectory() as tmp:
         check(strings.get("h.output") and strings.get("h.internal"), "%s: the resolutions' helps" % lang)
     # frame generation (plan docs/superpowers/plans/2026-12-16-ps5-framegen.md, task 3)
     check(names.index("B_frame_gen") == 23 and names.index("B_frame_gen_by") == 24, "frame_gen 23, frame_gen_by 24: %r" % names)
+    # the HUD's corner (the FPS counter and the memory graph): bind 25, four corners, top left first, live
+    check(len(names) > 25 and names[25] == "B_hud_corner", "hud_corner 25: %r" % names[-4:])
+    corner = field_line(text, "hudCorner")
+    check(re.search(r"T_debug, S_f_hudCorner, Id::\w+, Type::Choice, kOpt_hudCorner, 4, 0, When::Always", corner) is not None
+          and corner.endswith("B_hud_corner, 1, false},"), "hudCorner: 4 corners, top left chosen, bound, live: %r" % corner)
+    check(re.search(r'kOpt_hudCorner\[\] = \{\s*\{"topLeft"[^;]*"topRight"[^;]*"bottomLeft"[^;]*"bottomRight"', text) is not None,
+          "hudCorner: top left, top right, bottom left, bottom right")
+    check(0 <= text.find('{"fpsCounter"') < text.find('{"hudCorner"') < text.find('{"framePlot"'), "hudCorner after the FPS counter")
+    for lang in ("pt-BR", "en-US"):
+        strings = json.loads((src / "data" / ("%s.json" % lang)).read_text(encoding="utf-8"))
+        check(all(strings.get(k) for k in ("f.hudCorner", "h.hudCorner", "o.topLeft", "o.topRight", "o.bottomLeft",
+                                           "o.bottomRight")), "%s: the corner's texts" % lang)
     gen = field_line(text, "generation")
     check(re.search(r"kOpt_generation, 2, 0, When::Always", gen) and gen.endswith("B_frame_gen, 1, true},"),
           "generation: off / to120, off first, bound, restart: %r" % gen)

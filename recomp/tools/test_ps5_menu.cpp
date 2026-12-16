@@ -529,6 +529,30 @@ int main(int argc, char **argv) {
     g_fake[data::B_frame_gen] = 0;
     frame(1920, 1080);
     CHECK(ps5_menu_drew("60 FPS") && !ps5_menu_drew("FG 120 FPS"), "generation off again: no FG counter");
+    // the HUD's corner (Debug > the counter's corner): the blocks (FPS, FG, memory) stacked against that corner
+    g_fake[data::B_frame_gen] = 1;
+    const char *corners[] = {"top left", "top right", "bottom left", "bottom right"};
+    for (int c = 0; c < 4; c++) {
+        g_fake[data::B_hud_corner] = c;
+        frame(1920, 1080);
+        float x[4], y[4], w[4], h[4];
+        int n = 0;
+        while (n < 4 && ps5_menu_hud_box(n, &x[n], &y[n], &w[n], &h[n])) n++;
+        CHECK(n == 3, "%s: three blocks, %d", corners[c], n);
+        if (n != 3) continue;
+        const bool right = c & 1, bottom = c & 2;
+        for (int i = 0; i < 3; i++) {
+            CHECK(right ? fabsf(x[i] + w[i] - (1920 - 64)) < 0.5f : fabsf(x[i] - 64) < 0.5f, "%s: block %d at x %.1f (w %.1f)",
+                  corners[c], i, x[i], w[i]);
+            if (i) CHECK(fabsf(y[i] - (y[i - 1] + h[i - 1] + 12)) < 0.5f, "%s: block %d under the one before", corners[c], i);
+        }
+        CHECK(bottom ? fabsf(y[2] + h[2] - (1080 - 56)) < 0.5f : fabsf(y[0] - 56) < 0.5f, "%s: the stack's %s edge at %.1f",
+              corners[c], bottom ? "bottom" : "top", bottom ? y[2] + h[2] : y[0]);
+        char name[64];
+        snprintf(name, sizeof name, "ps5_hud_corner_%d", c);
+        shot(dir, name, 1920, 1080);
+    }
+    g_fake[data::B_hud_corner] = 0, g_fake[data::B_frame_gen] = 0;
     ImGui::DestroyContext();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

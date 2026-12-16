@@ -75,7 +75,7 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+static_assert(menu_ps5::data::B_count == 26 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
                   menu_ps5::data::B_internal_res == 22,
@@ -796,61 +796,81 @@ float hud_shown_rate() {  // (frames on screen a second, the in-between ones too
     for (int i = 0; i < g_dt_n; i++) t += g_dt[i], n += (float)g_gen[i];
     return t > 0 ? n / t : 0;
 }
+// the HUD's blocks in the last frame, reference units (tests: ps5_menu_hud_box)
+struct HudBox {
+    float x, y, w, h;
+};
+HudBox g_hud_box[4];
+int g_hud_box_n;
+// The blocks (the FPS counter, frame generation's, the memory graph) stacked against the chosen corner (Debug > Counter
+// corner): 64 from the side and 56 from the top or bottom, as the top left always was
 void draw_hud(const Layout &L) {
+    g_hud_box_n = 0;
     const bool fps = g_model.hud_fps(), mem = g_model.hud_memory();
     if (!fps && !mem) return;
-    float y = 56;
-    auto block = [&](float w, float h) {
-        L.rect(64, y, w, h, IM_COL32(0x17, 0x18, 0x2E, 0xE8), 11);
-        L.rect(64, y, 6, h, IM_COL32(0xFF, 0xCC, 0x06, 255), 3);
-    };
+    const bool fg = fps && settings_bind_get(data::B_frame_gen) != 0;  // (only with the Frame generation option on)
+    char t_fps[24], t_fg[24], value[32];
+    const char *title = tr(data::S_hudMemory);
+    float tw = 0;
     if (fps) {
-        char t[24];
         const float r = hud_rate();
-        if (r > 0) snprintf(t, sizeof t, "%ld FPS", lroundf(r));
-        else snprintf(t, sizeof t, "-- FPS");
-        block(24 + L.width(27, t) + 18, 58);
-        L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), t);
-        y += 58 + 12;
-        if (settings_bind_get(data::B_frame_gen) != 0) {  // (only with the Frame generation option on)
-            const float s = hud_shown_rate();
-            if (s > 0) snprintf(t, sizeof t, "FG %ld FPS", lroundf(s));
-            else snprintf(t, sizeof t, "FG -- FPS");
-            block(24 + L.width(27, t) + 18, 58);
-            L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), t);
-            y += 58 + 12;
-        }
+        if (r > 0) snprintf(t_fps, sizeof t_fps, "%ld FPS", lroundf(r));
+        else snprintf(t_fps, sizeof t_fps, "-- FPS");
+    }
+    if (fg) {
+        const float sr = hud_shown_rate();
+        if (sr > 0) snprintf(t_fg, sizeof t_fg, "FG %ld FPS", lroundf(sr));
+        else snprintf(t_fg, sizeof t_fg, "FG -- FPS");
     }
     if (mem) {
         const float now = g_mem_n ? g_mem[g_mem_n - 1] : 0;
-        char value[32];
         if (now > 0) snprintf(value, sizeof value, "%.2f GiB", now);
         else snprintf(value, sizeof value, "-- GiB");
         if (g_model.locale() == 0)  // (pt-BR: a decimal comma)
             for (char *c = value; *c; c++)
                 if (*c == '.') *c = ',';
-        const char *title = tr(data::S_hudMemory);
-        const float tw = fmaxf(L.width(22, title), L.width(27, value));
-        block(24 + tw + 16 + 312 + 18, 84);
-        L.text(22, 88, y + 24, kWhite, title);
-        L.text(27, 88, y + 56, IM_COL32(0xFF, 0xDB, 0x43, 255), value);
-        const float gx = 88 + tw + 16, gy = y + 9;
-        for (float ly : {1.f, 33.f, 65.f}) L.rect(gx, gy + ly, 312, 1, IM_COL32(255, 255, 255, 0x30));
-        if (g_mem_n >= 2) {  // (the samples so far, the newest at the right; the range they span, padded)
-            float lo = g_mem[0], hi = g_mem[0];
-            for (int i = 1; i < g_mem_n; i++) lo = fminf(lo, g_mem[i]), hi = fmaxf(hi, g_mem[i]);
-            const float pad = fmaxf(0.05f, (hi - lo) * 0.25f);
-            lo -= pad, hi += pad;
-            ImVec2 pts[53];
-            const float x0 = gx + (53 - g_mem_n) * 6;
-            for (int i = 0; i < g_mem_n; i++) {
-                const float py = 66 - 66 * (g_mem[i] - lo) / (hi - lo);
-                pts[i] = L.at(x0 + i * 6, gy + py);
-                if (i) L.dl->AddQuadFilled(pts[i - 1], pts[i], L.at(x0 + i * 6, gy + 66), L.at(x0 + (i - 1) * 6, gy + 66),
-                                           IM_COL32(0xFF, 0xCC, 0x06, 0x26));
+        tw = fmaxf(L.width(22, title), L.width(27, value));
+    }
+    // what each block is and its size first: the stack is placed against its corner whole
+    enum { K_FPS, K_FG, K_MEM };
+    int kind[3], n = 0;
+    float bw[3], bh[3], total = 0;
+    if (fps) kind[n] = K_FPS, bw[n] = 24 + L.width(27, t_fps) + 18, bh[n++] = 58;
+    if (fg) kind[n] = K_FG, bw[n] = 24 + L.width(27, t_fg) + 18, bh[n++] = 58;
+    if (mem) kind[n] = K_MEM, bw[n] = 24 + tw + 16 + 312 + 18, bh[n++] = 84;
+    for (int i = 0; i < n; i++) total += bh[i] + (i ? 12 : 0);
+    const int corner = settings_bind_get(data::B_hud_corner);
+    const bool right = corner == 1 || corner == 3, bottom = corner == 2 || corner == 3;
+    float y = bottom ? g_model.g.H - 56 - total : 56;
+    for (int i = 0; i < n; i++) {
+        const float x = right ? g_model.g.W - 64 - bw[i] : 64, tx = x + 24;
+        L.rect(x, y, bw[i], bh[i], IM_COL32(0x17, 0x18, 0x2E, 0xE8), 11);
+        L.rect(x, y, 6, bh[i], IM_COL32(0xFF, 0xCC, 0x06, 255), 3);
+        g_hud_box[g_hud_box_n++] = {x, y, bw[i], bh[i]};
+        if (kind[i] != K_MEM) {
+            L.text(27, tx, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), kind[i] == K_FPS ? t_fps : t_fg);
+        } else {
+            L.text(22, tx, y + 24, kWhite, title);
+            L.text(27, tx, y + 56, IM_COL32(0xFF, 0xDB, 0x43, 255), value);
+            const float gx = tx + tw + 16, gy = y + 9;
+            for (float ly : {1.f, 33.f, 65.f}) L.rect(gx, gy + ly, 312, 1, IM_COL32(255, 255, 255, 0x30));
+            if (g_mem_n >= 2) {  // (the samples so far, the newest at the right; the range they span, padded)
+                float lo = g_mem[0], hi = g_mem[0];
+                for (int k = 1; k < g_mem_n; k++) lo = fminf(lo, g_mem[k]), hi = fmaxf(hi, g_mem[k]);
+                const float pad = fmaxf(0.05f, (hi - lo) * 0.25f);
+                lo -= pad, hi += pad;
+                ImVec2 pts[53];
+                const float x0 = gx + (53 - g_mem_n) * 6;
+                for (int k = 0; k < g_mem_n; k++) {
+                    const float py = 66 - 66 * (g_mem[k] - lo) / (hi - lo);
+                    pts[k] = L.at(x0 + k * 6, gy + py);
+                    if (k) L.dl->AddQuadFilled(pts[k - 1], pts[k], L.at(x0 + k * 6, gy + 66), L.at(x0 + (k - 1) * 6, gy + 66),
+                                               IM_COL32(0xFF, 0xCC, 0x06, 0x26));
+                }
+                L.dl->AddPolyline(pts, g_mem_n, IM_COL32(0xFF, 0xDA, 0x3F, 255), ImDrawFlags_None, 3 * L.s);
             }
-            L.dl->AddPolyline(pts, g_mem_n, IM_COL32(0xFF, 0xDA, 0x3F, 255), ImDrawFlags_None, 3 * L.s);
         }
+        y += bh[i] + 12;
     }
 }
 
@@ -1042,6 +1062,11 @@ bool ps5_menu_drew(const char *text) {
     for (int i = 0; i < g_drawn_n; i += (int)strlen(g_drawn + i) + 1)
         if (!strcmp(g_drawn + i, text)) return true;
     return false;
+}
+bool ps5_menu_hud_box(int i, float *x, float *y, float *w, float *h) {
+    if (i < 0 || i >= g_hud_box_n) return false;
+    *x = g_hud_box[i].x, *y = g_hud_box[i].y, *w = g_hud_box[i].w, *h = g_hud_box[i].h;
+    return true;
 }
 bool ps5_menu_hud_active(void) { return g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter); }
 menu_ps5::Model &ps5_menu_model(void) { return g_model; }

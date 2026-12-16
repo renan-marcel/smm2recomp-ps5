@@ -53,6 +53,7 @@ typedef struct {
                               // background (Audio tab, #76): runtime/services/audio.c, bg_mute.h
     bool show_fps;
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
+    int hud_corner;    // the PS5 HUD's corner (FPS, memory): 0 top left, 1 top right, 2 bottom left, 3 bottom right
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
     bool menu_ab_swap;   // a controller's A and B trade places in the game's menus, not in play (#84): runtime/hle/input.c
     int output_res;      // the PS5's output (VideoOut buffer) size: 0 3840x2160, 1 2560x1440, 2 1920x1080 (at the next
@@ -111,7 +112,7 @@ const char *settings_language_name(void);
 // file, not this one (the generator's BINDS order: add only at the end). _set applies the value, kept within its
 // range, and saves the settings file; an unknown number does nothing.
 int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index; 23 frame_gen: 0 off, 1 120;
-                                  //  24 frame_gen_by: FG_BY_*)
+                                  //  24 frame_gen_by: FG_BY_*; 25 hud_corner: 0 top left .. 3 bottom right)
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD

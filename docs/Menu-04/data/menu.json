@@ -1113,6 +1113,34 @@
     },
     {
       "page": "debug",
+      "id": "hudCorner",
+      "label": "f.hudCorner",
+      "icon": "Display",
+      "type": "choice",
+      "initial": "topLeft",
+      "options": [
+        {
+          "id": "topLeft",
+          "key": "o.topLeft"
+        },
+        {
+          "id": "topRight",
+          "key": "o.topRight"
+        },
+        {
+          "id": "bottomLeft",
+          "key": "o.bottomLeft"
+        },
+        {
+          "id": "bottomRight",
+          "key": "o.bottomRight"
+        }
+      ],
+      "bind": "hud_corner",
+      "help": "h.hudCorner"
+    },
+    {
+      "page": "debug",
       "id": "framePlot",
       "label": "f.framePlot",
       "icon": "Waveform",

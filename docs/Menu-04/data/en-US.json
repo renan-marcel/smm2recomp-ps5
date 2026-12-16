@@ -167,6 +167,11 @@
   "f.modsCount": "Active mods",
   "f.order": "Load order",
   "f.fpsCounter": "FPS counter",
+  "f.hudCorner": "Counter corner",
+  "o.topLeft": "Top left",
+  "o.topRight": "Top right",
+  "o.bottomLeft": "Bottom left",
+  "o.bottomRight": "Bottom right",
   "f.framePlot": "Frame time",
   "hudMemory": "Memory",
   "f.reverb": "Reverb",
@@ -224,5 +229,6 @@
   "h.internal": "How much of the output resolution the game draws each frame at: less is lighter and softer. The badge shows the real size. Changes at once.",
   "o.builtin": "Built-in",
   "h.generation": "Needs a 120 Hz display; the game restarts.",
-  "h.fgMethod": "If the chosen one cannot run, Built-in makes the frames."
+  "h.fgMethod": "If the chosen one cannot run, Built-in makes the frames.",
+  "h.hudCorner": "Where the FPS counter and the memory graph show."
 }

@@ -66,6 +66,20 @@ static int load_in_child(const char *path, const char *ini) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 void settings_bind_set(int bind, int v);
+// (hud_corner after a load in a child)
+static int load_corner_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        settings_load();
+        _exit(g_settings.hud_corner);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 // (frame_gen_by after a load in a child, as load_in_child)
 static int load_fgby_in_child(const char *path, const char *ini) {
     pid_t pid = fork();
@@ -123,6 +137,17 @@ int main(void) {
     CHECK(got == RES_P67 * 4 + 0, "output = 720p (not offered) loads as 2160p, 67%% as 67%%: mode %d output %d", got / 4,
           got % 4);
 
+    // ---- the HUD's corner (bind 25): 0 top left, 1 top right, 2 bottom left, 3 bottom right; by name in the file
+    CHECK(settings_bind_get(25) == 0, "the HUD starts at the top left: %d", settings_bind_get(25));
+    settings_bind_set(25, 2);
+    CHECK(settings_bind_get(25) == 2 && g_settings.hud_corner == 2, "bottom left: %d", settings_bind_get(25));
+    CHECK(file_has(path, "hud_corner = bottom_left"), "hud_corner = bottom_left written");
+    settings_bind_set(25, 9);
+    CHECK(settings_bind_get(25) == 3 && file_has(path, "hud_corner = bottom_right"), "clamped to bottom right");
+    settings_bind_set(25, -1);
+    CHECK(settings_bind_get(25) == 0 && file_has(path, "hud_corner = top_left"), "clamped to top left");
+    CHECK(load_corner_in_child(path, "hud_corner = top_right\n") == 1, "hud_corner = top_right loads");
+    CHECK(load_corner_in_child(path, "hud_corner = lixo\n") == 0, "an unknown corner loads as top left");
     // ---- frame generation (plan 2026-12-16-ps5-framegen, task 1): frame_gen (bind 23) and frame_gen_by (bind 24)
     CHECK(load_fgby_in_child(path, "frame_gen_by = mako\n") == FG_BY_MAKO, "frame_gen_by = mako loads");
     CHECK(load_fgby_in_child(path, "frame_gen_by = lixo\n") == FG_BY_BUILTIN, "an unknown generator loads as built-in");

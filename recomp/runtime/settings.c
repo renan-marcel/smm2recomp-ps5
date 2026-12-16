@@ -48,6 +48,8 @@ Settings g_settings = {
 };
 
 const char *const g_theme_names[N_THEMES] = {"Default", "NES"};
+// the PS5 HUD's corner (hud_corner), as smm2.ini writes it
+static const char *const k_corners[4] = {"top_left", "top_right", "bottom_left", "bottom_right"};
 
 // The game's own text languages: its RomFS carries these per region (regionUS/USen|USes|USfr, regionEU/EUen|EUes|...,
 // regionJP/JPja, regionKR/KRkr, regionTW/TWch, regionCN/CNch), and the game picks one from the system language it
@@ -116,6 +118,11 @@ void settings_load(void) {
         else if (!strcmp(key, "mute_in_background")) g_settings.mute_in_background = atoi(val) != 0;
         else if (!strcmp(key, "skip_intro")) g_settings.skip_intro = atoi(val) != 0;
         else if (!strcmp(key, "show_fps")) g_settings.show_fps = atoi(val) != 0;
+        else if (!strcmp(key, "hud_corner")) {
+            g_settings.hud_corner = 0;  // (an unknown name: the top left)
+            for (int i = 0; i < 4; i++)
+                if (!strcmp(val, k_corners[i])) g_settings.hud_corner = i;
+        }
         else if (!strcmp(key, "show_memory")) g_settings.show_memory = atoi(val) != 0;
         else if (!strcmp(key, "ahead_fast")) g_settings.ahead_fast = atoi(val) != 0;
         else if (!strcmp(key, "theme")) {  // (a name from g_theme_names; anything else: the default)
@@ -206,6 +213,7 @@ void settings_save(void) {
     fprintf(f, "mute_in_background = %d\n", g_settings.mute_in_background);
     fprintf(f, "skip_intro = %d\n", g_settings.skip_intro);
     fprintf(f, "show_fps = %d\n", g_settings.show_fps);
+    fprintf(f, "hud_corner = %s\n", k_corners[g_settings.hud_corner >= 0 && g_settings.hud_corner < 4 ? g_settings.hud_corner : 0]);
     fprintf(f, "show_memory = %d\n", g_settings.show_memory);
     fprintf(f, "ahead_fast = %d\n", g_settings.ahead_fast);
     fprintf(f, "theme = %s\n", g_theme_names[g_settings.theme >= 0 && g_settings.theme < N_THEMES ? g_settings.theme : THEME_DEFAULT]);
@@ -287,6 +295,7 @@ int settings_bind_get(int bind) {
         return N_INTERNAL - 1;
     case 23: return s->frame_gen == FRAMEGEN_120;
     case 24: return clampi(s->frame_gen_by, 0, FG_BY_COUNT - 1);
+    case 25: return clampi(s->hud_corner, 0, 3);
     default: return bind >= 12 && bind <= 20 ? game_mod_bind_get(bind) : 0;
     }
 }
@@ -308,6 +317,7 @@ void settings_bind_set(int bind, int v) {
     case 22: s->res_mode = k_internal[clampi(v, 0, N_INTERNAL - 1)]; break;
     case 23: s->frame_gen = v ? FRAMEGEN_120 : FRAMEGEN_OFF; break;
     case 24: s->frame_gen_by = clampi(v, 0, FG_BY_COUNT - 1); break;
+    case 25: s->hud_corner = clampi(v, 0, 3); break;
     default:
         if (bind >= 12 && bind <= 20) game_mod_bind_set(bind, v);  // (the game keeps its own file)
         return;
