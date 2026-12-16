@@ -25,6 +25,26 @@ static inline uint32_t Smm2PS5_PickRefresh(const uint32_t *refresh_millihertz, u
     return best;
 }
 
+// The refresh to ask VideoOut for: 119.88 Hz while frame generation is on (an in-between frame per real one: the
+// game stays at 60), else 60 Hz. VideoOut offers 119.88 Hz only when the console's present output takes it (the TV,
+// the console's 120 Hz setting); otherwise PickMode settles on 59.94 Hz and frame generation stays off (framegen.c).
+static inline uint32_t Smm2PS5_TargetRefresh(bool frame_gen_on)
+{
+    return frame_gen_on ? 119880u : 60000u;
+}
+
+// A mode's refresh as SDL's display mode takes it: the NTSC rates as n/1001 (119.88 Hz = 120000/1001), others /1000
+static inline void Smm2PS5_RefreshRational(uint32_t millihertz, int *num, int *den)
+{
+    if (millihertz == 119880u || millihertz == 59940u) {
+        *num = millihertz == 119880u ? 120000 : 60000;
+        *den = 1001;
+    } else {
+        *num = (int)millihertz;
+        *den = 1000;
+    }
+}
+
 // The VideoOut buffer size of the Output resolution setting (g_settings.output_res: 0 3840x2160, 1 2560x1440,
 // 2 1920x1080; anything else 3840x2160). VideoOut scales each to what the TV takes.
 static inline void Smm2PS5_OutputSize(int output_res, uint32_t *w, uint32_t *h)

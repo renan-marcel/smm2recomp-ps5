@@ -16,8 +16,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance in
 // VideoOut takes buffers of 3840x2160, 2560x1440 and 1920x1080 and scales them to what the TV takes; RADV offers a
 // 59.94 Hz mode of each and, when the title metadata enables it, a 119.88 Hz mode listed first. The size is the menu's
 // Output resolution (smm2.ini output, read before SDL starts the video: runtime/nvn/vulkan/device.c), from the start.
-#define PS_TARGET_REFRESH_MILLIHERTZ 60000u
-int settings_bind_get(int bind);  // (runtime/settings.c: 21 = output_res)
+// The refresh asked is 119.88 Hz while frame generation is on (smm2.ini frame_gen, the same way), else 60 Hz; the
+// display mode SDL reports follows the mode picked (framegen.c reads it: no in-between frames below 100 Hz).
+int settings_bind_get(int bind);  // (runtime/settings.c: 21 = output_res, 23 = frame_gen on)
 static uint32_t ps_width = 3840, ps_height = 2160;
 
 static bool PS_VideoInit(SDL_VideoDevice *device)
@@ -29,8 +30,8 @@ static bool PS_VideoInit(SDL_VideoDevice *device)
     mode.format = SDL_PIXELFORMAT_ARGB8888;
     mode.w = (int)ps_width;
     mode.h = (int)ps_height;
-    mode.refresh_rate_numerator = 60000;
-    mode.refresh_rate_denominator = 1001;
+    Smm2PS5_RefreshRational(Smm2PS5_TargetRefresh(settings_bind_get(23) != 0) == 119880u ? 119880u : 59940u,
+                            &mode.refresh_rate_numerator, &mode.refresh_rate_denominator);
     mode.pixel_density = 1.0f;
     return SDL_AddBasicVideoDisplay(&mode) != 0;
 }
@@ -152,13 +153,27 @@ static bool PS_CreateSurface(SDL_VideoDevice *device, SDL_Window *window, VkInst
         mode_h[i] = modes[i].parameters.visibleRegion.height;
     }
     const uint32_t picked =
-        Smm2PS5_PickMode(mode_w, mode_h, refresh, count, ps_width, ps_height, PS_TARGET_REFRESH_MILLIHERTZ);
+        Smm2PS5_PickMode(mode_w, mode_h, refresh, count, ps_width, ps_height,
+                         Smm2PS5_TargetRefresh(settings_bind_get(23) != 0));
     SDL_free(refresh);
     VkDisplayModePropertiesKHR const *mode = &modes[picked];
     const uint32_t got_w = mode->parameters.visibleRegion.width, got_h = mode->parameters.visibleRegion.height;
     if (got_w != ps_width || got_h != ps_height)  // (a driver without the size: its largest, which the window follows)
         SDL_Log("[ps5] output %ux%u not offered: %ux%u instead", ps_width, ps_height, got_w, got_h);
     SDL_Log("[ps5] output %ux%u at %u mHz", got_w, got_h, mode->parameters.refreshRate);
+    if (settings_bind_get(23) && mode->parameters.refreshRate != 119880u)
+        SDL_Log("[ps5] frame generation is on, but 119.88 Hz is not offered on this output (the TV, or the console's "
+                "120 Hz setting): no in-between frames at %u mHz", mode->parameters.refreshRate);
+    SDL_VideoDisplay *sdl_display = SDL_GetVideoDisplayForWindow(window);
+    if (sdl_display) {  // (the sdl_display's refresh as SDL reports it: the mode's)
+        SDL_DisplayMode dm = sdl_display->current_mode ? *sdl_display->current_mode : sdl_display->desktop_mode;
+        Smm2PS5_RefreshRational(mode->parameters.refreshRate, &dm.refresh_rate_numerator, &dm.refresh_rate_denominator);
+        dm.refresh_rate = (float)dm.refresh_rate_numerator / (float)dm.refresh_rate_denominator;
+        dm.w = (int)got_w, dm.h = (int)got_h;
+        dm.internal = NULL;  // (SDL_SetDesktopDisplayMode frees the old mode's before copying this one)
+        SDL_SetDesktopDisplayMode(sdl_display, &dm);
+        SDL_SetCurrentDisplayMode(sdl_display, &sdl_display->desktop_mode);  // (it keeps the pointer: SDL's own copy)
+    }
     if (got_w != ps_width || got_h != ps_height) {
         ps_width = got_w, ps_height = got_h;
         SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, (int)ps_width, (int)ps_height);

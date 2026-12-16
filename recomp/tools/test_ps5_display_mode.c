@@ -40,6 +40,20 @@ int main(void) {
     CHECK(ow == 1920 && oh == 1080, "output 2: 1080p");
     Smm2PS5_OutputSize(7, &ow, &oh);
     CHECK(ow == 3840 && oh == 2160, "output out of range: 2160p");
+    // frame generation (plan 2026-12-16-ps5-framegen, task 2): 119.88 Hz asked while it is on
+    CHECK(Smm2PS5_TargetRefresh(true) == 119880, "frame generation on: 119.88 Hz (%u)", Smm2PS5_TargetRefresh(true));
+    CHECK(Smm2PS5_TargetRefresh(false) == 60000, "off: 60 Hz (%u)", Smm2PS5_TargetRefresh(false));
+    CHECK(Smm2PS5_PickMode(w, h, hz, 6, 1920, 1080, Smm2PS5_TargetRefresh(true)) == 4, "1080p at 119.88 Hz");
+    CHECK(Smm2PS5_PickMode(w, h, hz, 6, 3840, 2160, Smm2PS5_TargetRefresh(true)) == 0, "2160p at 119.88 Hz");
+    CHECK(Smm2PS5_PickMode(w2, h2, hz2, 3, 1920, 1080, Smm2PS5_TargetRefresh(true)) == 2,
+          "no 119.88 Hz offered (the TV's output): 1080p at 59.94 Hz");
+    int num = 0, den = 0;
+    Smm2PS5_RefreshRational(119880, &num, &den);
+    CHECK(num == 120000 && den == 1001, "119.88 Hz for SDL: %d/%d", num, den);
+    Smm2PS5_RefreshRational(59940, &num, &den);
+    CHECK(num == 60000 && den == 1001, "59.94 Hz for SDL: %d/%d", num, den);
+    Smm2PS5_RefreshRational(50000, &num, &den);
+    CHECK(num == 50000 && den == 1000, "50 Hz for SDL: %d/%d", num, den);
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }
