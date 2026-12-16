@@ -114,6 +114,11 @@ void mod_ini_set(const char *key, const char *val) {  // replace or add one key=
 }
 
 bool quick_retry_on(void) { return false; }  // (quick level return is an Endless / 100 Mario mod: not in the title)
+void quick_retry_miss(void) {}            // (costume.c's death fanfare hook: nothing to cut short)
+bool bridge_endless_course(void) { return false; }  // (lanky.c, costume.c: no Endless or 100 Mario run here)
+void endless_miss_demo(void) {}           // (costume.c: no Endless here)
+int mod_challenge(void) { return 0; }     // (romfs_overlay.c: no 100 Mario / Challenge Modes)
+bool mod_hundred_offered(void) { return false; }  // (its stamp line: "hundred offered:0", as the PC made it)
 
 // ---- what the game draws over its frame (runtime/game_hooks.c, drawn by runtime/ui/ps5_menu.mm once a frame): the
 // SMW goal wipe's circle, else the SMM1 title letters' animations, or none (smm1/flow.c's order on the desktop, minus
