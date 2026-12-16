@@ -49,7 +49,7 @@ extern "C" {
 #include "paths.h"
 }
 
-#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__) || defined(__PROSPERO__)
 // Mobile builds carry the game code in the app (made on a desktop from the player's files): no setup screen.
 extern "C" bool launcher_needed(const char *, bool) { return false; }
 extern "C" void launcher_run(const char *) {}

@@ -13,6 +13,9 @@
 prod.keys
 title.keys
 MeloCafe-*.zip
+# The console firmware (NCAs) used to extract fonts and system data, and the keys folder
+/Firmeware/
+/Keys/
 
 # Private reverse-engineering notes
 /research/
@@ -43,3 +46,6 @@ __pycache__/
 # App bundle output (scripts/make-app.sh)
 /build/
 dist/
+
+# Local photos and videos of the console tests (not published)
+/evidencias/

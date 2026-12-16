@@ -1,6 +1,7 @@
 // Guest address -> recompiled function lookup, and host (HLE) function registry.
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +29,7 @@ typedef struct { const char *name; HostFn fn; } HleImpl;
 #ifdef __APPLE__
 extern const HleImpl __start_hle_impls[] __asm__("section$start$__DATA$__hle_impls");
 extern const HleImpl __stop_hle_impls[] __asm__("section$end$__DATA$__hle_impls");
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__PROSPERO__)
 extern const HleImpl __start_hle_impls[], __stop_hle_impls[];  // (ELF: defined by the linker)
 #else
 // PE/COFF: the linker sorts .hle$a < .hle$m (entries, hle.h) < .hle$z by the text after '$'.
@@ -63,6 +64,11 @@ const char *hle_name_of(uint64_t addr) {
     return hle_slots[(addr - HLE_BASE) / 16].name;
 }
 
+bool hle_is_implemented(uint64_t addr) {
+    if (addr < HLE_BASE || (addr - HLE_BASE) % 16 || (addr - HLE_BASE) / 16 >= (uint64_t)hle_count) return false;
+    return hle_slots[(addr - HLE_BASE) / 16].fn != NULL;
+}
+
 void hle_override(uint64_t addr, HostFn fn, const char *name) {
     if (override_count == MAX_OVERRIDE) FATAL("too many overrides\n");
     overrides[override_count].addr = addr;
@@ -75,6 +81,7 @@ static __thread uint64_t unimpl_pc;
 static int unimpl_counts[MAX_HLE];
 static void hle_unimplemented(Cpu *c) {
     int i = (int)((unimpl_pc - HLE_BASE) / 16);
+    rt_boot_trace("boot.hle fallback name=%s lr=0x%llx", hle_slots[i].name, (unsigned long long)c->x[30]);
     if (unimpl_counts[i]++ < 3)
         LOG("[hle] UNIMPLEMENTED %s (x0=%llx x1=%llx lr=%llx) -> returning 0\n", hle_slots[i].name, c->x[0],
             c->x[1], c->x[30]);
@@ -155,6 +162,8 @@ static GuestFn dispatch_slow(Cpu *c) {
     if (!f) {
         uint64_t off;
         const char *s = loader_symbol_at(c->x[30], &off);
+        rt_boot_trace("boot.dispatch missing pc=0x%llx lr=0x%llx",
+                      (unsigned long long)pc, (unsigned long long)c->x[30]);
         FATAL("no function at %llx (lr=%llx %s+%llx)\n", pc, c->x[30], s ? s : "?", off);
     }
     unsigned h = (unsigned)(pc >> 2) & (DCACHE - 1);
@@ -218,6 +227,23 @@ static const char *host_sym(uint64_t pc, uint64_t *offset) {
     return s ? s : plat_symbol(pc, offset);
 }
 
+static _Atomic(void (*)(const char *)) boot_trace_sink;
+
+void rt_set_boot_trace_sink(void (*sink)(const char *)) {
+    atomic_store_explicit(&boot_trace_sink, sink, memory_order_release);
+}
+
+void rt_boot_trace(const char *fmt, ...) {
+    void (*sink)(const char *) = atomic_load_explicit(&boot_trace_sink, memory_order_acquire);
+    if (!sink) return;
+    char line[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    sink(line);
+}
+
 void rt_log(const char *fmt, ...) {
     static int timed = -1;
     static uint64_t t0;
@@ -230,6 +256,13 @@ void rt_log(const char *fmt, ...) {
     vsnprintf(buf + n, sizeof buf - (size_t)n, fmt, ap);
     va_end(ap);
     fputs(buf, stderr);
+#ifdef __PROSPERO__
+    {   // (the console's stderr is the kernel log: the title's own log file gets the line too, through the boot trace)
+        size_t l = strlen(buf);
+        while (l && (buf[l - 1] == '\n' || buf[l - 1] == '\r')) buf[--l] = 0;
+        if (l) rt_boot_trace("log %s", buf);
+    }
+#endif
 }
 
 void rt_fatal_trace(void) {

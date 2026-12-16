@@ -1,5 +1,6 @@
 // A small Horizon kernel: handles, threads, synchronization, memory, and the SVC dispatcher.
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -147,10 +148,15 @@ static void core_acquire(KThread *t) {
             uint64_t waited = (plat_now_ns() - t0) / 1000000;
             // (the first ones; and from then on the long ones - a core held for seconds by a thread that makes no
             // kernel call - so a stall's log says which thread held it)
-            if (c->owner && (warned++ < 10 || (waited >= 2000 && waited < 2300 && warned_long++ < 40)))
+            if (c->owner && (warned++ < 10 || (waited >= 2000 && waited < 2300 && warned_long++ < 40))) {
+                rt_boot_trace("boot.core wait thread=%llu handle=0x%x core=%d ms=%llu holder=%llu holder_handle=0x%x "
+                              "holder_svc=0x%02x", (unsigned long long)t->id, t->handle, t->core,
+                              (unsigned long long)waited, (unsigned long long)c->owner->id, c->owner->handle,
+                              c->owner->last_svc & 0xFF);
                 LOG("[kernel] thread %llu waits %llums for core %d (held by thread %llu, last svc %02x)\n", (unsigned long long)t->id,
                     (unsigned long long)((plat_now_ns() - t0) / 1000000), t->core, (unsigned long long)c->owner->id,
                     c->owner->last_svc & 0xFF);
+            }
         }
     }
     t->want_core = false;
@@ -262,8 +268,25 @@ static uint64_t next_thread_id = 0x50;
 volatile int g_rt_unwind;
 // (g_threads, above: every thread of this boot, g_klock)
 
+static atomic_uint_fast64_t boot_probe_deadline;
+static atomic_bool boot_probe_expired;
+
+void kernel_set_boot_probe_deadline(uint64_t deadline_ns) {
+    atomic_store(&boot_probe_expired, false);
+    atomic_store(&boot_probe_deadline, deadline_ns);
+}
+
+bool kernel_boot_probe_expired(void) { return atomic_load(&boot_probe_expired); }
+
 void rt_unwind_point(void) {
-    if (__builtin_expect(g_rt_unwind, 0) && t_cur) longjmp(t_cur->unwind, 1);
+    if (!t_cur) return;
+    if (__builtin_expect(g_rt_unwind, 0)) longjmp(t_cur->unwind, 1);
+    const uint64_t deadline = atomic_load_explicit(&boot_probe_deadline, memory_order_relaxed);
+    if (deadline && plat_now_ns() >= deadline) {
+        if (!atomic_exchange(&boot_probe_expired, true))
+            rt_boot_trace("boot.nnmain budget_reached pc=0x%llx", (unsigned long long)t_cur->cpu.pc);
+        longjmp(t_cur->unwind, 1);
+    }
 }
 
 static void *thread_main(void *arg) {
@@ -274,7 +297,9 @@ static void *thread_main(void *arg) {
     pthread_mutex_lock(&g_klock);
     core_acquire(t);  // (cores, above: it runs when its core is free)
     pthread_mutex_unlock(&g_klock);
+    rt_boot_trace("boot.thread begin entry=0x%llx handle=0x%x", (unsigned long long)t->entry, t->handle);
     if (!setjmp(t->unwind)) guest_call(&t->cpu, t->entry);
+    rt_boot_trace("boot.thread end entry=0x%llx handle=0x%x", (unsigned long long)t->entry, t->handle);
     pthread_mutex_lock(&g_klock);
     core_release(t);
     t->finished = true;
@@ -323,17 +348,36 @@ static void threads_reap(void) {
 
 static void thread_start(KThread *t) {
     threads_reap();
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, 256ull << 20);  // guest recursion runs on the host stack
+    // Guest recursion runs on the host stack: 256 MB of address space on desktop hosts. The PS5 backs thread stacks
+    // with memory it has far less of (SMM2 starts ~29 threads at boot; with 256 MB each only the first two came up,
+    // the rest never began and the game waited on them; with 32 MB each the last ones were refused down to 1 MB, about
+    // 740 MB in all): 32 MB for the first thread (the game's main one), 8 MB for the others. A refused size is halved
+    // down to 1 MB.
+#ifdef __PROSPERO__
+    static bool first_done;
+    size_t stack = first_done ? 8ull << 20 : 32ull << 20;
+    first_done = true;
+#else
+    size_t stack = 256ull << 20;
+#endif
     t->started = true;
-    int err = pthread_create(&t->host, &attr, thread_main, t);
+    int err;
+    for (;;) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, stack);
+        err = pthread_create(&t->host, &attr, thread_main, t);
+        pthread_attr_destroy(&attr);
+        if (!err || stack <= (1ull << 20)) break;
+        rt_boot_trace("boot.thread host_stack_refused handle=0x%x size_mb=%zu err=%d", t->handle, stack >> 20, err);
+        stack /= 2;
+    }
     if (err) {
         t->started = false;
+        rt_boot_trace("boot.thread create_failed handle=0x%x err=%d", t->handle, err);
         LOG("[kernel] thread %llu (entry %llx) could not be started: %s\n", (unsigned long long)t->id,
             (unsigned long long)t->entry, strerror(err));
     }
-    pthread_attr_destroy(&attr);
 }
 
 KThread *kernel_create_main_thread(uint64_t entry, uint64_t stack_size, int prio) {
@@ -654,6 +698,7 @@ static int prof_svc = -1;
 static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc);
 void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) {
     rt_unwind_point();
+    rt_boot_trace("boot.svc enter id=0x%x pc=0x%llx lr=0x%llx", imm, (unsigned long long)pc, (unsigned long long)c->x[30]);
     if (t_cur) {
         t_cur->last_svc = imm | 0x100;  // (0x100: inside it)
         if (!cores_off && t_cur->core >= 0) {  // (a better-priority thread waiting for this core: it goes first)
@@ -663,6 +708,7 @@ void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) {
         }
     }
     svc_entry(c, imm, pc);
+    rt_boot_trace("boot.svc return id=0x%x x0=0x%llx", imm, (unsigned long long)c->x[0]);
     if (t_cur) t_cur->last_svc &= 0xFF;
     rt_unwind_point();
 }
@@ -744,6 +790,11 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     }
     case 0x02: case 0x03: x[0] = R_OK; break;  // SetMemoryPermission / SetMemoryAttribute
     case 0x04:  // MapMemory(dst, src, size): src is inaccessible while mapped, so copying is equivalent
+        // Back dst before writing it: on PS5 an uncommitted destination faulted in memcpy (no log, process gone).
+        // plat_commit skips units already mapped, so region_add's own call below is harmless.
+        LOG("[kernel] MapMemory dst=%llx src=%llx size=%llx\n", (unsigned long long)x[0], (unsigned long long)x[1],
+            (unsigned long long)x[2]);
+        plat_commit(x[0], x[2]);
         memcpy((void *)x[0], (void *)x[1], x[2]);
         region_add(x[0], x[2], 0xB, 3);
         x[0] = R_OK;
@@ -770,6 +821,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     case 0x09: {  // StartThread
         KObject *o = handle_get((uint32_t)x[0]);
         if (!o || o->type != KOBJ_THREAD) { x[0] = R_INVALID_HANDLE; break; }
+        rt_boot_trace("boot.thread start handle=0x%x entry=0x%llx", (uint32_t)x[0], (unsigned long long)((KThread *)o)->entry);
         thread_start((KThread *)o);  // (it runs once its core is free: cores, above)
         x[0] = R_OK;
         break;
@@ -855,14 +907,31 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         KObject *o = handle_get((uint32_t)x[0]);
         if (!o || o->type != KOBJ_SHMEM) { x[0] = R_INVALID_HANDLE; break; }
         KSharedMem *s = (KSharedMem *)o;
+        region_add(x[1], x[2], 6, 3);
+#ifdef __PROSPERO__
+        extern bool plat_guest_range_committed(uint64_t addr, uint64_t size);
+        if (!plat_guest_range_committed(x[1], x[2])) {
+            region_remove(x[1]);
+            x[0] = R_INVALID_STATE;
+            break;
+        }
+#endif
         memset((void *)x[1], 0, x[2]);
         s->guest_addr = x[1];  // HLE services write straight into the guest's mapping
-        region_add(x[1], x[2], 6, 3);
         if (s->on_map) s->on_map(s);
         x[0] = R_OK;
         break;
     }
-    case 0x14: region_remove(x[1]); x[0] = R_OK; break;  // UnmapSharedMemory
+    case 0x14: {  // UnmapSharedMemory
+        KObject *o = handle_get((uint32_t)x[0]);
+        if (!o || o->type != KOBJ_SHMEM) { x[0] = R_INVALID_HANDLE; break; }
+        KSharedMem *s = (KSharedMem *)o;
+        if (s->guest_addr != x[1] || !s->guest_addr) { x[0] = R_INVALID_ADDRESS; break; }
+        region_remove(x[1]);
+        s->guest_addr = 0;
+        x[0] = R_OK;
+        break;
+    }
     case 0x15: {  // CreateTransferMemory(_, addr, size, perm)
         KTransferMem *t = calloc(1, sizeof *t);
         t->obj.type = KOBJ_TMEM;
@@ -1032,6 +1101,7 @@ void kernel_reset(void) {
     tls_next = TLS_BASE;
     next_thread_id = 0x50;
     g_rt_unwind = 0;
+    kernel_set_boot_probe_deadline(0);
     pthread_mutex_unlock(&g_klock);
 }
 

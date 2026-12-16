@@ -10,6 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __PROSPERO__
+#include <unistd.h>
+#endif
 
 #include "../../kernel.h"
 #include "shaders.h"
@@ -19,6 +22,7 @@
 #include "vk.h"
 #include "../renderer.h"
 #include "../../settings.h"
+#include "pipeline_catalog.h"
 
 static uint64_t stat_draws, stat_skipped, stat_passes, stat_dispatches, stat_wait_ns, stat_flushes, stat_feedback_copies;
 // a draw / dispatch not done; LARECOMP_DEBUG_FRAME logs where (exec.c line)
@@ -1458,6 +1462,8 @@ static void clear(int index, int kind, const void *color, uint32_t mask, bool de
 typedef struct {
     ShaderInfo *vi, *fi, *gi;   // gi: geometry stage (descriptor set 2), or NULL
     uint64_t code[3], cmax[3];  // translation inputs (copied: translated on the translator thread); [2] geometry or 0
+    uint64_t code_hash[3];      // the stages' identity for the pipeline preparation: hash of the bytes translation
+    uint32_t code_len[3];       // reads (maxwell_code_size); 0 when not known (no stage, or recording off)
     ShaderKey vkey, fkey, gkey;
     VkShaderModule vs, fs, gs;
     VkBindingInfo binds[MAX_BIND];
@@ -1492,11 +1498,13 @@ static VkPipelineLayout make_layout(Prog *p, int nsets, VkShaderStageFlags s0, V
     p->set_layout[0] = vk_set_layout(p->binds, p->nbinds, 0, s0);
     if (nsets > 1) p->set_layout[1] = vk_set_layout(p->binds, p->nbinds, 1, s1);
     if (nsets > 2) p->set_layout[2] = vk_set_layout(p->binds, p->nbinds, 2, VK_SHADER_STAGE_GEOMETRY_BIT);
+    for (int i = 0; i < nsets; i++) if (!p->set_layout[i]) return VK_NULL_HANDLE;
     VkPipelineLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = (uint32_t)nsets,
                                      .pSetLayouts = p->set_layout};
-    VkPipelineLayout l;
-    VK_CHECK(vkCreatePipelineLayout(g_vk.dev, &ci, NULL, &l));
-    return l;
+    VkPipelineLayout l = VK_NULL_HANDLE;
+    VkResult r = vkCreatePipelineLayout(g_vk.dev, &ci, NULL, &l);
+    if (r != VK_SUCCESS) LOG("[vk] pipeline layout creation failed: %d\n", r);
+    return r == VK_SUCCESS ? l : VK_NULL_HANDLE;
 }
 
 static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
@@ -1527,11 +1535,58 @@ static void compile_program(void *arg) {
     free(sg);
     p->layout = make_layout(p, p->gi ? 3 : 2, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT);
     atomic_fetch_add(&stat_compiles, 1);
-    prog_state(p, p->vs && p->fs && (!p->gi || p->gs) ? BUILD_READY : BUILD_FAILED);
+    prog_state(p, p->layout && p->vs && p->fs && (!p->gi || p->gs) ? BUILD_READY : BUILD_FAILED);
 }
 
-static void translate_program(void *arg) {
-    Prog *p = arg;
+// ================================================================== pipeline preparation: recording
+// Every pipeline the renderer creates is noted where it is created (build_pipeline, build_compute): its stages by the
+// hash of their code, and the state the creation bakes in. The boot's warm-up builds the same recipes again through
+// the same functions (docs/ps5-shader-pipeline-preparation.md). LARECOMP_PIPELINE_RECORD=0: nothing is noted.
+static PcatWriter *prep_writer;
+static char prep_programs[700];
+static pthread_once_t prep_once = PTHREAD_ONCE_INIT;
+static bool prep_on;
+
+static void prep_open(void) {
+    const char *e = getenv("LARECOMP_PIPELINE_RECORD");
+    if (e && !strcmp(e, "0")) return;
+    char dir[700], cat[760];
+    rt_data_file(dir, sizeof dir, "cache/pipelines");
+    snprintf(prep_programs, sizeof prep_programs, "%s/programs", dir);
+    pcat_mkdirs(prep_programs);
+    snprintf(cat, sizeof cat, "%s/observed.bin", dir);
+    prep_writer = pcat_writer_open(cat);
+    prep_on = prep_writer != NULL;
+    LOG("[prep] recording pipelines to %s: %s (%zu known)\n", cat, prep_on ? "on" : "unavailable", pcat_writer_count(prep_writer));
+}
+
+// The stages' identity: the bytes translation reads, hashed, and kept (programs/<hash>.bin) for the warm-up
+static void prep_note_program(const uint64_t *code, const uint64_t *cmax, uint64_t *hash, uint32_t *len, int n) {
+    pthread_once(&prep_once, prep_open);
+    if (!prep_on) return;
+    static const int stage_of[3] = {STAGE_VERTEX, STAGE_FRAGMENT, STAGE_GEOMETRY};
+    for (int i = 0; i < n; i++) {
+        hash[i] = 0, len[i] = 0;
+        if (!code[i]) continue;
+        const uint8_t *b = (const uint8_t *)(uintptr_t)code[i];
+        size_t sz = maxwell_code_size(b, cmax[i], n == 1 ? STAGE_COMPUTE : stage_of[i]);
+        if (!sz || sz > PCAT_MAX_PROGRAM) continue;
+        hash[i] = pcat_hash(b, sz);
+        len[i] = (uint32_t)sz;
+        if (!pcat_program_put(prep_programs, hash[i], b, sz)) LOG("[prep] program %016llx not kept\n", (unsigned long long)hash[i]);
+    }
+}
+
+// a ShaderKey as a recipe stores it: field by field into zeroed memory (no padding bytes from the caller)
+static void prep_key(ShaderKey *out, const ShaderKey *k) {
+    memset(out, 0, sizeof *out);
+    memcpy(out->attr_kind, k->attr_kind, sizeof out->attr_kind);
+    memcpy(out->rt_kind, k->rt_kind, sizeof out->rt_kind);
+    out->depth_minus_one = k->depth_minus_one, out->flip_y = k->flip_y, out->flip_x = k->flip_x;
+    out->vs_out_mask = k->vs_out_mask, out->glsl = k->glsl, out->vs_fn = k->vs_fn, out->gs_out_mask = k->gs_out_mask;
+}
+
+static void translate_program_with_mode(Prog *p, bool warm) {
     maxwell_gmem_base = HEAP_BASE;
     maxwell_gmem_size = HEAP_MAX;
     pthread_mutex_lock(&translate_lock);
@@ -1601,11 +1656,15 @@ static void translate_program(void *arg) {
             for (char *q = strstr(p->fi->msl, "discard;"); q; q = strstr(q, "discard;")) memcpy(q, "/*-*/   ", 8);
     }
     p->vs_uses_vid = strstr(p->vi->msl, "gl_VertexIndex") != NULL;
+    if (warm) { compile_program(p); return; }
+    prep_note_program(p->code, p->cmax, p->code_hash, p->code_len, 3);
     save_glsl(p->vi->msl, p->code[0], "vs");
     save_glsl(p->fi->msl, p->code[1], "fs");
     if (p->gi) save_glsl(p->gi->msl, p->code[2], "gs");
     run_build(false, &p->cjob, compile_program, p);
 }
+
+static void translate_program(void *arg) { translate_program_with_mode(arg, false); }
 
 #define PROG_TAB 4096
 static struct { uint64_t key; Prog *prog; } prog_tab[PROG_TAB];
@@ -1842,6 +1901,29 @@ typedef struct {
 } PipeKey;
 
 typedef struct { PipeKey k; uint64_t hash; VkPipeline pipe; _Atomic int state; BuildJob job; bool async; } Pipe;  // state: BUILD_*
+
+// A graphics recipe's state (pipeline_catalog.h): the program's keys and the PipeKey without its program pointer.
+// Its size and GFX_RECIPE_V name the layout: a recipe of another layout is not built (bump V when either changes).
+#define GFX_RECIPE_V 1u
+typedef struct { uint32_t version, size; ShaderKey vkey, fkey; PipeKey k; } GfxRecipe;
+#define CS_RECIPE_V 1u
+typedef struct { uint32_t version, size; ShaderKey key; uint32_t local[3]; } CsRecipe;
+
+static void prep_record_graphics(const PipeKey *k) {
+    const Prog *p = k->prog;
+    if (!prep_on || !p || !p->code_hash[0] || !p->code_hash[1] || (p->code[2] && !p->code_hash[2])) return;
+    GfxRecipe g;
+    memset(&g, 0, sizeof g);
+    g.version = GFX_RECIPE_V, g.size = sizeof g;
+    prep_key(&g.vkey, &p->vkey);
+    prep_key(&g.fkey, &p->fkey);
+    g.k = *k;  // (pipe_key zeroed it whole: its padding is zero)
+    g.k.prog = NULL;
+    PcatRecipe r = {.kind = PCAT_GRAPHICS, .first_frame = (uint32_t)renderer_present_count(), .state = (const uint8_t *)&g,
+                    .state_len = sizeof g};
+    for (int i = 0; i < 3; i++) r.code_hash[i] = p->code_hash[i], r.code_len[i] = p->code_len[i];
+    pcat_writer_add(prep_writer, &r);
+}
 #define PIPE_TAB 8192
 static struct { uint64_t key; Pipe *pipe; } pipe_tab[PIPE_TAB];
 
@@ -1925,6 +2007,9 @@ static void build_pipeline(void *arg) {
     if (r != VK_SUCCESS) {
         static int n;
         if (n++ < 10) LOG("[vk] pipeline creation failed: %d\n", r);
+    } else {
+        prep_record_graphics(k);
+        vk_pipeline_cache_note_new();
     }
     atomic_fetch_add(&stat_compiles, 1);
     int v = r == VK_SUCCESS ? BUILD_READY : BUILD_FAILED;
@@ -2921,7 +3006,7 @@ static VkDescriptorSet stage_set(Prog *p, VkDescriptorSetLayout layout, uint32_t
 }
 
 // ================================================================== compute
-typedef struct { Prog p; ShaderInfo *si; VkPipeline pipe; uint32_t local[3]; } CsProg;
+typedef struct { Prog p; ShaderInfo *si; VkPipeline pipe; uint32_t local[3]; ShaderKey key; } CsProg;
 
 static void build_compute(void *arg) {
     CsProg *cp = arg;
@@ -2931,7 +3016,13 @@ static void build_compute(void *arg) {
     cp->p.nbinds = vk_reflect(spv, n, cp->p.binds, MAX_BIND);
     VkShaderModule m = vk_module(spv, n);
     free(spv);
+    if (!m) { prog_state(&cp->p, BUILD_FAILED); return; }
     cp->p.layout = make_layout(&cp->p, 1, VK_SHADER_STAGE_COMPUTE_BIT, 0);
+    if (!cp->p.layout) {
+        vkDestroyShaderModule(g_vk.dev, m, NULL);
+        prog_state(&cp->p, BUILD_FAILED);
+        return;
+    }
     VkSpecializationMapEntry me[3] = {{0, 0, 4}, {1, 4, 4}, {2, 8, 4}};
     VkSpecializationInfo spec = {3, me, 12, cp->local};
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -2940,10 +3031,243 @@ static void build_compute(void *arg) {
                                                 .pSpecializationInfo = &spec},
                                       .layout = cp->p.layout};
     VkResult r = vkCreateComputePipelines(g_vk.dev, g_vk.pcache, 1, &ci, NULL, &cp->pipe);
+    vkDestroyShaderModule(g_vk.dev, m, NULL);
     atomic_fetch_add(&stat_compiles, 1);
+    if (r == VK_SUCCESS && prep_on && cp->p.code_hash[0]) {  // (pipeline preparation: the recipe, as for graphics)
+        CsRecipe c;
+        memset(&c, 0, sizeof c);
+        c.version = CS_RECIPE_V, c.size = sizeof c;
+        prep_key(&c.key, &cp->key);
+        memcpy(c.local, cp->local, sizeof c.local);
+        PcatRecipe rec = {.kind = PCAT_COMPUTE, .first_frame = (uint32_t)renderer_present_count(),
+                          .state = (const uint8_t *)&c, .state_len = sizeof c};
+        rec.code_hash[0] = cp->p.code_hash[0], rec.code_len[0] = cp->p.code_len[0];
+        pcat_writer_add(prep_writer, &rec);
+    }
+    if (r == VK_SUCCESS) vk_pipeline_cache_note_new();
     prog_state(&cp->p, r == VK_SUCCESS ? BUILD_READY : BUILD_FAILED);
     if (r != VK_SUCCESS) LOG("[compute] pipeline failed: %d\n", r);
 }
+
+#ifdef __PROSPERO__
+enum { WARM_RECIPE_LIMIT = 256, WARM_BOOT_LIMIT = 64, WARM_BATCH = 8 };
+typedef struct {
+    PcatRecipe recipe;
+    union { GfxRecipe graphics; CsRecipe compute; } state;
+} WarmRecipe;
+typedef struct {
+    unsigned count;
+    WarmRecipe entries[WARM_RECIPE_LIMIT];
+} WarmPlan;
+
+static int warm_priority(const void *a, const void *b) {
+    const PcatRecipe *x = &((const WarmRecipe *)a)->recipe, *y = &((const WarmRecipe *)b)->recipe;
+    if (x->first_frame != y->first_frame) return x->first_frame < y->first_frame ? -1 : 1;
+    return x->id < y->id ? -1 : x->id > y->id;
+}
+
+static void warm_collect(const PcatRecipe *r, void *user) {
+    WarmPlan *plan = user;
+    uint32_t expected = r->kind == PCAT_GRAPHICS ? sizeof(GfxRecipe) : sizeof(CsRecipe);
+    uint32_t version[2];
+    if (r->state_len != expected) return;
+    memcpy(version, r->state, sizeof version);
+    if (version[0] != (r->kind == PCAT_GRAPHICS ? GFX_RECIPE_V : CS_RECIPE_V) || version[1] != expected) return;
+    WarmRecipe entry = {.recipe = *r};
+    memcpy(&entry.state, r->state, expected);
+    unsigned i = plan->count;
+    if (i == WARM_RECIPE_LIMIT) {
+        i = 0;
+        for (unsigned j = 1; j < plan->count; j++)
+            if (warm_priority(&plan->entries[j], &plan->entries[i]) > 0) i = j;
+        if (warm_priority(&entry, &plan->entries[i]) >= 0) return;
+    } else plan->count++;
+    entry.recipe.state = NULL;
+    plan->entries[i] = entry;
+}
+
+static void warm_free_program(Prog *p) {
+    if (p->layout) vkDestroyPipelineLayout(g_vk.dev, p->layout, NULL);
+    for (int i = 0; i < 3; i++)
+        if (p->set_layout[i]) vkDestroyDescriptorSetLayout(g_vk.dev, p->set_layout[i], NULL);
+    if (p->vs) vkDestroyShaderModule(g_vk.dev, p->vs, NULL);
+    if (p->fs) vkDestroyShaderModule(g_vk.dev, p->fs, NULL);
+    if (p->gs) vkDestroyShaderModule(g_vk.dev, p->gs, NULL);
+    if (p->vi) maxwell_free(p->vi);
+    if (p->fi) maxwell_free(p->fi);
+    if (p->gi) maxwell_free(p->gi);
+}
+
+static bool warm_graphics(const WarmRecipe *entry, const uint8_t *const code[3]) {
+    const GfxRecipe *g = &entry->state.graphics;
+    const PcatRecipe *r = &entry->recipe;
+    const VkPhysicalDeviceLimits *l = &g_vk.props.limits;
+    uint32_t samples = g->k.samples;
+    if (g->k.prog || g->k.ncolor > 8 || g->k.ncolor > l->maxColorAttachments || !samples ||
+        samples > 64 || (samples & (samples - 1)) || g->k.topo_class > 2 || (code[2] && !g_vk.geometry)) return false;
+    for (int i = 0; i < 32; i++) {
+        if ((g->k.attr_mask & (1u << i)) && (g->k.attr_bind[i] >= 17 || i >= (int)l->maxVertexInputAttributes ||
+            g->k.attr_off[i] > l->maxVertexInputAttributeOffset)) return false;
+    }
+    Prog p = {.vkey = g->vkey, .fkey = g->fkey};
+    for (int i = 0; i < 3; i++) {
+        p.code[i] = (uintptr_t)code[i];
+        p.cmax[i] = r->code_len[i];
+    }
+    translate_program_with_mode(&p, true);
+    Pipe pipe = {.k = g->k};
+    if (atomic_load(&p.state) == BUILD_READY) {
+        pipe.k.prog = &p;
+        build_pipeline(&pipe);
+    }
+    if (pipe.pipe) vkDestroyPipeline(g_vk.dev, pipe.pipe, NULL);
+    warm_free_program(&p);
+    return atomic_load(&pipe.state) == BUILD_READY;
+}
+
+static bool warm_compute(const WarmRecipe *entry, const uint8_t *code) {
+    const CsRecipe *c = &entry->state.compute;
+    const VkPhysicalDeviceLimits *limits = &g_vk.props.limits;
+    uint64_t invocations = 1;
+    for (int i = 0; i < 3; i++) {
+        if (!c->local[i] || c->local[i] > limits->maxComputeWorkGroupSize[i]) return false;
+        invocations *= c->local[i];
+    }
+    if (invocations > limits->maxComputeWorkGroupInvocations) return false;
+    CsProg p = {.key = c->key};
+    memcpy(p.local, c->local, sizeof p.local);
+    maxwell_gmem_base = HEAP_BASE;
+    maxwell_gmem_size = HEAP_MAX;
+    pthread_mutex_lock(&translate_lock);
+    p.si = maxwell_translate(code, entry->recipe.code_len[0], STAGE_COMPUTE, &p.key);
+    pthread_mutex_unlock(&translate_lock);
+    p.p.vi = p.si;
+    if (p.si && p.si->msl) build_compute(&p);
+    if (p.pipe) vkDestroyPipeline(g_vk.dev, p.pipe, NULL);
+    warm_free_program(&p.p);
+    return atomic_load(&p.p.state) == BUILD_READY;
+}
+
+static bool warm_build(const WarmRecipe *entry) {
+    const PcatRecipe *r = &entry->recipe;
+    uint8_t *code[3] = {0};
+    bool valid = true;
+    int stages = r->kind == PCAT_GRAPHICS ? 3 : 1;
+    for (int i = 0; i < stages; i++) {
+        if (!r->code_hash[i]) continue;
+        size_t length = 0;
+        code[i] = pcat_program_get(prep_programs, r->code_hash[i], &length);
+        if (!code[i] || length != r->code_len[i] || length < (stages == 3 ? 0x88 : 8)) valid = false;
+    }
+    const uint8_t *stages_in[] = {code[0], code[1], code[2]};
+    bool ok = valid && (stages == 3 ? warm_graphics(entry, stages_in) : warm_compute(entry, code[0]));
+    for (int i = 0; i < stages; i++) free(code[i]);
+    return ok;
+}
+
+typedef struct {
+    uint64_t key;
+    uint64_t ids[WARM_RECIPE_LIMIT];
+    struct { uint64_t id; unsigned attempts; } failed[WARM_RECIPE_LIMIT];
+} WarmCheckpoint;
+
+static bool warm_done(const WarmCheckpoint *cp, uint64_t id) {
+    for (unsigned i = 0; i < WARM_RECIPE_LIMIT && cp->ids[i]; i++)
+        if (cp->ids[i] == id) return true;
+    return false;
+}
+
+static unsigned warm_failure_slot(const WarmCheckpoint *cp, uint64_t id) {
+    unsigned i = 0;
+    while (i < WARM_RECIPE_LIMIT && cp->failed[i].id && cp->failed[i].id != id) i++;
+    return i;
+}
+
+static bool warm_publish(const char *path, const WarmCheckpoint *cp) {
+    if (!vk_pipeline_cache_save()) return false;
+    char tmp[800];
+    snprintf(tmp, sizeof tmp, "%s.partial", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return false;
+    bool ok = fwrite(cp, sizeof *cp, 1, f) == 1 && !fflush(f) && !fsync(fileno(f));
+    if (fclose(f)) ok = false;
+    if (ok && !rename(tmp, path)) return true;
+    remove(tmp);
+    return false;
+}
+
+bool vk_warm_pipelines(const char *path, uint64_t generation, bool cache_loaded, uint64_t source,
+                       bool short_pass, void (*progress)(unsigned, unsigned)) {
+    uint64_t started = SDL_GetTicks();
+    pthread_once(&prep_once, prep_open);
+    if (!prep_on) return false;
+    char catalogue[1024];
+    snprintf(catalogue, sizeof catalogue, "%s/../observed.bin", prep_programs);
+    WarmPlan *plan = calloc(1, sizeof *plan);
+    if (!plan) return false;
+    pcat_read(catalogue, warm_collect, plan, NULL);
+    qsort(plan->entries, plan->count, sizeof plan->entries[0], warm_priority);
+    const uint64_t signature[] = {source, generation, pcat_hash(GAMELIB_ID, sizeof GAMELIB_ID), GFX_RECIPE_V, CS_RECIPE_V, 2,
+                                  maxwell_glsl_bda, maxwell_glsl_gmap_gfx, getenv("LARECOMP_VK_OPT") != NULL};
+    WarmCheckpoint checkpoint = {.key = pcat_hash(signature, sizeof signature)};
+    if (source && cache_loaded) {
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            WarmCheckpoint old;
+            if (fread(&old, sizeof old, 1, f) == 1 && old.key == checkpoint.key) {
+                unsigned tail = 0;
+                for (unsigned i = 0; i < plan->count; i++) {
+                    uint64_t id = plan->entries[i].recipe.id;
+                    if (warm_done(&old, id)) checkpoint.ids[tail++] = id;
+                    else {
+                        unsigned from = warm_failure_slot(&old, id);
+                        if (from < WARM_RECIPE_LIMIT && old.failed[from].id == id)
+                            checkpoint.failed[warm_failure_slot(&checkpoint, id)] = old.failed[from];
+                    }
+                }
+            }
+            fclose(f);
+        }
+    }
+    unsigned saved = 0;
+    while (saved < WARM_RECIPE_LIMIT && checkpoint.ids[saved]) saved++;
+    unsigned boot_limit = short_pass ? 32 : WARM_BOOT_LIMIT;
+    unsigned pending = plan->count - saved, limit = pending < boot_limit ? pending : boot_limit;
+    unsigned tried = 0, made = 0, failed = 0;
+    uint64_t expires = SDL_GetTicks() + (short_pass ? 6000 : 12000);
+    progress(0, limit);
+    unsigned omitted = 0;
+    bool snapshot_saved = false;
+    for (unsigned i = 0; i < plan->count && tried < limit && SDL_GetTicks() < expires; i++) {
+        uint64_t id = plan->entries[i].recipe.id;
+        if (warm_done(&checkpoint, id)) continue;
+        unsigned failure = warm_failure_slot(&checkpoint, id);
+        if (failure < WARM_RECIPE_LIMIT && checkpoint.failed[failure].attempts >= 2) { omitted++; continue; }
+        uint64_t available = plat_memory_available();
+        if (available && available < (UINT64_C(2) << 30)) break;
+        if (warm_build(&plan->entries[i])) checkpoint.ids[saved + made++] = id;
+        else {
+            failed++;
+            if (failure < WARM_RECIPE_LIMIT) {
+                checkpoint.failed[failure].id = id;
+                checkpoint.failed[failure].attempts++;
+            }
+        }
+        tried++;
+        progress(tried, limit);
+        snapshot_saved = !short_pass && tried % WARM_BATCH == 0 && warm_publish(path, &checkpoint);
+    }
+    if (tried && !snapshot_saved) {
+        snapshot_saved = warm_publish(path, &checkpoint);
+        if (!snapshot_saved) LOG("[startup] pipeline checkpoint could not be saved\n");
+    }
+    LOG("[startup] pipelines: %u known, %u previously prepared, %u warmed, %u failed, %u omitted, %u pending, %llu ms\n",
+        plan->count, saved, made, failed, omitted, pending - made - omitted,
+        (unsigned long long)(SDL_GetTicks() - started));
+    free(plan);
+    return snapshot_saved;
+}
+#endif
 
 static struct CsEnt { uint64_t addr; CsProg *cp; } g_cs_tab[256];  // compute programs by code address
 
@@ -2972,6 +3296,11 @@ static CsProg *compute_program(NvnProgram *np) {
     for (int i = 0; i < 3; i++) {
         cp->local[i] = ss->control ? *(const uint32_t *)(ss->control + 0x748 + 4 * i) : 1;
         if (!cp->local[i]) cp->local[i] = 1;
+    }
+    cp->key = k;
+    {
+        uint64_t code = ss->code_addr, cmax = ss->const_offset ? ss->const_offset : 0x10000;
+        prep_note_program(&code, &cmax, cp->p.code_hash, cp->p.code_len, 1);
     }
     save_glsl(cp->si->msl, ss->code_addr, "cs");
     if (shader_mode() != SHADERS_SYNC) { cp->p.async = true; build_begin(); }

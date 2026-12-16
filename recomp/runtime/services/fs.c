@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -19,6 +20,16 @@
 
 const char *g_save_dir = "save";
 static int romfs_fd = -1;
+static uint32_t errno_result(void);
+
+#ifdef __PROSPERO__
+static char prepared_romfs[1024];
+static uint64_t romfs_image_size;
+enum { ROM_BLOCK_SIZE = 64 * 1024, ROM_BLOCK_COUNT = 256 };
+static uint8_t *rom_blocks;
+static uint64_t rom_block_tags[ROM_BLOCK_COUNT];  // block number + 1, 0 is empty
+static pthread_mutex_t rom_block_lock = PTHREAD_MUTEX_INITIALIZER;
+#endif
 
 // ------------------------------------------------------------------ RomFS file index (offset -> path)
 typedef struct { uint64_t start, size; char *path; int fd; const uint8_t *mem; } Overlay;
@@ -51,6 +62,11 @@ RT_ON_RESET(fs_reset) {
     rom_files = NULL, rom_nfiles = 0, rom_data_off = 0;
     if (romfs_fd >= 0) close(romfs_fd);
     romfs_fd = -1;
+#ifdef __PROSPERO__
+    free(rom_blocks);
+    rom_blocks = NULL;
+    memset(rom_block_tags, 0, sizeof rom_block_tags);
+#endif
     g_save_dir = "save";
 }
 
@@ -292,6 +308,217 @@ static void rom_index(int fd) {
 static RomfsIndex g_rix;
 static bool g_rix_on;
 
+#ifdef __PROSPERO__
+// Loose RomFS contents can span thousands of files. Share a bounded cache across the game and system
+// archives on PS5, leaving descriptors for saves, audio and the rest of the title.
+static struct RomfsFd {
+    const char *path;
+    int fd;
+    unsigned readers;
+    uint64_t used;
+} romfs_fds[32];
+static pthread_mutex_t romfs_fds_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t romfs_fds_ready = PTHREAD_COND_INITIALIZER;
+static uint64_t romfs_fd_clock;
+
+static uint64_t romfs_stamp_bytes(uint64_t hash, const void *data, size_t size) {
+    const uint8_t *bytes = data;
+    while (size--) hash = (hash ^ *bytes++) * UINT64_C(0x100000001b3);
+    return hash;
+}
+
+static bool romfs_image_valid(int fd, uint64_t size) {
+    uint64_t h[10];
+    if (pread(fd, h, sizeof h, 0) != sizeof h || h[0] != sizeof h || h[9] < sizeof h || h[9] > size) return false;
+    uint64_t end = h[9];
+    for (int i = 1; i < 9; i += 2) {
+        if (h[i] < end || h[i] > size || h[i + 1] > size - h[i] || h[i + 1] > (64u << 20)) return false;
+        end = h[i] + h[i + 1];
+    }
+    return true;
+}
+
+uint64_t fs_prepare_ps5_romfs(void (*progress)(uint64_t, uint64_t)) {
+    if (!g_romfs_dir) return 0;
+    char packaged[1024];
+    if (snprintf(packaged, sizeof packaged, "%s.bin", g_romfs_dir) >= (int)sizeof packaged) return 0;
+    struct stat sb;
+    int fd = open(packaged, O_RDONLY);
+    if (fd >= 0) {
+        bool valid = !fstat(fd, &sb) && romfs_image_valid(fd, sb.st_size);
+        close(fd);
+        if (valid) {
+            const uint64_t sig[] = {1, sb.st_size, sb.st_ino, sb.st_mtime, sb.st_ctime};
+            return romfs_stamp_bytes(UINT64_C(0xcbf29ce484222325), sig, sizeof sig);
+        }
+    }
+    char why[256] = {0};
+    RomfsIndex ix;
+    if (!romfs_index(g_romfs_dir, NULL, &ix, why, sizeof why)) {
+        LOG("[startup] RomFS source unavailable: %s\n", why);
+        return 0;
+    }
+    uint64_t source = romfs_stamp_bytes(UINT64_C(0xcbf29ce484222325), GAME_DISPLAY_VERSION, sizeof GAME_DISPLAY_VERSION);
+    bool valid = ix.nfiles > 0;
+    for (int i = 0; i < ix.nfiles; i++) {
+        RomfsIndexFile *f = &ix.files[i];
+        if (stat(f->host, &sb) || (uint64_t)sb.st_size != f->size) valid = false;
+        else {
+            const uint64_t sig[] = {f->size, sb.st_mtime, sb.st_mtim.tv_nsec, sb.st_ctime, sb.st_ctim.tv_nsec};
+            source = romfs_stamp_bytes(source, f->path, strlen(f->path) + 1);
+            source = romfs_stamp_bytes(source, sig, sizeof sig);
+        }
+        free(f->host);
+        free(f->path);
+    }
+    free(ix.files);
+    free(ix.tables);
+    if (!valid) return 0;
+    char path[1024], dir[1024], state[1024], tmp[1056], state_tmp[1056];
+    snprintf(path, sizeof path, "%s", rt_data_file(dir, sizeof dir, "cache/romfs.bin"));
+    mkdir(rt_data_file(dir, sizeof dir, "cache"), 0755);
+    snprintf(state, sizeof state, "%s", rt_data_file(dir, sizeof dir, "cache/romfs.source"));
+    snprintf(tmp, sizeof tmp, "%s.partial", path);
+    snprintf(state_tmp, sizeof state_tmp, "%s.partial", state);
+    uint64_t record[4] = {0};  // version, source, image length and inode
+    FILE *sf = fopen(state, "rb");
+    if (sf) {
+        size_t read = fread(record, sizeof record, 1, sf);
+        fclose(sf);
+        if (read != 1) record[0] = 0;
+    }
+    fd = open(path, O_RDONLY);
+    bool ready = fd >= 0 && !fstat(fd, &sb) && record[0] == 1 && record[1] == source &&
+                 record[2] == ix.size && record[2] == (uint64_t)sb.st_size && record[3] == (uint64_t)sb.st_ino &&
+                 romfs_image_valid(fd, ix.size);
+    bool reused = ready;
+    if (fd >= 0) close(fd);
+    if (!ready && romfs_build(g_romfs_dir, tmp, progress, why, sizeof why)) {
+        fd = open(tmp, O_RDWR);
+        ready = fd >= 0 && !fstat(fd, &sb) && (uint64_t)sb.st_size == ix.size && romfs_image_valid(fd, ix.size) && !fsync(fd);
+        if (fd >= 0) close(fd);
+        if (ready) {
+            record[0] = 1, record[1] = source, record[2] = ix.size, record[3] = sb.st_ino;
+            sf = fopen(state_tmp, "wb");
+            bool saved = sf && fwrite(record, sizeof record, 1, sf) == 1 && !fflush(sf) && !fsync(fileno(sf));
+            if (sf && fclose(sf)) saved = false;
+            ready = saved && !rename(tmp, path) && !rename(state_tmp, state);
+        }
+    }
+    if (!ready) {
+        remove(tmp);
+        remove(state_tmp);
+        LOG("[startup] RomFS image unavailable; using loose files (%s)\n", why[0] ? why : "publication failed");
+    } else {
+        snprintf(prepared_romfs, sizeof prepared_romfs, "%s", path);
+        LOG("[startup] RomFS image %s: %s (%llu bytes)\n", reused ? "reused" : "built", path, (unsigned long long)ix.size);
+    }
+    return source;
+}
+
+static ssize_t romfs_read_blocks(int fd, uint8_t *dst, size_t size, uint64_t off) {
+    if (!size || size > 256 * 1024 || off > romfs_image_size || size > romfs_image_size - off)
+        return pread(fd, dst, size, (off_t)off);
+    pthread_mutex_lock(&rom_block_lock);
+    if (!rom_blocks) rom_blocks = malloc(ROM_BLOCK_SIZE * ROM_BLOCK_COUNT);
+    if (!rom_blocks) {
+        pthread_mutex_unlock(&rom_block_lock);
+        return pread(fd, dst, size, (off_t)off);
+    }
+    size_t done = 0;
+    while (done < size) {
+        uint64_t at = off + done, block = at / ROM_BLOCK_SIZE;
+        size_t i = block % ROM_BLOCK_COUNT, within = at % ROM_BLOCK_SIZE;
+        uint8_t *slot = rom_blocks + i * ROM_BLOCK_SIZE;
+        if (rom_block_tags[i] != block + 1) {
+            uint64_t start = block * ROM_BLOCK_SIZE, available = romfs_image_size - start;
+            size_t n = available < ROM_BLOCK_SIZE ? (size_t)available : ROM_BLOCK_SIZE;
+            rom_block_tags[i] = 0;
+            ssize_t read = pread(fd, slot, n, (off_t)start);
+            if (read != (ssize_t)n) {
+                int error = read < 0 ? errno : EIO;
+                pthread_mutex_unlock(&rom_block_lock);
+                errno = error;
+                return -1;
+            }
+            rom_block_tags[i] = block + 1;
+        }
+        size_t n = ROM_BLOCK_SIZE - within;
+        if (n > size - done) n = size - done;
+        memcpy(dst + done, slot + within, n);
+        done += n;
+    }
+    pthread_mutex_unlock(&rom_block_lock);
+    return (ssize_t)done;
+}
+
+static struct RomfsFd *romfs_fd_acquire(const char *path) {
+    pthread_mutex_lock(&romfs_fds_lock);
+    for (;;) {
+        struct RomfsFd *slot = NULL;
+        for (size_t i = 0; i < sizeof romfs_fds / sizeof romfs_fds[0]; i++) {
+            struct RomfsFd *f = &romfs_fds[i];
+            if (f->path == path) {
+                slot = f;
+                break;
+            }
+            if (!f->readers && (!slot || f->used < slot->used)) slot = f;
+        }
+        if (!slot) {
+            pthread_cond_wait(&romfs_fds_ready, &romfs_fds_lock);
+            continue;
+        }
+        if (slot->path != path) {
+            if (slot->path) close(slot->fd);
+            *slot = (struct RomfsFd){0};
+            int fd = open(path, O_RDONLY);
+            if (fd < 0) {
+                int error = errno;
+                pthread_cond_signal(&romfs_fds_ready);
+                pthread_mutex_unlock(&romfs_fds_lock);
+                errno = error;
+                return NULL;
+            }
+            slot->path = path;
+            slot->fd = fd;
+        }
+        slot->readers++;
+        slot->used = ++romfs_fd_clock;
+        pthread_mutex_unlock(&romfs_fds_lock);
+        return slot;
+    }
+}
+#endif
+
+static bool romfs_read_file(const char *path, int *persistent_fd, uint8_t *dst, size_t size, off_t off) {
+#ifdef __PROSPERO__
+    (void)persistent_fd;
+    struct RomfsFd *slot = romfs_fd_acquire(path);
+    int fd = slot ? slot->fd : -1;
+#else
+    if (*persistent_fd < 0) *persistent_fd = open(path, O_RDONLY);
+    int fd = *persistent_fd;
+#endif
+    int error = fd < 0 ? errno : 0;
+    for (size_t done = 0; !error && done < size;) {
+        ssize_t n = pread(fd, dst + done, size - done, off + (off_t)done);
+        if (n > 0) done += (size_t)n;
+        else if (n == 0) error = EIO;
+        else if (errno != EINTR) error = errno;
+    }
+#ifdef __PROSPERO__
+    if (slot) {
+        pthread_mutex_lock(&romfs_fds_lock);
+        if (--slot->readers == 0) pthread_cond_signal(&romfs_fds_ready);
+        pthread_mutex_unlock(&romfs_fds_lock);
+    }
+#endif
+    if (!error) return true;
+    LOG("[fs] cannot read %s: %s\n", path, strerror(error));
+    errno = error;
+    return false;
+}
+
 static void rix_open(const char *dir) {
     char why[256];
     uint64_t t0 = plat_now_ns();
@@ -335,15 +562,20 @@ static ssize_t rix_read(RomfsIndex *ix, uint8_t *dst, uint64_t size, uint64_t of
         RomfsIndexFile *f = &ix->files[i];
         uint64_t a = off > f->off ? off : f->off, b = end < f->off + f->size ? end : f->off + f->size;
         if (a >= b) continue;
-        if (f->fd < 0) f->fd = open(f->host, O_RDONLY);
-        if (f->fd < 0) { LOG("[fs] cannot open %s: %s\n", f->host, strerror(errno)); continue; }
-        ssize_t r = pread(f->fd, dst + (a - off), b - a, (off_t)(a - f->off));
-        if (r < 0) LOG("[fs] read %s failed: %s\n", f->host, strerror(errno));
+        if (!romfs_read_file(f->host, &f->fd, dst + (a - off), b - a, (off_t)(a - f->off))) return -1;
     }
     return (ssize_t)size;
 }
 
 RT_ON_RESET(rix_reset) {
+#ifdef __PROSPERO__
+    // Guest threads have stopped before reset callbacks run.
+    for (size_t i = 0; i < sizeof romfs_fds / sizeof romfs_fds[0]; i++) {
+        if (romfs_fds[i].path) close(romfs_fds[i].fd);
+    }
+    memset(romfs_fds, 0, sizeof romfs_fds);
+    romfs_fd_clock = 0;
+#endif
     for (int i = 0; i < g_rix.nfiles; i++) {
         if (g_rix.files[i].fd >= 0) close(g_rix.files[i].fd);
         free(g_rix.files[i].host), free(g_rix.files[i].path);
@@ -356,7 +588,11 @@ RT_ON_RESET(rix_reset) {
 // Virtual RomFS image read: original bytes, with the patched file table and appended replacement files.
 static ssize_t romfs_read(int fd, uint8_t *dst, uint64_t size, uint64_t off) {
     if (g_rix_on) return rix_read(&g_rix, dst, size, off);
+#ifdef __PROSPERO__
+    if (!ov_n) return romfs_read_blocks(fd, dst, size, off);
+#else
     if (!ov_n) return pread(fd, dst, size, (off_t)off);
+#endif
     uint64_t done = 0;
     while (done < size) {
         uint64_t o = off + done, n = size - done;
@@ -371,8 +607,9 @@ static ssize_t romfs_read(int fd, uint8_t *dst, uint64_t size, uint64_t off) {
                 r = in < ov[i].size ? (ssize_t)(n < ov[i].size - in ? n : ov[i].size - in) : 0;
                 memcpy(dst + done, ov[i].mem + in, (size_t)r);
             } else {
-                if (ov[i].fd < 0) ov[i].fd = open(ov[i].path, O_RDONLY);
-                r = in < ov[i].size ? pread(ov[i].fd, dst + done, n < ov[i].size - in ? n : ov[i].size - in, (off_t)in) : 0;
+                uint64_t payload = in < ov[i].size ? ov[i].size - in : 0;
+                r = (ssize_t)(n < payload ? n : payload);
+                if (r && !romfs_read_file(ov[i].path, &ov[i].fd, dst + done, (size_t)r, (off_t)in)) return -1;
             }
             if (r < 0) r = 0;
             if ((uint64_t)r < n) memset(dst + done + r, 0, n - r);
@@ -405,6 +642,19 @@ const char *romfs_file_at(uint64_t off) {
     return NULL;
 }
 
+// Probe/debug helper: locate a packaged RomFS file in the active image index.
+bool fs_romfs_file_info(const char *path, uint64_t *off, uint64_t *size) {
+    if (!path || !off || !size) return false;
+    for (int i = 0; i < rom_nfiles; i++) {
+        if (!strcmp(rom_files[i].path, path)) {
+            *off = rom_files[i].off;
+            *size = rom_files[i].size;
+            return true;
+        }
+    }
+    return false;
+}
+
 void romfs_file_read_hook(const char *path);
 void shader_ahead_prefer(const char *rel);
 
@@ -420,7 +670,13 @@ static void storage(Service *s, IpcReq *req, IpcResp *resp) {
         if (!b) { resp->result = MAKE_RESULT(2, 6001); break; }
         if (size > b->size) size = b->size;
         ssize_t n = romfs_read(st->fd, (uint8_t *)(uintptr_t)b->addr, size, off);
-        if (n < 0) LOG("[fs] storage read failed at %llx: %s\n", off, strerror(errno));
+        if (n < 0 || (uint64_t)n != size) {
+            int error = n < 0 ? errno : EIO;
+            LOG("[fs] storage read at %llx failed: %s\n", (unsigned long long)off, strerror(error));
+            errno = error;
+            resp->result = errno_result();
+            break;
+        }
         {
             const char *path = romfs_file_at(off);
             static const char *last;
@@ -447,10 +703,26 @@ static Service *open_romfs_storage(void) {
         char path[1024];
         struct stat ds;
         snprintf(path, sizeof path, "%s.bin", g_romfs_dir);  // extracted/romfs.bin
-        romfs_fd = open(path, O_RDONLY);
-        if (romfs_fd >= 0) rom_index(romfs_fd);
-        else if (!stat(g_romfs_dir, &ds) && S_ISDIR(ds.st_mode)) rix_open(g_romfs_dir);  // extracted/romfs/
-        else FATAL("cannot open %s or %s (set up the game files first)\n", path, g_romfs_dir);
+#ifdef __PROSPERO__
+        if (prepared_romfs[0]) snprintf(path, sizeof path, "%s", prepared_romfs);
+        bool cache_test = getenv("SMM2_PS5_SHADER_CACHE_ONLY") || getenv("SMM2_PS5_PIPELINE_CACHE_TEST");
+        if (cache_test && !stat(g_romfs_dir, &ds) && S_ISDIR(ds.st_mode)) {
+            LOG("[fs] cache test: using loose RomFS files\n");
+            rix_open(g_romfs_dir);
+        }
+#endif
+        if (!g_rix_on) {
+            romfs_fd = open(path, O_RDONLY);
+#ifdef __PROSPERO__
+            if (romfs_fd >= 0) {
+                if (!fstat(romfs_fd, &ds) && romfs_image_valid(romfs_fd, ds.st_size)) romfs_image_size = ds.st_size;
+                else close(romfs_fd), romfs_fd = -1;
+            }
+#endif
+            if (romfs_fd >= 0) rom_index(romfs_fd);
+            else if (!stat(g_romfs_dir, &ds) && S_ISDIR(ds.st_mode)) rix_open(g_romfs_dir);  // extracted/romfs/
+            else FATAL("cannot open %s or %s (set up the game files first)\n", path, g_romfs_dir);
+        }
     }
     Storage *st = calloc(1, sizeof *st);
     st->fd = romfs_fd;
@@ -463,6 +735,8 @@ static Service *open_romfs_storage(void) {
 // What a fatal error is likely about, for the error message (runtime/platform: plat_fatal_notice); "" when unknown
 char g_fatal_hint[400];
 
+const char *g_data_dir;  // (rt.h: the absolute data root where chdir is refused; NULL elsewhere)
+
 // ---- system data archives (OpenDataStorageByDataId): the RomFS of each, from the player's own firmware, in
 // sysdata/<data id>/ of the data root (games/<game>/sysdata.py extracts them), served through an index like the game's
 static void data_storage(Service *s, IpcReq *req, IpcResp *resp) {
@@ -473,7 +747,7 @@ static void data_storage(Service *s, IpcReq *req, IpcResp *resp) {
         IpcBuf *b = out_buf(req, 0);
         if (!b) { resp->result = MAKE_RESULT(2, 6001); break; }
         if (size > b->size) size = b->size;
-        rix_read(ix, (uint8_t *)(uintptr_t)b->addr, size, off);
+        if (rix_read(ix, (uint8_t *)(uintptr_t)b->addr, size, off) < 0) resp->result = errno_result();
         break;
     }
     case 4: OUT(uint64_t, 0) = ix->size; resp_size(resp, 8); break;  // GetSize
@@ -486,8 +760,9 @@ static Service *open_data_storage(uint64_t data_id) {
     static int n;
     for (int i = 0; i < n; i++)
         if (open_[i].id == data_id) return service_new("IStorage(data)", data_storage, open_[i].ix);
-    char dir[64], why[256];
-    snprintf(dir, sizeof dir, "sysdata/%016llx", (unsigned long long)data_id);
+    char rel[64], buf[1024], why[256];
+    snprintf(rel, sizeof rel, "sysdata/%016llx", (unsigned long long)data_id);
+    const char *dir = rt_data_file(buf, sizeof buf, rel);
     struct stat st;
     if (stat(dir, &st) || !S_ISDIR(st.st_mode) || n == 16) return NULL;
     RomfsIndex *ix = calloc(1, sizeof *ix);
@@ -516,6 +791,7 @@ static uint32_t errno_result(void) {
     if (errno == ENOENT || errno == ENOTDIR) return FS_PATH_NOT_FOUND;
     if (errno == EEXIST) return FS_PATH_EXISTS;
     if (errno == ENOTEMPTY) return FS_NOT_EMPTY;
+    rt_boot_trace("boot.fs host_error errno=%d (%s)", errno, strerror(errno));  // (the PS5's only log)
     return MAKE_RESULT(2, 4000);
 }
 
@@ -685,13 +961,15 @@ static Service *open_host_fs(const char *sub) {
         snprintf(seed_save, sizeof seed_save, "%s/save", mods_dir());
         g_save_dir = seed_save;
     }
-    snprintf(fs->root, sizeof fs->root, "%s/%s", g_save_dir, sub);
+    char save_buf[1024];  // (relative to the data root: g_data_dir where the host refuses chdir, rt.h)
+    snprintf(fs->root, sizeof fs->root, "%s/%s", rt_data_file(save_buf, sizeof save_buf, g_save_dir), sub);
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "%s", fs->root);
     for (char *q = cmd + 1; *q; q++)
         if (*q == '/') { *q = 0; mkdir(cmd, 0755); *q = '/'; }
     mkdir(cmd, 0755);
     LOG("[fs] mounted host directory %s\n", fs->root);
+    rt_boot_trace("boot.fs mount %s", fs->root);
     return service_new("IFileSystem", filesystem, fs);
 }
 

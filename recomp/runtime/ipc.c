@@ -8,7 +8,7 @@
 #ifdef __APPLE__
 extern const ServiceDef __start_services[] __asm__("section$start$__DATA$__services");
 extern const ServiceDef __stop_services[] __asm__("section$end$__DATA$__services");
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__PROSPERO__)
 extern const ServiceDef __start_services[], __stop_services[];  // (ELF: defined by the linker)
 #else
 // PE/COFF: .svc$a < .svc$m (entries, ipc.h) < .svc$z (the linker sorts by the text after '$')
@@ -17,6 +17,7 @@ __attribute__((section(".svc$z"), used)) static const ServiceDef __stop_services
 #endif
 
 static void stub_handler(Service *s, IpcReq *req, IpcResp *resp) {
+    rt_boot_trace("boot.ipc fallback service=%s cmd=%u", s->name, req->cmd);
     LOG("[ipc] STUB %s cmd %u (in %u bytes, x%d a%d b%d c%d) -> ok\n", s->name, req->cmd, req->data_size, req->nx,
         req->na, req->nb, req->nc);
     resp->result = 0;
@@ -79,6 +80,7 @@ SERVICE("sm:", sm_handler) {
     case 1: {  // GetServiceHandle(name)
         char name[9] = {0};
         memcpy(name, req->data, 8);
+        rt_boot_trace("boot.sm get_service name=%s", name);
         LOG("[sm] GetService %s\n", name);
         ipc_return_object(resp, service_lookup(name));
         break;
@@ -182,11 +184,18 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         Service *target = sess->svc;
         if (sess->domain) {
             target = req.domain_obj < 256 ? sess->domain->objs[req.domain_obj] : NULL;
-            if (!target) { LOG("[ipc] domain object %u missing\n", req.domain_obj); return 0xE401; }
+            if (!target) {
+                rt_boot_trace("boot.ipc missing_domain_object service=%s id=%u", sess->svc->name, req.domain_obj);
+                LOG("[ipc] domain object %u missing\n", req.domain_obj);
+                return 0xE401;
+            }
         }
+        rt_boot_trace("boot.ipc enter service=%s cmd=%u", target->name, req.cmd);
         target->handler(target, &req, &resp);
+        rt_boot_trace("boot.ipc return service=%s cmd=%u result=0x%x", target->name, req.cmd, resp.result);
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
+        rt_boot_trace("boot.ipc control service=%s cmd=%u", sess->svc->name, req.cmd);
         LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);
         switch (req.cmd) {
         case 0:  // ConvertCurrentObjectToDomain

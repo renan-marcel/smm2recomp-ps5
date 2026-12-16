@@ -44,7 +44,7 @@ done
 
 # what running the scripts doesn't need: GUI toolkits, tests, the package installer, headers, docs
 rm -rf "$LIB"/{test,idlelib,tkinter,turtledemo,ensurepip,lib2to3,pydoc_data} "$LIB"/site-packages/pip* \
-       "$OUT/include" "$OUT/share" "$OUT"/lib/{tcl*,tk*,itcl*,thread*,Tix*} "$OUT"/lib/pkgconfig "$OUT/tcl" "$OUT/Scripts" \
+       "$OUT/include" "$OUT/share" "$OUT"/lib/{tcl*,tk*,itcl*,thread[0-9]*,Tix*} "$OUT"/lib/pkgconfig "$OUT/tcl" "$OUT/Scripts" \
        "$OUT/libs" 2>/dev/null || true
 rm -f "$OUT"/lib/libtcl* "$OUT"/lib/libtk* "$OUT"/DLLs/tcl* "$OUT"/DLLs/tk* "$OUT"/DLLs/_tkinter* "$LIB"/lib-dynload/_tkinter*
 find "$OUT" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true

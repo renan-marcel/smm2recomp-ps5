@@ -2170,6 +2170,31 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     return info;
 }
 
+// The end of a program's code, in 8-byte words from its first instruction: the last EXIT followed by self-branch
+// padding, or max_size. (Translation reads no further: the bytes before it are the program's whole identity.)
+static size_t code_end_words(const uint8_t *code, size_t n) {
+    if (n > 65536) n = 65536;
+    size_t end = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t w = ((const uint64_t *)code)[i];
+        if (i % 4 == 0) continue;
+        if ((w & 0xfff0000000000000ull) == 0xe240000000000000ull && sbits(w, 20, 24) == -8 && end) break;  // bra self
+        if (w == 0 && i > 4) break;
+        end = i + 1;
+    }
+    return end;
+}
+
+size_t maxwell_code_size(const uint8_t *blob, size_t max_size, int stage) {
+    size_t head = stage == STAGE_COMPUTE ? 0 : 0x80;  // (the NVN header and SPH: graphics stages)
+    if (max_size <= head) return 0;
+    size_t end = code_end_words(blob + head, (max_size - head) / 8);
+    // whole scheduling groups of 4 words: the group the last instruction is in comes too
+    size_t words = (end + 3) & ~(size_t)3;
+    size_t bytes = head + words * 8;
+    return bytes < max_size ? bytes : max_size;
+}
+
 ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, const ShaderKey *key) {
     ShaderInfo *info = calloc(1, sizeof *info);
     info->stage = stage;
@@ -2192,16 +2217,7 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
         c->gs_max_out = *(const uint32_t *)(sph + 16) & 0xFFF;
     }
     // find the end: the last EXIT followed by self-branch padding, or max_size
-    size_t n = (max_size - (code - blob)) / 8;
-    if (n > 65536) n = 65536;
-    size_t end = 0;
-    for (size_t i = 0; i < n; i++) {
-        uint64_t w = ((const uint64_t *)code)[i];
-        if (i % 4 == 0) continue;
-        if ((w & 0xfff0000000000000ull) == 0xe240000000000000ull && sbits(w, 20, 24) == -8 && end) break;  // bra self
-        if (w == 0 && i > 4) break;
-        end = i + 1;
-    }
+    size_t end = code_end_words(code, (max_size - (code - blob)) / 8);
     // collect branch targets (labels)
     uint8_t *label = calloc(end + 4, 1);
     label[1] = 1;

@@ -59,6 +59,11 @@ static void steady_clock(Service *s, IpcReq *req, IpcResp *resp) {
 static void to_calendar(int64_t t, IpcResp *resp, int utc) {
     time_t tt = (time_t)t;
     struct tm tm;
+#ifdef __PROSPERO__
+    // The PS5 local rule is UTC (GetDeviceLocationName reports "UTC"). localtime_r leaves tm_zone unreliable here,
+    // and the log showed ITimeZoneService cmd 101 never returning, so the PS5 build always uses the UTC path.
+    utc = 1;
+#endif
     if (utc) gmtime_r(&tt, &tm); else localtime_r(&tt, &tm);
     uint8_t *o = resp->data;
     *(uint16_t *)o = (uint16_t)(tm.tm_year + 1900);
@@ -73,7 +78,7 @@ static void to_calendar(int64_t t, IpcResp *resp, int utc) {
     memcpy(o + 16, utc ? "UTC" : "LCL", 4);
 #else
     long gmtoff = tm.tm_gmtoff;
-    memcpy(o + 16, utc ? "UTC" : tm.tm_zone, 4);
+    memcpy(o + 16, (utc || !tm.tm_zone) ? "UTC" : tm.tm_zone, 4);
 #endif
     *(uint32_t *)(o + 24) = (uint32_t)tm.tm_isdst;
     *(int32_t *)(o + 28) = utc ? 0 : (int32_t)gmtoff;

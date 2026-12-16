@@ -100,12 +100,28 @@ static bool g_dev;  // the data root is the starting folder because it has extra
 bool rt_dev_mode(void) { return g_dev; }
 
 void rt_paths_init(void) {
-    if (!getcwd(g_start, sizeof g_start)) g_start[0] = 0;
+#ifdef __PROSPERO__
+    // The title has a fixed executable mount and does not need the process
+    // working directory. Some homebrew launchers start without a valid cwd;
+    // the PS5 libc getcwd implementation can fault instead of returning ENOENT.
+    snprintf(g_start, sizeof g_start, "/app0");
+    fprintf(stderr, "[ps5] paths: using fixed startup directory '%s'\n", g_start);
+#else
+    if (!getcwd(g_start, sizeof g_start)) {
+        g_start[0] = 0;
+    }
+#endif
     if (plat_exe_path(g_exe_dir, sizeof g_exe_dir)) {
         char *s = strrchr(g_exe_dir, '/'), *b = strrchr(g_exe_dir, '\\');
-        if (b > s) s = b;
+        // Do not compare a null pointer with a pointer into the path. The PS5
+        // executable path is POSIX-only, so b is normally null here.
+        if (b && (!s || b > s)) s = b;
         if (s) *s = 0;
     }
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] paths: executable directory '%s', startup directory '%s'\n",
+            g_exe_dir, g_start);
+#endif
     char root[1024];
     const char *env = getenv("LARECOMP_DATA_ROOT");
     if (env && *env) snprintf(root, sizeof root, "%s", env);
@@ -133,9 +149,23 @@ void rt_paths_init(void) {
         snprintf(root, sizeof root, "%s/Library/Application Support/" RT_BUNDLE_ID, home && *home ? home : "/tmp");
 #endif
     }
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] paths: data root '%s'\n", root);
+#endif
     mkdirs(root);
     char msg[1400];
-    if (!is_dir(root) || !writable(root) || chdir(root) != 0) {
+    bool root_is_dir = is_dir(root);
+    int root_stat_errno = root_is_dir ? 0 : errno;
+    bool root_is_writable = root_is_dir && writable(root);
+    int root_write_errno = root_is_writable ? 0 : errno;
+    int root_chdir = root_is_writable ? chdir(root) : -1;
+    int root_chdir_errno = root_chdir == 0 ? 0 : errno;
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] paths: dir=%d (errno=%d), writable=%d (errno=%d), chdir=%d (errno=%d)\n",
+            root_is_dir, root_stat_errno, root_is_writable, root_write_errno,
+            root_chdir, root_chdir_errno);
+#endif
+    if (!root_is_dir || !root_is_writable || root_chdir != 0) {
 #ifdef _WIN32
         snprintf(msg, sizeof msg, GAME_TITLE " can't write to its folder:\n%s\n\nIt keeps game files, saves and settings "
                  "next to the program. Move the \"" GAME_TITLE "\" folder somewhere you can write to (e.g. Documents or "

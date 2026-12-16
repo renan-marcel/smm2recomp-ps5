@@ -1,0 +1,39 @@
+{
+  "series": [
+    {
+      "id": "all",
+      "key": "all"
+    },
+    {
+      "id": "orbit",
+      "key": "o.orbit"
+    },
+    {
+      "id": "polar",
+      "key": "o.polar"
+    }
+  ],
+  "figures": [
+    {
+      "id": "0000000000000001",
+      "name": "Nico",
+      "series": "orbit",
+      "art": 0
+    },
+    {
+      "id": "0000000000000002",
+      "name": "Lumi",
+      "series": "orbit",
+      "art": null
+    },
+    {
+      "id": "0000000000000003",
+      "name": "Pico",
+      "series": "polar",
+      "art": 1
+    }
+  ],
+  "image": "assets/figures.png",
+  "columns": 2,
+  "rows": 1
+}

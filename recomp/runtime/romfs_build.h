@@ -40,6 +40,11 @@ bool romfs_index(const char *dir, const char *overlay, RomfsIndex *ix, char *why
 // Bytes of file data under dir (the image is about this plus its tables).
 uint64_t romfs_dir_bytes(const char *dir);
 
+#ifdef __PROSPERO__
+// Materialize the loose game files at first boot. Returns the source identity for related caches, or zero on failure.
+uint64_t fs_prepare_ps5_romfs(void (*progress)(uint64_t done, uint64_t total));
+#endif
+
 // Copies the folder tree src to dst (hard links where the file system allows: no second copy of 6 GB). progress as
 // above. false = failed.
 bool romfs_copy_tree(const char *src, const char *dst, void (*progress)(uint64_t done, uint64_t total));

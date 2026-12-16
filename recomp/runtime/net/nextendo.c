@@ -198,7 +198,7 @@ static const char *api_base(void) {
 
 static long now_ms(void) {
     struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
+    clock_gettime(CLOCK_REALTIME, &ts);
     return (long)(ts.tv_sec % 1000000) * 1000 + ts.tv_nsec / 1000000;
 }
 

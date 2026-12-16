@@ -10,6 +10,8 @@
 
 // LOG: to stderr; RECOMP_LOG_TIME=1 prefixes each line with seconds since start (runtime/dispatch.c rt_log)
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void rt_set_boot_trace_sink(void (*sink)(const char *));
+void rt_boot_trace(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #define LOG(...) rt_log(__VA_ARGS__)
 #define FATAL(...) (fprintf(stderr, "FATAL: " __VA_ARGS__), rt_fatal_trace())
 
@@ -49,6 +51,9 @@ typedef struct Module {
 extern Module g_modules[4];
 extern int g_nmodules;
 void loader_load(const char *exefs_dir);  // (again after a reboot: modules are reloaded into wiped memory)
+bool loader_try_load(const char *exefs_dir, char *why, size_t why_size);  // (probe: report failures without aborting)
+size_t loader_unimplemented_import_count(void);
+const char *loader_unimplemented_import(size_t index);
 uint64_t loader_find_symbol(const char *name);
 const char *loader_symbol_at(uint64_t addr, uint64_t *offset);
 
@@ -58,6 +63,7 @@ void dispatch_init(void);
 GuestFn dispatch_lookup(uint64_t addr);
 uint64_t hle_register(const char *name, HostFn fn);  // returns fake guest address
 const char *hle_name_of(uint64_t addr);             // the stub's name, or NULL (debugging)
+bool hle_is_implemented(uint64_t addr);              // whether this registered HLE address has a host implementation
 HostFn hle_lookup_impl(const char *name);
 void hle_override(uint64_t guest_addr, HostFn fn, const char *name);
 void rt_fatal_trace(void) __attribute__((noreturn));
@@ -93,3 +99,11 @@ void guest_call(Cpu *c, uint64_t addr);   // call guest function at addr (saves/
 uint64_t guest_sym(const char *name);     // cached loader_find_symbol, fatal if missing
 void *hle_alloc(uint64_t size);           // zeroed guest-visible memory (never freed)
 extern const char *g_romfs_dir;
+// The data root as an absolute folder, for hosts that refuse chdir (the PS5 title: EPERM). NULL: the data root is the
+// current directory (runtime/paths.c makes it so), and paths relative to it are used as they are.
+extern const char *g_data_dir;
+static inline const char *rt_data_file(char *out, size_t n, const char *rel) {
+    if (!g_data_dir || !g_data_dir[0] || rel[0] == '/') return rel;
+    snprintf(out, n, "%s/%s", g_data_dir, rel);
+    return out;
+}

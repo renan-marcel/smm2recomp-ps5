@@ -5,8 +5,30 @@
 
 #include "rt.h"
 
+#ifdef __PROSPERO__
+bool plat_guest_range_committed(uint64_t addr, uint64_t size);
+int plat_guest_commit_error(uint64_t *failed_addr, int32_t *kernel_rc);
+#endif
+
 Module g_modules[4];
 int g_nmodules;
+#define MAX_UNIMPLEMENTED_IMPORTS 4096
+static const char *unimplemented_imports[MAX_UNIMPLEMENTED_IMPORTS];
+static size_t unimplemented_import_count;
+
+size_t loader_unimplemented_import_count(void) { return unimplemented_import_count; }
+const char *loader_unimplemented_import(size_t index) {
+    return index < unimplemented_import_count ? unimplemented_imports[index] : NULL;
+}
+
+static void record_unimplemented_import(uint64_t addr) {
+    const char *name = hle_name_of(addr);
+    if (!name || hle_is_implemented(addr)) return;
+    for (size_t i = 0; i < unimplemented_import_count; i++)
+        if (!strcmp(unimplemented_imports[i], name)) return;
+    if (unimplemented_import_count < MAX_UNIMPLEMENTED_IMPORTS)
+        unimplemented_imports[unimplemented_import_count++] = name;
+}
 
 enum { DT_NULL = 0, DT_PLTRELSZ = 2, DT_HASH = 4, DT_STRTAB = 5, DT_SYMTAB = 6, DT_RELA = 7, DT_RELASZ = 8,
        DT_JMPREL = 23, DT_INIT_ARRAY = 25, DT_FINI_ARRAY = 26, DT_INIT_ARRAYSZ = 27, DT_FINI_ARRAYSZ = 28 };
@@ -41,34 +63,79 @@ static size_t lz4_decompress(const uint8_t *src, size_t srclen, uint8_t *dst, si
 static uint8_t *read_file(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    *len = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long end = ftell(f);
+    if (end < 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    *len = (size_t)end;
     uint8_t *p = malloc(*len);
-    fread(p, 1, *len, f);
+    if (!p || fread(p, 1, *len, f) != *len) { free(p); fclose(f); return NULL; }
     fclose(f);
     return p;
 }
 
-static void load_nso(Module *m, const char *path, uint64_t base) {
+static bool load_nso(Module *m, const char *path, uint64_t base, char *why, size_t why_size) {
     size_t len;
     uint8_t *raw = read_file(path, &len);
-    if (!raw) FATAL("cannot load %s: %s\n", path, strerror(errno));
-    if (len < 0x100 || memcmp(raw, "NSO0", 4)) FATAL("cannot load %s: not an NSO\n", path);
+    if (!raw) {
+        snprintf(why, why_size, "cannot read %s: %s", path, strerror(errno));
+        return false;
+    }
+    if (len < 0x100 || memcmp(raw, "NSO0", 4)) {
+        snprintf(why, why_size, "%s is not a valid NSO", path);
+        free(raw);
+        return false;
+    }
     uint32_t flags = *(uint32_t *)(raw + 0xC);
     uint32_t seg[3][3];  // file_off, mem_off, size
     for (int i = 0; i < 3; i++) memcpy(seg[i], raw + 0x10 + i * 0x10, 12);
     uint32_t bss = *(uint32_t *)(raw + 0x3C);
     uint64_t size = (seg[2][1] + seg[2][2] + bss + 0x3FFF) & ~0x3FFFull;
-    plat_commit(base, size);  // inside the guest window: zero-filled, read/write
+    if (!size || base < GUEST_LO || base >= GUEST_HI || size > GUEST_HI - base) {
+        snprintf(why, why_size, "%s segment range is outside guest memory", path);
+        free(raw);
+        return false;
+    }
+    uint32_t compressed[3];
     for (int i = 0; i < 3; i++) {
-        uint32_t csize = *(uint32_t *)(raw + 0x60 + i * 4);
+        memcpy(&compressed[i], raw + 0x60 + i * 4, sizeof(compressed[i]));
+        if (seg[i][0] > len || compressed[i] > len - seg[i][0] ||
+            seg[i][1] > size || seg[i][2] > size - seg[i][1]) {
+            snprintf(why, why_size, "%s segment %d exceeds its file or guest range", path, i);
+            free(raw);
+            return false;
+        }
+    }
+    plat_commit(base, size);  // inside the guest window: zero-filled, read/write
+#ifdef __PROSPERO__
+    if (!plat_guest_range_committed(base, size)) {
+        uint64_t failed_addr = 0;
+        int32_t kernel_rc = 0;
+        int stage = plat_guest_commit_error(&failed_addr, &kernel_rc);
+        if (stage == 1 || stage == 2) {
+            snprintf(why, why_size, "%s failed at %llx (rc 0x%x; direct free %llu MiB)",
+                     stage == 1 ? "direct-memory allocation" : "direct-memory map",
+                     (unsigned long long)failed_addr, (unsigned)kernel_rc,
+                     (unsigned long long)(plat_memory_available() >> 20));
+        } else {
+            snprintf(why, why_size, "cannot map guest memory for %s (%llx bytes)", path,
+                     (unsigned long long)size);
+        }
+        free(raw);
+        return false;
+    }
+#endif
+    for (int i = 0; i < 3; i++) {
         uint8_t *dst = (uint8_t *)base + seg[i][1];
         if (flags & (1 << i)) {
-            size_t got = lz4_decompress(raw + seg[i][0], csize, dst, seg[i][2]);
-            if (got != seg[i][2]) FATAL("lz4 %s seg %d: %zu != %u\n", path, i, got, seg[i][2]);
+            size_t got = lz4_decompress(raw + seg[i][0], compressed[i], dst, seg[i][2]);
+            if (got != seg[i][2]) {
+                snprintf(why, why_size, "LZ4 decode failed for %s segment %d (%zu of %u bytes)",
+                         path, i, got, seg[i][2]);
+                free(raw);
+                return false;
+            }
         } else {
-            memcpy(dst, raw + seg[i][0], seg[i][2]);
+            if (seg[i][2]) memcpy(dst, raw + seg[i][0], seg[i][2]);
         }
     }
     free(raw);
@@ -94,7 +161,9 @@ static void load_nso(Module *m, const char *path, uint64_t base) {
         case DT_FINI_ARRAYSZ: m->fini_array_sz = d[1]; break;
         }
     }
-    LOG("loaded %-5s at %llx size %llx syms %llu\n", m->name, base, size, m->nsyms);
+    LOG("loaded %-5s at %llx size %llx syms %llu\n", m->name,
+        (unsigned long long)base, (unsigned long long)size, (unsigned long long)m->nsyms);
+    return true;
 }
 
 static Elf64Sym *sym(Module *m, uint64_t i) { return (Elf64Sym *)m->symtab + i; }
@@ -163,7 +232,7 @@ static uint64_t resolve(Module *m, uint32_t symidx) {
     return hle_register(name, NULL);
 }
 
-static void relocate(Module *m) {
+static bool relocate(Module *m, char *why, size_t why_size) {
     uint64_t rela = 0, relasz = 0, jmprel = 0, pltsz = 0;
     for (uint64_t *d = (uint64_t *)m->dynamic; d[0] != DT_NULL; d += 2) {
         if (d[0] == DT_RELA) rela = m->base + d[1];
@@ -185,24 +254,46 @@ static void relocate(Module *m) {
             case R_JUMP_SLOT: {
                 uint64_t s = resolve(m, si);
                 *where = s ? s + r[i].addend : 0;
-                if (s >= HLE_BASE && s < HLE_BASE + HLE_SIZE) unresolved++;
+                if (s >= HLE_BASE && s < HLE_BASE + HLE_SIZE) {
+                    if (!hle_is_implemented(s)) unresolved++;
+                    record_unimplemented_import(s);
+                }
                 break;
             }
-            default: FATAL("%s: reloc type %u\n", m->name, type);
+            default:
+                snprintf(why, why_size, "%s has unsupported relocation type %u at index %llu",
+                         m->name, type, (unsigned long long)i);
+                return false;
             }
         }
     }
     LOG("relocated %-5s (%d imports bound to host stubs)\n", m->name, unresolved);
+    return true;
+}
+
+bool loader_try_load(const char *exefs, char *why, size_t why_size) {
+    char path[1024];
+    static const struct { const char *name; uint64_t base; } mods[] = {{"main", MAIN_BASE}, {"sdk", SDK_BASE}};
+    if (!why || !why_size) return false;
+    why[0] = 0;
+    if (g_nmodules) {
+        snprintf(why, why_size, "loader already contains %d modules", g_nmodules);
+        return false;
+    }
+    unimplemented_import_count = 0;
+    for (unsigned i = 0; i < 2; i++) {
+        Module *m = &g_modules[g_nmodules];
+        m->name = mods[i].name;
+        snprintf(path, sizeof path, "%s/%s", exefs, m->name);
+        if (!load_nso(m, path, mods[i].base, why, why_size)) return false;
+        g_nmodules++;
+    }
+    for (int i = 0; i < g_nmodules; i++)
+        if (!relocate(&g_modules[i], why, why_size)) return false;
+    return true;
 }
 
 void loader_load(const char *exefs) {
-    char path[1024];
-    static const struct { const char *name; uint64_t base; } mods[] = {{"main", MAIN_BASE}, {"sdk", SDK_BASE}};
-    for (unsigned i = 0; i < 2; i++) {
-        Module *m = &g_modules[g_nmodules++];
-        m->name = mods[i].name;
-        snprintf(path, sizeof path, "%s/%s", exefs, m->name);
-        load_nso(m, path, mods[i].base);
-    }
-    for (int i = 0; i < g_nmodules; i++) relocate(&g_modules[i]);
+    char why[512];
+    if (!loader_try_load(exefs, why, sizeof why)) FATAL("module load failed: %s\n", why);
 }

@@ -28,6 +28,12 @@ enum {
 _Static_assert(BTN_DOWN == BIND_DOWN && BTN_ZL == BIND_ZL, "bindings follow the button bits");
 
 static _Atomic uint64_t key_buttons, pad_buttons;
+#ifdef __PROSPERO__
+// Preserve SDL button-down events until the guest polls, even if the button has already been released.
+static _Atomic uint64_t pad_pending;
+extern bool game_overlay_captured(void);
+extern uint64_t renderer_present_count(void);
+#endif
 static _Atomic int32_t key_lx, key_ly, key_rx, key_ry, pad_lx, pad_ly, pad_rx, pad_ry;
 static uint8_t keys_down[SDL_SCANCODE_COUNT];
 static SDL_Gamepad *pad;
@@ -87,6 +93,10 @@ static void recompute_pad(void) {
     uint64_t b = 0;
     for (int i = 0; i < BIND_PAD_COUNT; i++)
         if (t[i] >= 0 && t[i] < PADB_HOST_COUNT && (host >> t[i] & 1)) b |= 1ull << i;
+    {   // (the first changes: a controller whose presses reach SDL but not the game shows here)
+        static int nlog;
+        if (b != pad_buttons && nlog < 12) { nlog++; LOG("[input] pad buttons %#llx (host %#x, pad %s)\n", (unsigned long long)b, host, pad ? "open" : "none"); }
+    }
     pad_buttons = b;
     if (!pad || host_test) { pad_lx = test_lx, pad_ly = test_ly, pad_rx = pad_ry = 0; return; }
     pad_lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
@@ -141,6 +151,9 @@ static bool scanned;  // pads present at startup: their ADDED event may have gon
 // The setting changed: every controller let go and taken again under the new rule (the game hears of the players
 // coming and going by its style set events)
 void input_pads_reassign(void) {
+#ifdef __PROSPERO__
+    pad_pending = 0;
+#endif
     if (pad) SDL_CloseGamepad(pad), pad = NULL;
     for (int i = 0; i < EXTRA_PADS; i++)
         if (extra_pad[i]) {
@@ -541,7 +554,14 @@ void input_handle_event(const SDL_Event *e) {
         else open_extra(e->gdevice.which);
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
-        if (pad && SDL_GetGamepadID(pad) == e->gdevice.which) { SDL_CloseGamepad(pad); pad = NULL; note_family(); }
+        if (pad && SDL_GetGamepadID(pad) == e->gdevice.which) {
+            SDL_CloseGamepad(pad);
+            pad = NULL;
+#ifdef __PROSPERO__
+            pad_pending = 0;
+#endif
+            note_family();
+        }
         for (int i = 0; i < EXTRA_PADS; i++)
             if (extra_pad[i] && SDL_GetGamepadID(extra_pad[i]) == e->gdevice.which) {
                 LOG("[input] player %d: controller removed\n", i + 2);
@@ -554,7 +574,26 @@ void input_handle_event(const SDL_Event *e) {
         recompute_pad();
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION: case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        {
+            static int nlog;
+            if (e->type != SDL_EVENT_GAMEPAD_AXIS_MOTION && nlog < 8) {
+                nlog++;
+                LOG("[input] event button %d %s (device %u, open pad %u)\n", e->gbutton.button,
+                    e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? "down" : "up", (unsigned)e->gbutton.which,
+                    pad ? (unsigned)SDL_GetGamepadID(pad) : 0u);
+            }
+        }
         recompute_pad();
+#ifdef __PROSPERO__
+        if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && pad && !host_test && !menu_input_captured() &&
+            !game_overlay_captured() && SDL_GetGamepadID(pad) == e->gbutton.which) {
+            const int16_t *bindings = bind_pad_table(1);
+            uint64_t pressed = 0;
+            for (int i = 0; i < BIND_PAD_COUNT; i++)
+                if (bindings[i] == e->gbutton.button) pressed |= 1ull << i;
+            atomic_fetch_or(&pad_pending, pressed);
+        }
+#endif
         for (int i = 0; i < EXTRA_PADS; i++)
             if (extra_pad[i]) recompute_extra(i);
         break;
@@ -961,6 +1000,9 @@ static void fill_state(Cpu *c, uint8_t *s, uint32_t id, bool single) {
         return;
     }
     if (id != 0) return;  // docked: Handheld stays disconnected
+#ifdef __PROSPERO__
+    uint64_t pressed = atomic_exchange(&pad_pending, 0);
+#endif
     {   // a direct boot's tick (games/smm2/mods/boot.c), once per presented frame, on the game's main thread
         extern void boot_game_tick(Cpu *c);
         extern uint64_t renderer_present_count(void);
@@ -1015,6 +1057,10 @@ static void fill_state(Cpu *c, uint8_t *s, uint32_t id, bool single) {
     int32_t touch_lx = 0, touch_ly = 0;
     if (!menu) touchpad_state(&touch_b, &touch_lx, &touch_ly);
     uint64_t pb = pad_buttons;
+#ifdef __PROSPERO__
+    uint64_t recovered = pressed & ~pb;
+    pb |= pressed;
+#endif
     {   // "A and B swapped in menus" (Controls, #84): a controller's A and B trade places while the game is in a menu
         // (game_in_play false), so the bottom button confirms there; in play they stay as bound
         extern bool game_in_play(void);
@@ -1085,6 +1131,16 @@ static void fill_state(Cpu *c, uint8_t *s, uint32_t id, bool single) {
     }
     *(uint64_t *)(s + 8) = b;
     static uint64_t last_b;
+    static int nchg;  // (the first changes the game reads are logged on the console: the input diagnosis)
+#ifdef __PROSPERO__
+    uint64_t frame = renderer_present_count();
+    if (frame && b != last_b && nchg < 40) {
+        nchg++;
+        LOG("[input] game reads id %#x buttons %#llx (frame %llu, tap %#llx)\n", id, (unsigned long long)b,
+            (unsigned long long)frame, (unsigned long long)recovered);
+    }
+#endif
+    (void)nchg;
     if (b != last_b && getenv("LARECOMP_INPUT")) LOG("[input] id %#x buttons %#llx (sampling %lld, lr %llx)\n", id, (unsigned long long)b, (long long)sampling, c->x[30]);
     last_b = b;
     *(int32_t *)(s + 16) = lx;

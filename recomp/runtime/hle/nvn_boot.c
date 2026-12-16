@@ -5,7 +5,9 @@
 
 static uint64_t nvn_proc(const char *name) {
     if (!name || !*name) return 0;
-    return hle_register(name, hle_lookup_impl(name));
+    const uint64_t addr = hle_register(name, hle_lookup_impl(name));
+    rt_boot_trace("boot.nvn name=%s implemented=%s", name, hle_is_implemented(addr) ? "yes" : "no");
+    return addr;
 }
 
 HLE_FUNC("nvnBootstrapLoader", nvn_bootstrap_loader) {

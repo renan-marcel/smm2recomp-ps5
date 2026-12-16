@@ -14,6 +14,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef __PROSPERO__
+#include <unistd.h>
+#endif
 
 #include "../buildsync.h"
 #include "../shader_ahead.h"
@@ -28,6 +31,10 @@ static struct {
     double t0, last_log;
 } vah;
 
+#ifdef __PROSPERO__
+static bool preparing;
+#endif
+
 static double now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -40,7 +47,10 @@ static void compile_glsl(const char *src, int stage) {
     static double quiet = -1;  // (the game's own builds first: they come in bursts, a quiet moment must last a while)
     if (quiet < 0) quiet = getenv("LARECOMP_AHEAD_QUIET_MS") ? atof(getenv("LARECOMP_AHEAD_QUIET_MS"))
                            : shader_ahead_fast() ? 0 : 1500;  // (Video > Shaders, full speed: no waiting)
-    while (build_idle_ms() < quiet && !vah.stop) SDL_Delay(20);
+#ifdef __PROSPERO__
+    if (!preparing)
+#endif
+        while (build_idle_ms() < quiet && !vah.stop) SDL_Delay(20);
     if (vah.stop) return;
     size_t n = 0;
     uint32_t *spv = vk_glsl_to_spirv(src, stage, "ahead", &n);  // (stored in cache/spirv)
@@ -113,6 +123,55 @@ static void stamp(char *out, size_t cap) {
 
 static void stop_ahead(void) { vah.stop = 1; }
 
+#ifdef __PROSPERO__
+typedef struct { uint64_t deadline; unsigned items; void (*progress)(unsigned, unsigned); } StartupScan;
+enum { STARTUP_SHADER_ITEMS = 128 };
+
+static bool startup_item(const AheadShader *s, void *user) {
+    StartupScan *scan = user;
+    if (SDL_GetTicks() >= scan->deadline || scan->items >= STARTUP_SHADER_ITEMS) return false;
+    uint64_t available = plat_memory_available();
+    if (available && available < (UINT64_C(2) << 30)) return false;
+    item(s);
+    scan->progress(++scan->items, STARTUP_SHADER_ITEMS);
+    return true;
+}
+
+void vk_ahead_prepare_startup(uint64_t source, void (*progress)(unsigned, unsigned)) {
+    if (!source || !g_romfs_dir || (getenv("LARECOMP_AHEAD") && !strcmp(getenv("LARECOMP_AHEAD"), "0"))) return;
+    char pathbuf[1024], signature[256], previous[256] = "";
+    const char *path = rt_data_file(pathbuf, sizeof pathbuf, "cache/shaders.startup");
+    snprintf(signature, sizeof signature, "smm2-startup 1 %016llx %s %d %d %d\n", (unsigned long long)source,
+             GAMELIB_ID, maxwell_glsl_bda, maxwell_glsl_gmap_gfx, getenv("LARECOMP_VK_OPT") != NULL);
+    FILE *f = fopen(path, "rb");
+    if (f) { size_t n = fread(previous, 1, sizeof previous - 1, f); previous[n] = 0; fclose(f); }
+    extern bool vk_spirv_archive_reused(void), vk_spirv_save(void);
+    if (vk_spirv_archive_reused() && !strcmp(signature, previous)) return;
+    maxwell_gmem_base = HEAP_BASE;
+    maxwell_gmem_size = HEAP_MAX;
+    // SMM2 sets upper-left window origins and leaves the NVN depth mode at its default.
+    vah.vkey = (ShaderKey){.glsl = 1, .depth_minus_one = 1};
+    vah.fkey = (ShaderKey){.glsl = 1};
+    preparing = true;
+    StartupScan scan = {.deadline = SDL_GetTicks() + 10000, .progress = progress};
+    AheadScanStats stats;
+    progress(0, STARTUP_SHADER_ITEMS);
+    bool full = shader_ahead_scan(g_romfs_dir, startup_item, &scan, NULL, &stats);
+    preparing = false;
+    LOG("[startup] shader census: %u items, %d compiled, %d cached, %d failed\n",
+        scan.items, vah.compiled, vah.cached, vah.failed);
+    if ((full || scan.items) && vk_spirv_save()) {
+        char tmp[1056];
+        snprintf(tmp, sizeof tmp, "%s.partial", path);
+        f = fopen(tmp, "wb");
+        bool ok = f && fputs(signature, f) >= 0 && !fflush(f) && !fsync(fileno(f));
+        if (f && fclose(f)) ok = false;
+        if (!ok || rename(tmp, path)) remove(tmp);
+    }
+    vah.compiled = vah.cached = vah.failed = vah.untranslatable = 0;
+}
+#endif
+
 static void *worker(void *arg) {
     bool scan = arg != NULL;
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
@@ -130,8 +189,9 @@ static void *worker(void *arg) {
         if (full && !vah.stop) {
             char s[256];
             stamp(s, sizeof s);
-            mkdir("cache", 0755);
-            FILE *f = fopen("cache/ahead_vk.done", "w");
+            char d[600];  // (in the data root: rt.h rt_data_file)
+            mkdir(rt_data_file(d, sizeof d, "cache"), 0755);
+            FILE *f = fopen(rt_data_file(d, sizeof d, "cache/ahead_vk.done"), "w");
             if (f) { fputs(s, f); fclose(f); }
         }
         shader_ahead_status_set(full ? 2 : 0, st.shaders + st.programs, vah.compiled);
@@ -151,7 +211,8 @@ void vk_ahead_start(const ShaderKey *vkey, const ShaderKey *fkey) {
     vah.vkey = v, vah.fkey = f;
     char now[256], old[256] = "";
     stamp(now, sizeof now);
-    FILE *fp = fopen("cache/ahead_vk.done", "r");
+    char done[600];
+    FILE *fp = fopen(rt_data_file(done, sizeof done, "cache/ahead_vk.done"), "r");
     if (fp) { size_t n = fread(old, 1, sizeof old - 1, fp); old[n] = 0; fclose(fp); }
     bool scan = strcmp(now, old) != 0 || (mode && !strcmp(mode, "force"));
     if (!scan) LOG("[shader] compile-ahead: the game's files were done before (cache/ahead_vk.done); programs the game sets still are\n");

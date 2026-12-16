@@ -48,6 +48,7 @@ extern "C" const char *menu_clipboard(void);  // (below: the system clipboard's 
 #include "../nvn/framegen.h"
 #include "system_font.h"
 #include "glyph_set.h"
+#include "ps5_menu.h"
 }
 
 // ------------------------------------------------------------------ state shared with the main thread
@@ -107,7 +108,7 @@ static void set_open(bool open) {
         opened = true;
     }
     // (game_mod_rows_hide: a game's secret settings rows go back to "set" / "not set")
-    else {
+    else if (!ps5_menu_preview()) {  // (the PS5 preview changes nothing: nothing to save, no page to close)
         settings_save(), osk_cancel(), game_mod_rows_hide();
         g_text_busy = false;
         if (g_setup.exchange(false)) online_setup_closed();  // (closed with the Online service page up: "Later")
@@ -207,6 +208,16 @@ extern "C" void touchpad_draw(float w, float h);
 // The game gets no input while this is true (runtime/hle/input.c): menu or name entry up.
 extern "C" bool menu_input_captured(void) { return capturing(); }
 
+// The PS5 preview's shortcut is the pad driver's (touchpad click + Options, ps5_menu.mm Smm2PS5_PadFilter): Back +
+// Start (there: touchpad or Create, and Options) does not open the menu as well.
+static bool pad_shortcut_in_driver(void) {
+#ifdef __PROSPERO__
+    return ps5_menu_preview();
+#else
+    return false;
+#endif
+}
+
 bool menu_handle_event(const SDL_Event *e) {
     static bool back_down, start_down;
     if (g_open.load() && bind_capture_event(e)) return true;  // Controls tab waiting for a new binding: it takes the press
@@ -269,7 +280,8 @@ bool menu_handle_event(const SDL_Event *e) {
         bool down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         if (e->gbutton.button == SDL_GAMEPAD_BUTTON_BACK) back_down = down;
         if (e->gbutton.button == SDL_GAMEPAD_BUTTON_START) start_down = down;
-        if (down && !typing && ((back_down && start_down) || e->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)) {
+        if (down && !typing && ((back_down && start_down && !pad_shortcut_in_driver()) ||
+                                e->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)) {
             set_open(!g_open.load());
             return true;
         }
@@ -537,6 +549,7 @@ static bool fonts_build(bool cjk) {
         g_nes_font = io.Fonts->AddFontFromMemoryTTF((void *)g_nes_font_ttf, (int)g_nes_font_ttf_len, 20 * g_atlas_scale, &nc);
         g_nes_font_big = io.Fonts->AddFontFromMemoryTTF((void *)g_nes_font_ttf, (int)g_nes_font_ttf_len, 32 * g_atlas_scale, &nc);
     }
+    if (ps5_menu_preview()) ps5_menu_fonts(io.Fonts, g_atlas_scale);  // (the PS5 preview's Nunito: ps5_menu.mm)
     if (!g_font) {  // (no font file: ImGui's own, at the menu's size rather than its 13 px)
         LOG("[menu] no system font: the built-in one\n");
         ImFontConfig d;
@@ -1448,7 +1461,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         // the choice is still to make (games/smm2/mods/online_setup.c - never in a scripted run)
         static long frames;
         extern bool game_online_setup_due(void);  // runtime/game_hooks.c (the game's own, or none)
-        if (++frames == 120 && game_online_setup_due()) menu_online_setup_open(true);
+        if (++frames == 120 && !ps5_menu_preview() && game_online_setup_due()) menu_online_setup_open(true);
     }
     if (!open && !kbd && !g_settings.show_fps && !g_settings.show_memory && !ov_img && !touchpad_visible() && !notice_active()) {
         if (g_inited) { pthread_mutex_lock(&q_lock); q_events.clear(); pthread_mutex_unlock(&q_lock); }
@@ -1551,7 +1564,11 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
 
     if (open) touch_drag_scroll(io, scale);
     opt_touch(g_touch_ui);
-    if (open) {
+    if (open && ps5_menu_preview()) {
+        // the PS5 settings preview in place of the settings window (runtime/ui/ps5_menu.mm): its own veil and panel on
+        // the background draw list, no ImGui window (nothing for the controller's cursor), no option read or changed
+        ps5_menu_frame(io.DisplaySize.x, io.DisplaySize.y);
+    } else if (open) {
         // dim the game behind the menu
         ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 110));
         float w = fminf(io.DisplaySize.x * 0.9f, 1500 * scale), h = io.DisplaySize.y - 2 * 18 * scale;  // (all the height: a slim margin)

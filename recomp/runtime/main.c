@@ -97,7 +97,7 @@ void reboot_test_frame(uint64_t frame) {
 #ifdef __APPLE__
 extern const ResetFn __start_resets[] __asm__("section$start$__DATA$__rt_reset");
 extern const ResetFn __stop_resets[] __asm__("section$end$__DATA$__rt_reset");
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__PROSPERO__)
 extern const ResetFn __start_resets[], __stop_resets[];  // (ELF: defined by the linker)
 #else
 // PE/COFF: .rst$a < .rst$m (entries, hle.h) < .rst$z (the linker sorts by the text after '$')
@@ -174,6 +174,10 @@ static void boot(const char *root) {
     snprintf(romfs, sizeof romfs, "%s/romfs", root);
     snprintf(npdm_path, sizeof npdm_path, "%s/main.npdm", exefs);
     if (!g_romfs_dir) g_romfs_dir = strdup(romfs);
+#ifdef __PROSPERO__
+    extern void ui_prepare_ps5_startup(void);
+    ui_prepare_ps5_startup();
+#endif
 
     char why[512];
 #ifdef RT_FIRST_LAUNCH_BUILD
@@ -259,6 +263,9 @@ static int build_ios_cli(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     plat_init();
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] main entered after platform initialization\n");
+#endif
 #if defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--build-ios")) return build_ios_cli(argc, argv);
@@ -287,12 +294,19 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // (Back opens the overlay menu, as Esc: runtime/ui/menu.mm)
 #endif
-#ifdef _WIN32
+#if defined(__PROSPERO__)
+    // plat_init() has already made stderr unbuffered after freopen(). Calling
+    // setvbuf again after that stream has been used is undefined by C and can
+    // crash in the console libc before the runtime has initialized.
+#elif defined(_WIN32)
     setvbuf(stderr, NULL, _IONBF, 0);  // the Windows CRT treats _IOLBF as full buffering
 #else
     setvbuf(stderr, NULL, _IOLBF, 0);
 #endif
     const char *root = "extracted";  // (in the data root)
+#ifdef __PROSPERO__
+    root = "/app0/extracted";
+#endif
     static char arg_root[1024];
     bool setup = false;  // --setup: the setup screen even when everything is there
     for (int i = 1; i < argc; i++) {
@@ -301,7 +315,13 @@ int main(int argc, char **argv) {
         else if (argv[i][0] != '-' && !realpath(argv[i], arg_root)) root = argv[i];  // (relative to where we started)
         else if (argv[i][0] != '-') root = arg_root;
     }
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] initializing data paths\n");
+#endif
     rt_paths_init();  // the data root becomes the working directory (runtime/paths.h)
+#ifdef __PROSPERO__
+    fprintf(stderr, "[ps5] data paths ready\n");
+#endif
     {   // tests on a device without a shell (iOS): recomp-test.env in the data root, KEY=value lines, sets the environment
         FILE *f = fopen("recomp-test.env", "r");
         char line[1024];
