@@ -229,6 +229,11 @@ int main(int argc, char **argv) {
     double apart = cr.size() == lz.size() && !cr.empty() ? tmad(cr.data(), lz.data(), cr.size() / 4) : 0;
     printf("catmull-rom vs lanczos at 1.5x: %.3f levels apart\n", apart);
     CHECK(apart > 0.05, "the two manual modes run distinct kernels: %.3f levels apart", apart);
+    {   // the presented image is opaque (present.frag writes rgb, 1): whatever alpha the game left must not darken it
+        std::vector<uint8_t> clear = scene;
+        for (size_t i = 3; i < clear.size(); i += 4) clear[i] = (uint8_t)(i % 7 ? 0 : 128);
+        compare(v, p, "scene, the game's alpha 0/128 ignored", SCALE_FILTER_LANCZOS, clear, 160, 90, 240, 135);
+    }
     compare(v, p, "scene auto 3x (720p->2160p ratio)", SCALE_FILTER_AUTO, scene, 160, 90, 480, 270);
     compare(v, p, "edge lanczos 2x (halos clamped)", SCALE_FILTER_LANCZOS, edge, 96, 64, 192, 128);
     compare(v, p, "edge auto downscale 0.67x", SCALE_FILTER_AUTO, edge, 96, 64, 64, 43);

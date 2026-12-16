@@ -7,9 +7,11 @@
 //   binding 0: the input, read with texelFetch (the other axis 1:1)
 //   pc.a = (r = n / m, o, s, n)   on this pass's axis: ratio, the active part's origin and length in texels
 //   pc.b = (axis 0 x / 1 y, kernel 1 Catmull-Rom / 2 Lanczos, decode_in, encode_out)
-//   decode_in: the input is RGBA8 holding sRGB-encoded values -> linear, alpha-premultiplied (else: already that, RGBA16F)
-//   encode_out: the output is RGBA8: clamped to 0..1, un-premultiplied, sRGB-encoded (else: linear premultiplied, RGBA16F
-//   keeps the negative lobes between the axes)
+//   decode_in: the input is RGBA8 holding sRGB-encoded values -> linear (else: already linear, RGBA16F)
+//   encode_out: the output is RGBA8: clamped to 0..1, sRGB-encoded (else: linear, RGBA16F keeps the negative lobes
+//   between the axes)
+// The image is opaque, as it is presented (present.frag writes rgb, 1): whatever alpha the game left is not used - a
+// premultiplication by it would darken the picture - and 1 is written.
 // Checked by tools/test_scale_glsl.sh (glslangValidator, spirv-val).
 #pragma once
 
@@ -39,7 +41,8 @@ static const char k_scale_frag[] =
     "}\n"
     "vec4 fetch(int i, ivec2 at, bool on_y) {\n"
     "  vec4 c = texelFetch(t, on_y ? ivec2(at.x, i) : ivec2(i, at.y), 0);\n"
-    "  if (pc.b.z > 0.5) c = vec4(to_linear(clamp(c.rgb, 0.0, 1.0)) * c.a, c.a);\n"
+    "  if (pc.b.z > 0.5) c.rgb = to_linear(clamp(c.rgb, 0.0, 1.0));\n"
+    "  c.a = 1.0;\n"
     "  return c;\n"
     "}\n"
     "void main() {\n"
@@ -60,10 +63,6 @@ static const char k_scale_frag[] =
     "    wsum += w;\n"
     "  }\n"
     "  vec4 c = abs(wsum) < 1e-6 ? fetch(clamp(int(floor(p + 0.5)), lo, hi), at, on_y) : acc / wsum;\n"
-    "  if (pc.b.w > 0.5) {\n"
-    "    float al = clamp(c.a, 0.0, 1.0);\n"
-    "    vec3 rgb = al > 1e-6 ? clamp(c.rgb, 0.0, al) / al : vec3(0.0);\n"
-    "    c = vec4(to_srgb(clamp(rgb, 0.0, 1.0)), al);\n"
-    "  }\n"
-    "  o = c;\n"
+    "  if (pc.b.w > 0.5) c.rgb = to_srgb(clamp(c.rgb, 0.0, 1.0));\n"
+    "  o = vec4(c.rgb, 1.0);\n"
     "}\n";

@@ -53,7 +53,7 @@ O modo pedido e o efetivo ficam separados, e o motivo vai ao log uma vez por mud
 - **Kernels:**
   - Catmull-Rom: Keys com a = −0,5, suporte 2;
   - Lanczos: 3 lóbulos, com `sinc` tratado perto de zero.
-- **Cor:** em luz linear. Decodifica sRGB na entrada e codifica sRGB na saída RGBA8. O intermediário é RGBA16F, que guarda pesos negativos sem saturar entre os passes. O alfa é pré-multiplicado.
+- **Cor:** em luz linear. Decodifica sRGB na entrada e codifica sRGB na saída RGBA8. O intermediário é RGBA16F, que guarda pesos negativos sem saturar entre os passes. A imagem é tratada como opaca, como a apresentação já faz (`present.frag` escreve `rgb, 1`): o alfa que o jogo deixou não é usado, porque pré-multiplicar por ele escureceria a imagem.
 - **Custo:** a janela nunca é cortada. Numa redução de mais de 4× num eixo, o passe não roda e o caminho de hoje volta, com o motivo no log ("redução acima de 4×"). No PS5 isso não acontece: a resolução interna (até 1280×720) é sempre menor que a de saída (1080p ou mais).
 - **Onde:** em `post_process`, no lugar da ampliação final.
   - A saída é a imagem inteira no tamanho que ocupa na janela. A apresentação depois a desenha 1:1, então barras e recorte ficam como estão.
