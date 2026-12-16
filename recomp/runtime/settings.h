@@ -44,6 +44,7 @@ typedef struct {
     int upscaler;        // UPSCALE_*: how a lower internal resolution reaches the window (MetalFX: macOS, FSR 1: Windows)
     int antialias;       // AA_*: anti-aliasing of the game image before it is scaled to the window
     int frame_gen;       // FRAMEGEN_*: an in-between frame per real one for 120 Hz displays (the game stays at 60)
+    int frame_gen_by;    // FG_BY_* (runtime/nvn/framegen_by.h): the generator that makes them (smm2.ini frame_gen_by)
     int present;         // PRESENT_*: how frames reach the display on Vulkan (runtime/nvn/vulkan/device.c present_mode)
     float volume;        // master volume, 1 = 100%
     bool reverb;         // room reverb effect
@@ -109,7 +110,8 @@ const char *settings_language_name(void);
 // and written by the game (game_mod_bind_get / _set: games/smm2/mods/ps5_mods.c; none elsewhere) and kept in its own
 // file, not this one (the generator's BINDS order: add only at the end). _set applies the value, kept within its
 // range, and saves the settings file; an unknown number does nothing.
-int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index)
+int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index; 23 frame_gen: 0 off, 1 120;
+                                  //  24 frame_gen_by: FG_BY_*)
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD

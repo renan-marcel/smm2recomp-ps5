@@ -73,7 +73,7 @@ MAKO FG), e o Integrado assume quando o escolhido não pode rodar.
 
 ---
 
-### Tarefa 1: escolha do gerador e configurações
+### Task 1: escolha do gerador e configurações
 
 **Arquivos:**
 - Criar: `recomp/runtime/nvn/framegen_by.h`, `recomp/runtime/nvn/framegen_by.c`
@@ -120,7 +120,7 @@ bool fg_by_take_reset(FgByState *s);                       // true once after a 
 - [ ] **Passo 6: rodar os dois testes.** Os dois devem dar `all passed`.
 - [ ] **Passo 7: commit** de framegen_by, settings e os dois testes.
 
-### Tarefa 2: saída em 119,88 Hz com a geração ligada
+### Task 2: saída em 119,88 Hz com a geração ligada
 
 **Arquivos:**
 - Modificar: `recomp/runtime/platform/ps5/sdl_video.c`, `recomp/runtime/platform/ps5/display_mode.h`
@@ -146,7 +146,7 @@ bool fg_by_take_reset(FgByState *s);                       // true once after a 
 - [ ] **Passo 4: rodar o teste.** Deve dar `all passed`.
 - [ ] **Passo 5: commit.**
 
-### Tarefa 3: cartões do menu
+### Task 3: cartões do menu
 
 **Arquivos:**
 - Modificar:
@@ -181,7 +181,7 @@ bool fg_by_take_reset(FgByState *s);                       // true once after a 
 - [ ] **Passo 5: rodar a suíte do menu** (`build/ps5_menu_tests.sh`). Tudo deve dar `all passed`.
 - [ ] **Passo 6: commit.**
 
-### Tarefa 4: dependências e build
+### Task 4: dependências e build
 
 **Arquivos:**
 - Criar: `recomp/ps5/fetch_framegen.sh`, `recomp/third_party/fidelityfx-opticalflow/`
@@ -218,7 +218,7 @@ bool fg_by_take_reset(FgByState *s);                       // true once after a 
   objetos de MihawkGen e ZeroFG.
 - [ ] **Passo 4: commit** do script, do third_party, do Makefile e do build.
 
-### Tarefa 5: fachada `fg_ext` e apresentação
+### Task 5: fachada `fg_ext` e apresentação
 
 **Arquivos:**
 - Criar: `recomp/runtime/nvn/vulkan/fg_ext.h`, `recomp/runtime/nvn/vulkan/fg_ext.cpp`
@@ -291,7 +291,7 @@ enum { FGX_TEST_COPY = 100, FGX_TEST_FAIL = 101 };
   (`ps5-runtime-objects`).
 - [ ] **Passo 5: commit.**
 
-### Tarefa 6: MihawkGen
+### Task 6: MihawkGen
 
 **Arquivos:** criar `recomp/runtime/nvn/vulkan/fg_mihawkgen.cpp`; modificar `fg_ext.cpp` (despacho) e
 `tools/test_fg_ext.cpp`.
@@ -322,7 +322,7 @@ enum { FGX_TEST_COPY = 100, FGX_TEST_FAIL = 101 };
 - [ ] **Passo 4: rodar.** Deve dar `all passed`, ou `skipped` sem GPU.
 - [ ] **Passo 5: commit.**
 
-### Tarefa 7: ZeroFG
+### Task 7: ZeroFG
 
 **Arquivos:** criar `recomp/runtime/nvn/vulkan/fg_zerofg.cpp`; modificar `fg_ext.cpp` e `tools/test_fg_ext.cpp`.
 
@@ -347,7 +347,7 @@ enum { FGX_TEST_COPY = 100, FGX_TEST_FAIL = 101 };
 - [ ] **Passo 4: rodar.**
 - [ ] **Passo 5: commit.**
 
-### Tarefa 8: FidelityFX Optical Flow e interpolação própria
+### Task 8: FidelityFX Optical Flow e interpolação própria
 
 **Arquivos:**
 - Criar:
@@ -393,7 +393,7 @@ enum { FGX_TEST_COPY = 100, FGX_TEST_FAIL = 101 };
 - [ ] **Passo 5: rodar.**
 - [ ] **Passo 6: commit**, com o `PROVENANCE` atualizado.
 
-### Tarefa 9: MAKO FG (carregador e validador)
+### Task 9: MAKO FG (carregador e validador)
 
 **Arquivos:** criar `recomp/runtime/nvn/vulkan/fg_mako.c`, `recomp/runtime/nvn/vulkan/fg_mako.h` e
 `recomp/tools/test_fg_mako.c`; modificar `fg_ext.cpp`.
@@ -428,7 +428,7 @@ bool mako_validate(const char *root, MakoPackage *out);  // root: the package di
 - [ ] **Passo 4: rodar.**
 - [ ] **Passo 5: commit.**
 
-### Tarefa 10: build do título, envio e teste no console
+### Task 10: build do título, envio e teste no console
 
 **Arquivos:**
 - Modificar (fora do Git): `~/SMM2-Template-smm2/ps5/CMakeLists.txt`. Acrescentar `rt/nvn/framegen_by.o`,
