@@ -62,6 +62,9 @@ extern "C" void usermods_move(int i, int d) {
     UserMod t = g_um[i]; g_um[i] = g_um[i + d], g_um[i + d] = t;
 }
 extern "C" uint64_t settings_bind_memory(void) { return g_fake_mem; }
+// the Internal resolution card's modes and sizes, faked: index i is mode 100 + i, its size the output less the mode
+extern "C" int settings_internal_mode(int index) { return 100 + index; }
+extern "C" void output_scale_size(double dw, double dh, int mode, int *w, int *h) { *w = (int)dw - mode, *h = (int)dh - mode; }
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -214,6 +217,7 @@ int main(int argc, char **argv) {
 #endif
     CHECK(ps5_menu_preview(), "LARECOMP_PS5_MENU=1 turns the preview on off the PS5");
     g_fake[data::B_volume] = 120, g_fake[data::B_reverb] = 1, g_fake[data::B_movie_audio] = 1;
+    g_fake[data::B_internal_res] = 7;  // (100%: the default)
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = NULL;
@@ -392,6 +396,40 @@ int main(int argc, char **argv) {
         g_fake[data::B_mod_smw_goal] = 0, g_fake[data::B_mod_shell_jumps] = 0;
         m.close(), m.open();
         m.set_tab(data::T_graphics);
+    }
+
+    // ---- the resolutions (plan docs/superpowers/plans/2026-12-16-ps5-menu-resolution.md): the output's size
+    // restarts, the internal one's badge is the render size on the output the menu is drawn on
+    {
+        g_fake[data::B_output_res] = 1, g_fake[data::B_internal_res] = 3;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_output, m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_choice(data::F_output) == 1 && ps5_menu_drew("2560 × 1440"), "output: 1440p read");
+        CHECK(ps5_menu_choice(data::F_internal) == 3 && ps5_menu_drew("Qualidade · 67%"), "internal: 67%% read");
+        CHECK(ps5_menu_drew("1817 × 977"), "internal's badge: the size on 1920x1080 (mode 103)");
+        CHECK(!ps5_menu_drew("854 × 480"), "not the prototype's badge");
+        CHECK(ps5_menu_drew("Reinicia"), "output: restarts");
+        shot(dir, "ps5_resolution_1080p", 1920, 1080);
+        frame(1280, 720);
+        CHECK(ps5_menu_drew("1177 × 617"), "on 1280x720: the badge follows the output");
+        m.activate(data::F_internal);
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("Qualidade · 67%") && ps5_menu_drew("1817 × 977"), "the popup: 67%%, its size (mode 103)");
+        CHECK(!ps5_menu_drew("Ultra desempenho · 33%") || ps5_menu_drew("1820 × 980"), "the popup: 33%%'s size (mode 100)");
+        shot(dir, "ps5_resolution_popup_1080p", 1920, 1080);
+        shot(dir, "ps5_resolution_popup_720p", 1280, 720);
+        m.cancel_edit();
+        m.activate(data::F_output);
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("3840 × 2160") && ps5_menu_drew("1920 × 1080") && !ps5_menu_drew("1280 × 720"),
+              "output popup: 2160p, 1440p, 1080p, no 720p");
+        m.cancel_edit();
+        g_fake[data::B_output_res] = 0, g_fake[data::B_internal_res] = 7;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_output, m.scroll[0] = 0;
     }
 
     // ---- the pad driver's way: touchpad + Options, the pointer, a click on a card, the popup, Confirmar

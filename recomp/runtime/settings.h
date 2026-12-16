@@ -4,8 +4,10 @@
 #include <stdint.h>
 
 enum { ASPECT_UNLOCKED = 0, ASPECT_ORIGINAL = 1 };
-enum { RES_MATCH = 0, /* 1..8 = 1x..8x */ RES_DYNAMIC = 9, RES_Q75 = 10, RES_Q25 = 11, RES_Q50 = 12 };
-// (11 was 67% of the display: larecomp.ini "67%" now loads as RES_Q75)
+enum { RES_MATCH = 0, /* 1..8 = 1x..8x */ RES_DYNAMIC = 9, RES_Q75 = 10, RES_Q25 = 11, RES_Q50 = 12,
+       // the PS5 menu's shares of the display (its Internal resolution card): 33, 58, 67, 83, 92%
+       RES_P33 = 13, RES_P58 = 14, RES_P67 = 15, RES_P83 = 16, RES_P92 = 17 };
+// (11 was 67% of the display, once loaded as RES_Q75: "67%" is RES_P67 again since the PS5 menu offers it)
 enum { UPSCALE_BILINEAR = 0, UPSCALE_METALFX = 1 /* macOS */, UPSCALE_FSR1 = 2 /* Windows: AMD FSR 1 */ };
 #ifdef __APPLE__
 #define UPSCALE_SHARP UPSCALE_METALFX  // each OS's non-bilinear upscaler (the default)
@@ -52,6 +54,8 @@ typedef struct {
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
     bool menu_ab_swap;   // a controller's A and B trade places in the game's menus, not in play (#84): runtime/hle/input.c
+    int output_res;      // the PS5's output (VideoOut buffer) size: 0 3840x2160, 1 2560x1440, 2 1920x1080 (at the next
+                         // start: runtime/platform/ps5/sdl_video.c); other platforms keep it and ignore it
     int mods_order;      // the PS5 menu's installed-mods list: 0 its priority order, 1 alphabetical (shown only)
     bool pads_from_p2;   // every controller is player 2, 3, 4 (the keyboard / on-screen controls stay player 1):
                          // runtime/hle/input.c
@@ -105,8 +109,9 @@ const char *settings_language_name(void);
 // and written by the game (game_mod_bind_get / _set: games/smm2/mods/ps5_mods.c; none elsewhere) and kept in its own
 // file, not this one (the generator's BINDS order: add only at the end). _set applies the value, kept within its
 // range, and saves the settings file; an unknown number does nothing.
-int settings_bind_get(int bind);
+int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 menu's option index)
 void settings_bind_set(int bind, int value);
+int settings_internal_mode(int index);  // the res_mode of the Internal resolution card's option (bind 22)
 // The app's memory in use, bytes (plat_memory_used): the PS5 menu's HUD
 uint64_t settings_bind_memory(void);
 int game_mod_bind_get(int bind);          // (runtime/game_hooks.c: 0, nothing)

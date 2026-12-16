@@ -219,5 +219,7 @@
   "h.modLongDown": "The death fanfare plays to its end after a pit fall, as in SMM1; SMM2 cuts it after a second and a half. Immediately.",
   "h.modSmwGoal": "Super Mario World style courses: after the goal tape's fanfare a black circle closes on Mario with SMW's sound. Off: SMM2's own fade. Real play only, not the Course Maker's test play. Immediately.",
   "modsMove": "Square and Triangle: move",
-  "modsFlip": "On / off"
+  "modsFlip": "On / off",
+  "h.output": "The size of the image the game hands the PS5; the console converts it for your TV. Smaller eases the video, larger keeps the menu and text sharper. Applies at the next start.",
+  "h.internal": "How much of the output resolution the game draws each frame at: less is lighter and softer. The badge shows the real size. Changes at once."
 }

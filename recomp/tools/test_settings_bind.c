@@ -45,6 +45,25 @@ static int file_has(const char *p, const char *line) {
 }
 
 int settings_bind_get(int bind);
+
+// settings_load reads the file once a process: each load is checked in a child made before the parent's first load
+// (its exit status: res_mode * 4 + output_res)
+#include <sys/wait.h>
+#include <unistd.h>
+static int load_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        g_settings.res_mode = 99, g_settings.output_res = 3;
+        settings_load();
+        _exit(g_settings.res_mode * 4 + g_settings.output_res);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 void settings_bind_set(int bind, int v);
 
 int main(void) {
@@ -52,6 +71,41 @@ int main(void) {
     int fd = mkstemp(path);
     if (fd < 0) return 2;
     setenv("LARECOMP_SETTINGS", path, 1);  // (never the player's file)
+
+    // ---- the output and internal resolutions (plan 2026-12-16-ps5-menu-resolution)
+    settings_bind_set(21, 1);
+    CHECK(settings_bind_get(21) == 1 && g_settings.output_res == 1, "output 1440p: %d", settings_bind_get(21));
+    CHECK(file_has(path, "output = 1440p"), "output = 1440p written");
+    settings_bind_set(21, 9);
+    CHECK(settings_bind_get(21) == 2, "output clamped to 1080p: %d", settings_bind_get(21));
+    CHECK(file_has(path, "output = 1080p"), "output = 1080p written");
+    settings_bind_set(21, -3);
+    CHECK(settings_bind_get(21) == 0 && file_has(path, "output = 2160p"), "output clamped to 2160p");
+    static const int modes[8] = {RES_P33, RES_Q50, RES_P58, RES_P67, RES_Q75, RES_P83, RES_P92, RES_MATCH};
+    static const char *const strs[8] = {"33%", "50%", "58%", "67%", "75%", "83%", "92%", "match"};
+    for (int i = 0; i < 8; i++) {
+        settings_bind_set(22, i);
+        CHECK(settings_bind_get(22) == i && g_settings.res_mode == modes[i], "internal %d: %d (mode %d)", i,
+              settings_bind_get(22), g_settings.res_mode);
+        char line[64];
+        snprintf(line, sizeof line, "resolution = %s", strs[i]);
+        CHECK(file_has(path, line), "%s written", line);
+        char ini[80];
+        snprintf(ini, sizeof ini, "output = 1440p\nresolution = %s\n", strs[i]);
+        int got = load_in_child(path, ini);
+        CHECK(got == modes[i] * 4 + 1, "%s read back: mode %d output %d", strs[i], got / 4, got % 4);
+    }
+    settings_bind_set(22, 42);
+    CHECK(settings_bind_get(22) == 7, "internal clamped to 100%%: %d", settings_bind_get(22));
+    int outside[] = {RES_DYNAMIC, RES_Q25, 1, 4};
+    for (int i = 0; i < 4; i++) {
+        g_settings.res_mode = outside[i];
+        CHECK(settings_bind_get(22) == 7 && g_settings.res_mode == outside[i], "mode %d outside the menu reads 100%%, kept",
+              outside[i]);
+    }
+    int got = load_in_child(path, "output = 720p\nresolution = 67%\n");
+    CHECK(got == RES_P67 * 4 + 0, "output = 720p (not offered) loads as 2160p, 67%% as 67%%: mode %d output %d", got / 4,
+          got % 4);
 
     settings_bind_set(11, 1);
     CHECK(settings_bind_get(11) == 1, "mods_order: %d", settings_bind_get(11));

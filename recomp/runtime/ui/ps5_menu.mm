@@ -36,6 +36,8 @@ extern const unsigned int g_ps5_menu_figures_zst_len, g_ps5_menu_figures_bytes;
 // runtime/settings.c: the settings a field is bound to (numbers: data::Bind's), the app's memory in use
 int settings_bind_get(int bind);
 void settings_bind_set(int bind, int value);
+int settings_internal_mode(int index);                                     // runtime/settings.c
+void output_scale_size(double dw, double dh, int mode, int *w, int *h);    // runtime/nvn/output_scale.c
 uint64_t settings_bind_memory(void);
 #include "../usermods.h"  // the player's installed mods (the Mods tab's list)
 #ifndef __APPLE__
@@ -71,9 +73,10 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 21 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
+static_assert(menu_ps5::data::B_count == 23 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
-                  menu_ps5::data::B_mod_smw_goal == 20,
+                  menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
+                  menu_ps5::data::B_internal_res == 22,
               "settings.c's settings_bind numbering (and ps5_mods.c's) follows data::Bind");
 struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied and written at each save)
     int load(menu_ps5::data::Bind b) override { return settings_bind_get(b); }
@@ -107,7 +110,20 @@ menu_ps5::Model &model() {
 // what the last frame drew, for tests (ps5_menu_drew): each text whole, as one call drew it
 char g_drawn[16384];
 int g_drawn_n;
+// the output the menu is drawn on (ps5_menu_frame), and the render size each Internal resolution option gives on it
+float g_out_w = 1920, g_out_h = 1080;
+const char *option_badge(int f, int id) {
+    const menu_ps5::data::Field &d = menu_ps5::data::kFields[f];
+    if (id < 0 || id >= d.count) return nullptr;
+    if (f != menu_ps5::data::F_internal) return d.options[id].badge;
+    static char badges[16][24];
+    int w = 0, h = 0;
+    output_scale_size(g_out_w, g_out_h, settings_internal_mode(id), &w, &h);
+    snprintf(badges[id], sizeof badges[id], "%d × %d", w, h);
+    return badges[id];
+}
 void drawn(const char *t) {
+    if (!t) return;
     size_t n = strlen(t) + 1;
     if (g_drawn_n + n <= sizeof g_drawn) memcpy(g_drawn + g_drawn_n, t, n), g_drawn_n += (int)n;
 }
@@ -384,7 +400,8 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
     case data::Type::Choice: case data::Type::Dynamic: {
         const data::Option *o = g_model.option(f);
         float end = L.caret(right, cy) - 18;
-        if (o && o->badge) end = L.stamp(end, cy, o->badge) - 18;
+        const char *badge = o ? option_badge(f, (int)(o - d.options)) : nullptr;
+        if (badge) end = L.stamp(end, cy, badge) - 18;
         const char *t = o ? tr(o->key) : tr(data::S_none);
         if (f == data::F_fgMethod && !strncmp(t, "FSR 3.1 Frame Generation", 24)) t = "FSR 3.1 Frame Generation";
         if (strlen(t) > 21 && L.width(36, t) > end - x0) L.wrapped(29, x0, cy, end - x0, kInk, t);  // (two lines)
@@ -641,8 +658,10 @@ void draw_choice(const Layout &L, ImDrawList *fg, float w, float h) {
     for (int i = 0; i < n; i++) {
         const int id = g_model.choice_ids[i];
         g_choices[i].label = option_text(f, id);
-        g_choices[i].badge = d.type == data::Type::Dynamic ? nullptr : d.options[id].badge;
+        g_choices[i].badge = d.type == data::Type::Dynamic ? nullptr : option_badge(f, id);
     }
+    for (int i = p.first; i < n && i < p.first + popup_rows(n); i++)  // (the rows in view: the tests' record)
+        drawn(g_choices[i].label), drawn(g_choices[i].badge);
     Labels labels;
     labels.current = tr(data::S_current), labels.yes = tr(data::S_ok), labels.no = tr(data::S_cancel);
     drawChoice(*fg, L.tex, g_font_big ? g_font_big : ImGui::GetFont(), ImVec2(0, 0), ImVec2(w, h), L.o, L.s,
@@ -998,6 +1017,7 @@ bool ps5_menu_hud_active(void) { return g_model.on(data::F_graph) || g_model.on(
 menu_ps5::Model &ps5_menu_model(void) { return g_model; }
 
 void ps5_menu_frame(float w, float h) {
+    g_out_w = w, g_out_h = h;
     textures();
     g_drawn_n = 0;
     Layout L = layout(w, h);
