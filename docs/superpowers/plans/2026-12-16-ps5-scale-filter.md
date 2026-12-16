@@ -247,4 +247,10 @@ double scale_percentile(double *v, int n, double p);  // sorts v; p in 0..100, n
   - 8 casos (ampliação 1,5× e 3×, redução de 0,67×, eixo único, ímpar 7×5 → 19×11, bordas com linhas de 1 pixel): diferença média ≤ 0,25 e máxima ≤ 0,64 nível de 8 bits;
   - Catmull-Rom e Lanczos ficam a 0,6 nível de distância em 1,5×, ou seja, kernels distintos.
 - **Build cruzado:** o título liga, o fim da imagem fica em 0xE7D1218 (< 0xF000000), e as strings `[scale]` estão no executável.
-- **Console:** não executado. Envio e medição (`SMM2_SCALE_PROF=1`: p50, p95 e p99 do passe) aguardam a autorização do dono.
+- **Console** (2026-12-16, com a autorização do dono):
+  - condições: PS5, RADV NAVI21; 1920×1080 → 3840×2160 (dois passes); Geração de quadros ligada; `SMM2_SCALE_PROF=1`; amostras de 600 quadros;
+  - a decisão no log bate com o host: `auto -> catmull-rom (auto: upscale)`, e os modos manuais como pedidos;
+  - tempo de GPU do passe: Catmull-Rom p50 0,528–0,539 ms, p95 até 0,545, p99 até 0,547; Lanczos p50 0,950 ms, p95 até 0,960, p99 até 0,965;
+  - o jogo seguiu a ~60 quadros reais por segundo (120 com a Geração de quadros) com os dois kernels;
+  - não foram medidas outras resoluções de saída nem outros modelos de PS5;
+  - o template (`~/SMM2-Template-smm2/ps5/src/main.cpp`, fora do Git) passou a ler `/app0/recomp.env`, como o runtime faz nas outras plataformas: sem isso, a chave de medição não chegava ao jogo.
