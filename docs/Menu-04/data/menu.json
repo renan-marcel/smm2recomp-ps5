@@ -133,44 +133,6 @@
     },
     {
       "page": "graphics",
-      "id": "upscaler",
-      "label": "f.upscaler",
-      "icon": "Upscale",
-      "type": "choice",
-      "initial": "Bilinear",
-      "options": [
-        {
-          "id": "upOff",
-          "key": "o.upOff"
-        },
-        {
-          "id": "AMD FSR 3.1",
-          "key": "o.AMD FSR 3.1"
-        },
-        {
-          "id": "V-Upscale",
-          "key": "o.V-Upscale"
-        },
-        {
-          "id": "Bilinear",
-          "key": "o.Bilinear"
-        }
-      ]
-    },
-    {
-      "page": "graphics",
-      "id": "sharpness",
-      "label": "f.sharpness",
-      "icon": "Hdr",
-      "type": "slider",
-      "initial": 35,
-      "options": [],
-      "min": 0,
-      "max": 100,
-      "step": 1
-    },
-    {
-      "page": "graphics",
       "id": "generation",
       "label": "f.generation",
       "icon": "Frames",

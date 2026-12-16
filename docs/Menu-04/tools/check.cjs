@@ -9,7 +9,7 @@ for(const f of fields){
  A(dict[f.label]&&images[f.icon],f.id);
  if(f.options.length){A(f.options.some(opt=>opt.id===f.initial),f.id);for(const o of f.options)A(dict[o.key],o.key)}
 }
-A.equal(opts(byId.internal).length,8);A.equal(v.sharpness,35);A.equal(v.micGain,45);
+A.equal(opts(byId.internal).length,8);A.equal(v.micGain,45);
 A.equal((value(byId.level).match(/<b>/g)||[]).length,12);
 for(const [id,expected] of [['off',[]],['to60',['fgMethod','limit']],['to120',['fgMethod','limit']],['fixed',['fgMethod','multiple','limit']]]){
  commit(byId.generation,id);A.deepEqual(fields.filter(f=>visible(f)&&f.when).map(f=>f.id),expected);

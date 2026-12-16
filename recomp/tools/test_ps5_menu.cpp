@@ -548,14 +548,16 @@ int main(int argc, char **argv) {
     m.focus[0] = data::F_generation, m.reveal();
     shot(dir, "ps5_menu_1080p_1_generation_to120", 1920, 1080);
     mode("off");
-    // the slider editor (Nitidez), an eight-row list (Resolução interna)
-    m.focus[0] = data::F_sharpness, m.reveal();
+    // the slider editor (Ganho do microfone, on Áudio), an eight-row list (Resolução interna)
+    m.set_tab(data::T_audio);
+    m.focus[data::T_audio] = data::F_micGain, m.reveal();
     key(ImGuiKey_GamepadFaceDown);
-    CHECK(ps5_menu_choosing() == data::F_sharpness, "cross: Nitidez's editor");
+    CHECK(ps5_menu_choosing() == data::F_micGain, "cross: Ganho do microfone's editor");
     key(ImGuiKey_GamepadDpadLeft);
     shot(dir, "ps5_menu_1080p_slider", 1920, 1080);
     key(ImGuiKey_GamepadFaceRight);
-    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_sharpness) == 35, "circle: 35%% kept");
+    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_micGain) == 45, "circle: 45%% kept");
+    m.set_tab(data::T_graphics);
     m.focus[0] = data::F_internal, m.reveal();
     key(ImGuiKey_GamepadFaceDown);
     CHECK(ps5_menu_choosing() == data::F_internal, "Resolução interna's list");
@@ -707,30 +709,32 @@ int main(int argc, char **argv) {
     CHECK(!ps5_menu_pointer(NULL, NULL) && ps5_menu_focus() == data::F_output, "opened: the pointer hidden, the focus on the first card");
     frame(1920, 1080, true, false), frame(1920, 1080, false, false);
     CHECK(ps5_menu_section() == 0, "the ImGui keys no longer drive it once the pad driver does");
-    const Rect c2 = m.shown(m.slot_of(data::F_upscaler)->card);
+    m.focus[0] = data::F_scaleFilter, m.reveal();  // (Filtro de escala, a four-row list, brought into view)
+    frame(1920, 1080, false, false);
+    const Rect c2 = m.shown(m.slot_of(data::F_scaleFilter)->card);
     point(c2.x + 140, c2.y + 30);
     float px, py;
-    CHECK(ps5_menu_pointer(&px, &py) && fabsf(px - (c2.x + 140)) < 1 && ps5_menu_focus() == data::F_upscaler,
-          "the touch moved the pointer onto Upscaler (%.1f, %.1f), outlined", px, py);
+    CHECK(ps5_menu_pointer(&px, &py) && fabsf(px - (c2.x + 140)) < 1 && ps5_menu_focus() == data::F_scaleFilter,
+          "the touch moved the pointer onto Filtro de escala (%.1f, %.1f), outlined", px, py);
     shot(dir, "ps5_cursor_1080p_1_card", 1920, 1080);
     send(pad::Touch);
     shot(dir, "ps5_cursor_1080p_2_pressed", 1920, 1080);
     CHECK(ps5_menu_choosing() < 0, "pressed: nothing yet");
     send(0);
     frame(1920, 1080, false, false);
-    CHECK(ps5_menu_choosing() == data::F_upscaler, "released: the choices of Upscaler, not %d", ps5_menu_choosing());
+    CHECK(ps5_menu_choosing() == data::F_scaleFilter, "released: the choices of Filtro de escala, not %d", ps5_menu_choosing());
     const Rect row = popup_geo(m.g, 4).row(1);
     point(row.x + 200, row.cy());
     shot(dir, "ps5_cursor_1080p_3_popup", 1920, 1080);
     shot(dir, "ps5_cursor_720p_3_popup", 1280, 720);
     shot(dir, "ps5_cursor_2160p_3_popup", 3840, 2160);
     send(pad::R3), frame(1920, 1080, false, false), send(0), frame(1920, 1080, false, false);
-    CHECK(ps5_menu_choosing() == data::F_upscaler && ps5_menu_choice(data::F_upscaler) == 3, "a row's click picks, confirms nothing");
+    CHECK(ps5_menu_choosing() == data::F_scaleFilter && ps5_menu_choice(data::F_scaleFilter) == 0, "a row's click picks, confirms nothing");
     const Rect ok = popup_geo(m.g, 4).confirm();
     point(ok.cx(), ok.cy());
     shot(dir, "ps5_cursor_1080p_4_confirm", 1920, 1080);
     send(pad::Touch), frame(1920, 1080, false, false), send(0), frame(1920, 1080, false, false);
-    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_upscaler) == 1, "Confirmar: the second upscaler, %d", ps5_menu_choice(data::F_upscaler));
+    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_scaleFilter) == 1, "Confirmar: Lanczos, %d", ps5_menu_choice(data::F_scaleFilter));
     shot(dir, "ps5_cursor_1080p_5_after", 1920, 1080);
     // closed with the memory graph and the FPS counter on: the HUD alone over the game
     m.commit(data::F_graph, 1), m.commit(data::F_fpsCounter, 1);
