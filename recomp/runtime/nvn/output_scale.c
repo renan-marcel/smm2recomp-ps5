@@ -57,25 +57,28 @@ static void dyn_update(double now, double gpu_ms) {
 
 double output_scale_dynamic_factor(void) { return g_dyn; }
 
-void output_scale(double dw, double dh, bool reshape_allowed, double now, double gpu_ms, OutScale *o) {
+// the scales for a mode: forced (> 0) and wide_test (> 0) are the test overrides; dyn the Dynamic factor
+static void scale_for(double dw, double dh, bool reshape_allowed, int mode, double forced, double wide_test, double dyn,
+                      OutScale *o) {
     double fit = fmin(dw / 1920.0, dh / 1080.0);
-    static double forced = -1, wide_test = -1;
-    if (forced < 0) forced = getenv("LARECOMP_SCALE") ? atof(getenv("LARECOMP_SCALE")) : 0;
-    if (wide_test < 0) wide_test = getenv("LARECOMP_WIDE_TEST") ? atof(getenv("LARECOMP_WIDE_TEST")) : 0;
     double shape = wide_test > 0 ? wide_test : (dw / dh) / (16.0 / 9.0);
     bool reshape = reshape_allowed && fabs(shape - 1.0) > 0.005;
     if (!reshape) shape = 1.0;
     // render height in units of the Switch's 1080 lines
     double h;
-    int mode = g_settings.res_mode;
     if (forced > 0) h = forced;
     else if (mode >= 1 && mode <= 8) h = mode;
     else {
         h = reshape ? dh / 1080.0 : fit;  // Match display
-        if (mode == RES_DYNAMIC) { dyn_update(now, gpu_ms); h *= g_dyn; }
+        if (mode == RES_DYNAMIC) h *= dyn;
         else if (mode == RES_Q75) h *= 0.75;
         else if (mode == RES_Q25) h *= 0.25;
         else if (mode == RES_Q50) h *= 0.5;
+        else if (mode == RES_P33) h *= 0.33;  // (the PS5 menu's shares)
+        else if (mode == RES_P58) h *= 0.58;
+        else if (mode == RES_P67) h *= 0.67;
+        else if (mode == RES_P83) h *= 0.83;
+        else if (mode == RES_P92) h *= 0.92;
     }
     h = fmax(h, 0.1);  // (.25x of a small window)
     double sx = h * shape, sy = h;
@@ -108,4 +111,20 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         o->vw = 1920.0 * wide_test * f2; o->vh = 1080.0 * f2;
     }
     o->vx = (dw - o->vw) / 2; o->vy = (dh - o->vh) / 2;
+}
+
+void output_scale(double dw, double dh, bool reshape_allowed, double now, double gpu_ms, OutScale *o) {
+    static double forced = -1, wide_test = -1;
+    if (forced < 0) forced = getenv("LARECOMP_SCALE") ? atof(getenv("LARECOMP_SCALE")) : 0;
+    if (wide_test < 0) wide_test = getenv("LARECOMP_WIDE_TEST") ? atof(getenv("LARECOMP_WIDE_TEST")) : 0;
+    int mode = g_settings.res_mode;
+    if (forced <= 0 && mode == RES_DYNAMIC) dyn_update(now, gpu_ms);
+    scale_for(dw, dh, reshape_allowed, mode, forced, wide_test, g_dyn, o);
+}
+
+void output_scale_size(double dw, double dh, int mode, int *w, int *h) {
+    OutScale o;
+    scale_for(dw, dh, false, mode, 0, 0, g_dyn, &o);
+    *w = (int)lround(1920.0 * o.sx);
+    *h = (int)lround(1080.0 * o.sy);
 }

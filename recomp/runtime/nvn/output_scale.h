@@ -11,3 +11,6 @@ typedef struct {
 // dw x dh: the window's drawable size in pixels; now: seconds; gpu_ms: GPU time of the last frame (< 0: unknown)
 void output_scale(double dw, double dh, bool reshape_allowed, double now, double gpu_ms, OutScale *o);
 double output_scale_dynamic_factor(void);
+// the render size mode would give on a dw x dh 16:9 output, test overrides aside (the PS5 menu's Internal resolution
+// card shows it); the game's own scale is left alone
+void output_scale_size(double dw, double dh, int mode, int *w, int *h);

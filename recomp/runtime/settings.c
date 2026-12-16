@@ -123,10 +123,15 @@ void settings_load(void) {
         }
         else if (!strcmp(key, "resolution")) {
             int n = atoi(val);
-            g_settings.res_mode = !strcmp(val, "dynamic") ? RES_DYNAMIC : (!strcmp(val, "75%") || !strcmp(val, "67%")) ? RES_Q75 :
+            g_settings.res_mode = !strcmp(val, "dynamic") ? RES_DYNAMIC : !strcmp(val, "75%") ? RES_Q75 :
                                   !strcmp(val, "50%") ? RES_Q50 : !strcmp(val, "25%") ? RES_Q25 :
+                                  !strcmp(val, "33%") ? RES_P33 : !strcmp(val, "58%") ? RES_P58 :
+                                  !strcmp(val, "67%") ? RES_P67 : !strcmp(val, "83%") ? RES_P83 :
+                                  !strcmp(val, "92%") ? RES_P92 :
                                   (n >= 1 && n <= 4) ? n : n > 4 ? 4 : RES_MATCH;  // (5x-8x were removed)
         }
+        else if (!strcmp(key, "output"))
+            g_settings.output_res = !strcmp(val, "1440p") ? 1 : !strcmp(val, "1080p") ? 2 : 0;  // (anything else: 2160p)
         else if (!strcmp(key, "upscaler")) g_settings.upscaler = !strcmp(val, "bilinear") ? UPSCALE_BILINEAR : UPSCALE_SHARP;  // (metalfx / fsr1: this OS's)
 #ifdef __PROSPERO__
         if (g_settings.upscaler != UPSCALE_BILINEAR) g_settings.upscaler = UPSCALE_BILINEAR;  // (PS5: bilinear only, as above)
@@ -209,8 +214,15 @@ void settings_save(void) {
     else if (g_settings.res_mode == RES_Q75) fprintf(f, "resolution = 75%%\n");
     else if (g_settings.res_mode == RES_Q25) fprintf(f, "resolution = 25%%\n");
     else if (g_settings.res_mode == RES_Q50) fprintf(f, "resolution = 50%%\n");
+    else if (g_settings.res_mode == RES_P33) fprintf(f, "resolution = 33%%\n");
+    else if (g_settings.res_mode == RES_P58) fprintf(f, "resolution = 58%%\n");
+    else if (g_settings.res_mode == RES_P67) fprintf(f, "resolution = 67%%\n");
+    else if (g_settings.res_mode == RES_P83) fprintf(f, "resolution = 83%%\n");
+    else if (g_settings.res_mode == RES_P92) fprintf(f, "resolution = 92%%\n");
     else if (g_settings.res_mode >= 1 && g_settings.res_mode <= 8) fprintf(f, "resolution = %dx\n", g_settings.res_mode);
     else fprintf(f, "resolution = match\n");
+    static const char *const outputs[] = {"2160p", "1440p", "1080p"};
+    fprintf(f, "output = %s\n", outputs[g_settings.output_res >= 0 && g_settings.output_res <= 2 ? g_settings.output_res : 0]);
     fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
     fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
@@ -246,6 +258,9 @@ bool settings_ahead_fast(void) { return g_settings.ahead_fast; }  // (nvn/shader
 
 // ---- the PS5 menu's settings cards (settings.h: the numbers)
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+// the Internal resolution card's options, in order (a mode not among them, from another platform's menu, reads 100%)
+static const int k_internal[] = {RES_P33, RES_Q50, RES_P58, RES_P67, RES_Q75, RES_P83, RES_P92, RES_MATCH};
+enum { N_INTERNAL = sizeof k_internal / sizeof k_internal[0] };
 int settings_bind_get(int bind) {
     Settings *s = &g_settings;
     switch (bind) {
@@ -260,6 +275,11 @@ int settings_bind_get(int bind) {
     case 9: return s->prompts;
     case 10: return s->menu_ab_swap;
     case 11: return s->mods_order;
+    case 21: return clampi(s->output_res, 0, 2);
+    case 22:
+        for (int i = 0; i < N_INTERNAL; i++)
+            if (k_internal[i] == s->res_mode) return i;
+        return N_INTERNAL - 1;
     default: return bind >= 12 && bind <= 20 ? game_mod_bind_get(bind) : 0;
     }
 }
@@ -277,6 +297,8 @@ void settings_bind_set(int bind, int v) {
     case 9: s->prompts = clampi(v, PROMPTS_AUTO, PROMPTS_PLAYSTATION); break;
     case 10: s->menu_ab_swap = v != 0; break;
     case 11: s->mods_order = clampi(v, 0, 1); break;
+    case 21: s->output_res = clampi(v, 0, 2); break;
+    case 22: s->res_mode = k_internal[clampi(v, 0, N_INTERNAL - 1)]; break;
     default:
         if (bind >= 12 && bind <= 20) game_mod_bind_set(bind, v);  // (the game keeps its own file)
         return;
