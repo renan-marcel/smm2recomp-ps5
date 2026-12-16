@@ -114,7 +114,8 @@ static void game(void) {
         GamePointer g;
         g.sample(B(0), true, false);
         g.sample(B(pad::Touch), true, false);
-        CHECK(g.pressed, "pressed");
+        run(g, 0.1f);
+        CHECK(g.pressed, "pressed (the click held past the shortcut's wait)");
         CHECK(g.sample(B(pad::Touch | pad::Options), true, true) == (pad::Touch | pad::Options), "menu open: the menu's");
         int n = take(g, ev);
         CHECK(n == 2 && ev[1].kind == 2 && !g.pressed, "the menu opened: up (%d)", n);
@@ -127,6 +128,30 @@ static void game(void) {
         CHECK(take(g, ev) == 1 && g.pressed, "a new press touches");
         g.sample(B(pad::R3), false, false);
         CHECK(take(g, ev) == 1 && ev[0].kind == 2 && !g.pressed, "the option off mid-touch: up");
+    }
+    {  // the shortcut (touchpad click, Options a moment later): the menu opens, the game gets no tap
+        GamePointer g;
+        g.sample(B(0), true, false);
+        g.sample(B(pad::Touch), true, false);
+        g.advance(0.03f);
+        CHECK(!g.pressed, "the click waits a moment for Options");
+        g.sample(B(pad::Touch | pad::Options), true, true);
+        g.sample(B(0), true, true);
+        g.sample(B(0), true, false);
+        CHECK(take(g, ev) == 0 && !g.pressed, "opening the menu taps nothing");
+        g.sample(B(pad::Touch), true, false);
+        g.advance(0.03f);
+        g.sample(B(0), true, false);
+        int n = take(g, ev);
+        CHECK(n == 2 && ev[0].kind == 0 && ev[1].kind == 2, "a quick click alone: a tap (%d)", n);
+        g.sample(B(pad::Options), true, false);
+        g.sample(B(pad::Options | pad::Touch), true, true);
+        g.sample(B(0), true, false);
+        CHECK(take(g, ev) == 0, "Options first, then the click: nothing");
+        g.sample(B(pad::Touch), true, false);
+        run(g, 0.1f);
+        CHECK(g.pressed && take(g, ev) == 1, "held past the wait: the touch starts");
+        g.sample(B(0), true, false);
     }
     {  // a stick already tilted when the option comes on (or the menu closes): nothing until it centres
         GamePointer g;

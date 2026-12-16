@@ -28,6 +28,14 @@ __attribute__((weak)) Uint32 Smm2PS5_PadInput(int slot, const Smm2PS5PadSample *
     return sample->buttons;
 }
 
+// The right stick of a pad is the runtime's (the game's touch pointer, runtime/ui/ps5_menu.mm): SDL gets it centred.
+// Else the game's.
+__attribute__((weak)) bool Smm2PS5_PadTakesRightStick(int slot)
+{
+    (void)slot;
+    return false;
+}
+
 static void update(void *userdata)
 {
     Smm2PS5_pad_reads++;
@@ -96,8 +104,10 @@ static void update(void *userdata)
     };
     for (int i = 0; i < (int)SDL_arraysize(masks); ++i)
         SDL_SetJoystickVirtualButton(pad->joystick, i, connected && (buttons & masks[i]) != 0);
+    const bool pointer_stick = connected && Smm2PS5_PadTakesRightStick(slot);
     const Uint8 axes[] = {state.leftStick.x, state.leftStick.y,
-        state.rightStick.x, state.rightStick.y, state.analogButtons.l2, state.analogButtons.r2};
+        pointer_stick ? 128 : state.rightStick.x, pointer_stick ? 128 : state.rightStick.y,
+        state.analogButtons.l2, state.analogButtons.r2};
     for (int i = 0; i < 6; ++i) {
         Sint16 value = connected ? (Sint16)((int)axes[i] * 257 - 32768) : (i >= 4 ? -32768 : 0);
         SDL_SetJoystickVirtualAxis(pad->joystick, i, value);

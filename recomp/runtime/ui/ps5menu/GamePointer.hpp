@@ -1,6 +1,7 @@
 // The PS5 game's touch pointer: the Switch's touch screen from player 1's DualSense, with the settings menu's pointer
 // rules (PointerMotion.hpp). The right stick and the touchpad (a trackpad) move it; R3 or the touchpad's click touch at
-// it, moving while held drags, releasing lifts. While it is on (and the menu closed) the game no longer gets R3, the
+// it, moving while held drags, releasing lifts. The touchpad's click waits kClickWait first: the menu's shortcut is that
+// click with Options, and opening the menu must not tap the game. While it is on (and the menu closed) the game no longer gets R3, the
 // touchpad's click or the right stick (the caller neutralises the stick); Create still gives the game its "-".
 // No ImGui, no platform header: ui/ps5_menu.mm feeds it, draws it and hands its touches to hle/touch.c (touch_feed);
 // tools/test_ps5_game_pointer.cpp tests it.
@@ -14,6 +15,8 @@ struct TouchEv {
     float x, y;  // 0..1 of the screen
 };
 
+constexpr float kClickWait = 0.08f;  // s a touchpad click waits for Options before it touches
+
 class GamePointer {
 public:
     float px = 960, py = 540;  // reference units (1920 x 1080)
@@ -24,6 +27,7 @@ public:
     uint32_t sample(const PadSample &s, bool on, bool menu_open) {
         const bool active = on && !menu_open && s.connected;
         if (!active) {
+            waiting = false;  // (the shortcut's click: never a touch)
             lift();
             stick_x = stick_y = 0;
             wait_neutral = true;  // (the stick may be tilted when it comes back: not until it centres)
@@ -44,12 +48,14 @@ public:
         if (!synced) {  // (what was held before: no edges from it)
             prev = b, synced = true;
         } else {
-            if (!pressed && (b & ~prev)) {
-                pressed = true, shown = true, idle = 0;
-                push(0);
-            } else if (pressed && !b) {
-                lift();
+            const uint32_t down = b & ~prev;
+            if (!pressed && (down & pad::R3)) {
+                start();
+            } else if (!pressed && !waiting && (down & pad::Touch)) {
+                waiting = true, wait_t = 0, shown = true, idle = 0;
             }
+            if (!b && waiting) start();  // (a quick click: a tap)
+            if (!b && pressed) lift();
             prev = b;
         }
         return s.buttons & ~mine;
@@ -59,11 +65,12 @@ public:
     void advance(float dt) {
         if (!active_) return;
         dt = dt < 0 ? 0 : dt > kMaxDt ? kMaxDt : dt;
+        if (waiting && (wait_t += dt) >= kClickWait) start();
         bool moved = false;
         float dx, dy;
         if (!wait_neutral && !(fingers == 1 && trackpad.ref) && pointer::stick_step(stick_x, stick_y, dt, &dx, &dy))
             moved = move(dx, dy);
-        if (moved || pressed || fingers > 0) idle = 0;
+        if (moved || pressed || waiting || fingers > 0) idle = 0;
         else if (shown && (idle += dt) >= kIdleHide) shown = false;
     }
 
@@ -79,7 +86,8 @@ public:
 
 private:
     float stick_x = 0, stick_y = 0, idle = 0;
-    bool wait_neutral = true, synced = false, active_ = false;
+    bool wait_neutral = true, synced = false, active_ = false, waiting = false;
+    float wait_t = 0;
     uint8_t fingers = 0;
     uint32_t prev = 0;
     pointer::Trackpad trackpad;
@@ -96,6 +104,10 @@ private:
         px = x, py = y;
         if (pressed) push(1);
         return true;
+    }
+    void start() {
+        waiting = false, pressed = true, shown = true, idle = 0;
+        push(0);
     }
     void lift() {
         if (!pressed) return;
