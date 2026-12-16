@@ -68,6 +68,8 @@ extern "C" void output_scale_size(double dw, double dh, int mode, int *w, int *h
 // runtime/nvn/vulkan/device.c, faked: the generator that made the last in-between frame (-1: none yet)
 static int g_fake_active = -1;
 extern "C" int framegen_by_active(void) { return g_fake_active; }
+// runtime/nvn/framegen.c's counter of in-between frames shown, faked: the test adds one a game frame (120 on screen)
+extern "C" uint64_t g_fg_generated = 0;
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -516,6 +518,17 @@ int main(int argc, char **argv) {
     shot(dir, "ps5_hud_1080p", 1920, 1080);
     m.commit(data::F_locale, 1);
     shot(dir, "ps5_hud_720p_en", 1280, 720);
+    // frame generation's counter: only with the option on; the frames on screen, the game's and the in-between ones
+    CHECK(!ps5_menu_drew("FG -- FPS") && !ps5_menu_drew("FG 120 FPS"), "generation off: no FG counter");
+    g_fake[data::B_frame_gen] = 1;
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && ps5_menu_drew("FG 60 FPS"), "generation on: the FG counter, no in-between frame yet");
+    for (int i = 0; i < 70; i++) g_fg_generated++, frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && ps5_menu_drew("FG 120 FPS"), "generation on: 60 the game's, 120 on screen");
+    shot(dir, "ps5_hud_fg_720p_en", 1280, 720);
+    g_fake[data::B_frame_gen] = 0;
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && !ps5_menu_drew("FG 120 FPS"), "generation off again: no FG counter");
     ImGui::DestroyContext();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

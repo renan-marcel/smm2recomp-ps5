@@ -38,7 +38,8 @@ int settings_bind_get(int bind);
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);                                     // runtime/settings.c
 void output_scale_size(double dw, double dh, int mode, int *w, int *h);    // runtime/nvn/output_scale.c
-int framegen_by_active(void);  // runtime/nvn/vulkan/device.c: the generator (FG_BY_*) of the last in-between frame, -1 none
+int framegen_by_active(void);
+extern "C" uint64_t g_fg_generated;  // runtime/nvn/framegen.c: the in-between frames shown so far  // runtime/nvn/vulkan/device.c: the generator (FG_BY_*) of the last in-between frame, -1 none
 uint64_t settings_bind_memory(void);
 #include "../usermods.h"  // the player's installed mods (the Mods tab's list)
 #ifndef __APPLE__
@@ -764,12 +765,20 @@ void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
 }
 
 // ---- the HUD over the game while the menu is closed (Prompt 04 §7, the settings' Show FPS and Show memory use):
-// the frame rate over the frames it was shown, the memory the app uses read every 500 ms; "--" until there is a reading
+// the frame rate over the frames it was shown, the memory the app uses read every 500 ms; "--" until there is a reading.
+// With frame generation on, a second counter: the frames on screen, the game's and the in-between ones shown with them
+// (the HUD is drawn once a game frame, so the first counter never sees those)
 float g_dt[30], g_mem[53], g_mem_t;
+uint32_t g_gen[30];  // in-between frames shown since the game frame before, for each g_dt
+uint64_t g_gen_last;
 int g_dt_n, g_dt_i, g_mem_n;
-void hud_reset() { g_dt_n = g_dt_i = g_mem_n = 0, g_mem_t = 0; }
+bool g_gen_known;
+void hud_reset() { g_dt_n = g_dt_i = g_mem_n = 0, g_mem_t = 0, g_gen_known = false; }
 void hud_read(float dt) {
-    if (dt > 0) g_dt[g_dt_i] = dt, g_dt_i = (g_dt_i + 1) % 30, g_dt_n += g_dt_n < 30;
+    const uint64_t gen = g_fg_generated;
+    const uint32_t dg = g_gen_known ? (uint32_t)(gen - g_gen_last) : 0;
+    g_gen_last = gen, g_gen_known = true;
+    if (dt > 0) g_dt[g_dt_i] = dt, g_gen[g_dt_i] = dg, g_dt_i = (g_dt_i + 1) % 30, g_dt_n += g_dt_n < 30;
     if (!g_model.hud_memory() || (g_mem_t -= dt) > 0) return;
     g_mem_t = 0.5f;
     if (g_mem_n == 53) memmove(g_mem, g_mem + 1, 52 * sizeof *g_mem), g_mem_n--;
@@ -780,6 +789,12 @@ float hud_rate() {  // (frames a second, 0: too few frames yet)
     float t = 0;
     for (int i = 0; i < g_dt_n; i++) t += g_dt[i];
     return t > 0 ? g_dt_n / t : 0;
+}
+float hud_shown_rate() {  // (frames on screen a second, the in-between ones too; 0: too few frames yet)
+    if (g_dt_n < 10) return 0;
+    float t = 0, n = (float)g_dt_n;
+    for (int i = 0; i < g_dt_n; i++) t += g_dt[i], n += (float)g_gen[i];
+    return t > 0 ? n / t : 0;
 }
 void draw_hud(const Layout &L) {
     const bool fps = g_model.hud_fps(), mem = g_model.hud_memory();
@@ -797,6 +812,14 @@ void draw_hud(const Layout &L) {
         block(24 + L.width(27, t) + 18, 58);
         L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), t);
         y += 58 + 12;
+        if (settings_bind_get(data::B_frame_gen) != 0) {  // (only with the Frame generation option on)
+            const float s = hud_shown_rate();
+            if (s > 0) snprintf(t, sizeof t, "FG %ld FPS", lroundf(s));
+            else snprintf(t, sizeof t, "FG -- FPS");
+            block(24 + L.width(27, t) + 18, 58);
+            L.text(27, 88, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), t);
+            y += 58 + 12;
+        }
     }
     if (mem) {
         const float now = g_mem_n ? g_mem[g_mem_n - 1] : 0;
