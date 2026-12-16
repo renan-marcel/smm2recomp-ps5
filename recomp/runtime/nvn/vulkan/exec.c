@@ -21,6 +21,7 @@
 #include "../shader_ahead.h"
 #include "vk.h"
 #include "../renderer.h"
+#include "../scale_filter.h"
 #include "../../settings.h"
 #include "pipeline_catalog.h"
 
@@ -51,12 +52,14 @@ void vk_collect_dead(void);
 typedef struct {
     VkCommandBuffer main, upload;
     bool main_begun, upload_begun, ts;  // ts: GPU timestamps written (profiling)
+    bool scale_ts;  // the scaling filter's pass timed in it (SMM2_SCALE_PROF: scale_prof_take)
     uint64_t seq;
     VkDescriptorPool pools[16];
     int npools, cur_pool;
 } Sub;
 static Sub subs[SUBS];
 static int cur_sub;
+static void scale_prof_take(int slot);
 static void ss_forget(void);
 static uint64_t submit_seq;  // last submitted
 static pthread_mutex_t seq_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -233,6 +236,7 @@ static Sub *sub(void) {
                 prof_gpu += (uint64_t)((double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod);
             s->ts = false;
         }
+        if (s->scale_ts) scale_prof_take(cur_sub), s->scale_ts = false;
         for (int i = 0; i < s->npools; i++) vkResetDescriptorPool(g_vk.dev, s->pools[i], 0);
         s->cur_pool = 0;
         s->seq = submit_seq + 1;
@@ -4356,7 +4360,8 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
 // Post image `i` at w x h in format f (kept until the size changes). 0, 1: SMAA edges / weights, 2: SMAA output,
 // 3, 4: FSR EASU / RCAS; frame generation's: FG_IMAGES on; FG_OUT the external generators' output (fg_ext.h: the only
 // one written as a storage image, or blitted into: ZeroFG).
-enum { FG_GAME = 5, FG_PYR = 7, FG_MOT = 13, FG_MED = 16, FG_ROWS = 18, FG_TOTAL = 19, FG_DUMMY = 20, FG_OUT = 21, N_POST = 22 };
+enum { FG_GAME = 5, FG_PYR = 7, FG_MOT = 13, FG_MED = 16, FG_ROWS = 18, FG_TOTAL = 19, FG_DUMMY = 20, FG_OUT = 21,
+       SCALE_MID = 22, SCALE_OUT = 23, N_POST = 24 };
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
     static TexBackend img[N_POST];
     TexBackend *d = &img[i];
@@ -4445,6 +4450,72 @@ static void post_pass(VkCommandBuffer cb, const char *fs, const VkImageView *src
     vkCmdEndRendering(cb);
 }
 
+// ---- the Scaling filter's GPU time (SMM2_SCALE_PROF=1): two timestamps around its passes in a submission slot, read
+// when that slot is reused (its fence passed: no wait), percentiles logged every 600 frames
+static VkQueryPool scale_qp;
+static double scale_ms[600];
+static int scale_n;
+static const char *scale_kname = "none";
+static bool scale_prof_on(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("SMM2_SCALE_PROF") && g_vk.props.limits.timestampComputeAndGraphics;
+    return on;
+}
+static void scale_prof_mark(VkCommandBuffer cb, bool start) {
+    if (!scale_prof_on()) return;
+    if (!scale_qp) {
+        VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP,
+                                    .queryCount = SUBS * 2};
+        if (vkCreateQueryPool(g_vk.dev, &qi, NULL, &scale_qp) != VK_SUCCESS) { scale_qp = VK_NULL_HANDLE; return; }
+    }
+    if (start) vkCmdResetQueryPool(cb, scale_qp, (uint32_t)cur_sub * 2, 2);
+    vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, scale_qp, (uint32_t)cur_sub * 2 + (start ? 0 : 1));
+    if (!start) subs[cur_sub].scale_ts = true;
+}
+static void scale_prof_take(int slot) {
+    uint64_t t[2];
+    if (!scale_qp || vkGetQueryPoolResults(g_vk.dev, scale_qp, (uint32_t)slot * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS ||
+        t[1] < t[0])
+        return;
+    scale_ms[scale_n++] = (double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod / 1e6;
+    if (scale_n == 600) {
+        double p50 = scale_percentile(scale_ms, scale_n, 50), p95 = scale_percentile(scale_ms, scale_n, 95),
+               p99 = scale_percentile(scale_ms, scale_n, 99);
+        LOG("[scale] gpu p50 %.3f p95 %.3f p99 %.3f ms (n %d, kernel %s)\n", p50, p95, p99, scale_n, scale_kname);
+        scale_n = 0;
+    }
+}
+
+// The Scaling filter (Graphics tab; runtime/nvn/scale_filter.h): the separable pass from v (the game image, sw x sh) to
+// ow x oh, or v itself when the decision is none (Off, 1:1, an empty size, a reduction above 4x). Inside post_process,
+// outside the window image's rendering.
+static VkImageView scale_pass(VkCommandBuffer cb, const ScaleDecision *d, VkImageView v, uint32_t sw, uint32_t sh,
+                              uint32_t ow, uint32_t oh) {
+    if (!d->kernel) return v;
+    const VkFormat R8 = VK_FORMAT_R8G8B8A8_UNORM, F16 = VK_FORMAT_R16G16B16A16_SFLOAT;
+    float k = (float)d->kernel;
+    scale_kname = d->kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : "catmull-rom";
+    scale_prof_mark(cb, true);
+    if (d->pass_x) {
+        float r = (float)sw / ow;
+        TexBackend *dst = d->pass_y ? post_image(SCALE_MID, ow, sh, F16) : post_image(SCALE_OUT, ow, oh, R8);
+        float pc[8] = {r, 0, r > 1 ? r : 1, (float)sw, 0, k, 1, d->pass_y ? 0.0f : 1.0f};
+        VkImageView in[1] = {v};
+        post_pass(cb, "scale.frag", in, 1, dst, pc, false);
+        v = post_view(dst);
+    }
+    if (d->pass_y) {
+        float r = (float)sh / oh;
+        TexBackend *dst = post_image(SCALE_OUT, ow, oh, R8);
+        float pc[8] = {r, 0, r > 1 ? r : 1, (float)sh, 1, k, d->pass_x ? 0.0f : 1.0f, 1};
+        VkImageView in[1] = {v};
+        post_pass(cb, "scale.frag", in, 1, dst, pc, false);
+        v = post_view(dst);
+    }
+    scale_prof_mark(cb, false);
+    return v;
+}
+
 // The view the present samples: the game image, or its anti-aliased / upscaled version. ow x oh: the whole image's
 // size in the window (its crop is drawn into the viewport).
 static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, double oh_d) {
@@ -4454,7 +4525,17 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     if (ow > 16384) ow = 16384;
     if (oh > 16384) oh = 16384;
     bool fsr = g_settings.upscaler == UPSCALE_FSR1 && (ow > b->width + 1 || oh > b->height + 1);  // (an upscale only)
-    if (!smaa && !fsr) return v;
+    // the Scaling filter: requested -> effective (FSR 1 upscales first when it is on), its state logged once
+    int mode = g_settings.scaling_filter;
+    ScaleDecision sd = scale_decide(mode, b->width, b->height, ow, oh);
+    if (fsr && sd.kernel) sd = (ScaleDecision){SCALE_KERNEL_NONE, false, false, "fsr1 upscales"};
+    if (scale_state_changed(mode, &sd, b->width, b->height, ow, oh))
+        LOG("[scale] requested %s -> %s (%s) %ux%u -> %ux%u\n",
+            mode == SCALE_FILTER_CATMULL_ROM ? "catmull-rom" : mode == SCALE_FILTER_LANCZOS ? "lanczos"
+            : mode == SCALE_FILTER_AUTO ? "auto" : "off",
+            sd.kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : sd.kernel == SCALE_KERNEL_CATMULL_ROM ? "catmull-rom" : "none",
+            sd.reason, b->width, b->height, ow, oh);
+    if (!smaa && !fsr && !sd.kernel) return v;
     extern void vk_frame_suspend(void);
     extern void vk_frame_resume(void);
     vk_frame_suspend();
@@ -4471,6 +4552,7 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
         post_pass(cb, "smaa_blend.frag", bi, 2, out, m, false);
         v = post_view(out);
     }
+    v = scale_pass(cb, &sd, v, b->width, b->height, ow, oh);
     if (fsr) {
         float iw = (float)b->width, ih = (float)b->height;
         TexBackend *e = post_image(3, ow, oh, VK_FORMAT_R8G8B8A8_UNORM), *r = post_image(4, ow, oh, VK_FORMAT_R8G8B8A8_UNORM);
