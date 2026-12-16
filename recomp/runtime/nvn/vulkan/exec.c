@@ -4458,7 +4458,13 @@ static int scale_n;
 static const char *scale_kname = "none";
 static bool scale_prof_on(void) {
     static int on = -1;
-    if (on < 0) on = getenv("SMM2_SCALE_PROF") && g_vk.props.limits.timestampComputeAndGraphics;
+    if (on < 0) {
+        on = getenv("SMM2_SCALE_PROF") && g_vk.props.limits.timestampComputeAndGraphics;
+        if (getenv("SMM2_SCALE_PROF"))
+            LOG("[scale] gpu timing %s (timestamps %s, period %.2f ns)\n", on ? "on" : "off",
+                g_vk.props.limits.timestampComputeAndGraphics ? "supported" : "not supported",
+                (double)g_vk.props.limits.timestampPeriod);
+    }
     return on;
 }
 static void scale_prof_mark(VkCommandBuffer cb, bool start) {
@@ -4466,24 +4472,38 @@ static void scale_prof_mark(VkCommandBuffer cb, bool start) {
     if (!scale_qp) {
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP,
                                     .queryCount = SUBS * 2};
-        if (vkCreateQueryPool(g_vk.dev, &qi, NULL, &scale_qp) != VK_SUCCESS) { scale_qp = VK_NULL_HANDLE; return; }
+        VkResult r = vkCreateQueryPool(g_vk.dev, &qi, NULL, &scale_qp);
+        if (r != VK_SUCCESS) {
+            static bool told;
+            if (!told) told = true, LOG("[scale] gpu timing: no query pool (%d)\n", (int)r);
+            scale_qp = VK_NULL_HANDLE;
+            return;
+        }
     }
     if (start) vkCmdResetQueryPool(cb, scale_qp, (uint32_t)cur_sub * 2, 2);
     vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, scale_qp, (uint32_t)cur_sub * 2 + (start ? 0 : 1));
     if (!start) subs[cur_sub].scale_ts = true;
 }
-static void scale_prof_take(int slot) {
-    uint64_t t[2];
-    if (!scale_qp || vkGetQueryPoolResults(g_vk.dev, scale_qp, (uint32_t)slot * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS ||
-        t[1] < t[0])
-        return;
-    scale_ms[scale_n++] = (double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod / 1e6;
-    if (scale_n == 600) {
+// the percentiles of the samples so far (one kernel's: a change of kernel flushes them first)
+static void scale_prof_flush(void) {
+    if (scale_n >= 30) {
         double p50 = scale_percentile(scale_ms, scale_n, 50), p95 = scale_percentile(scale_ms, scale_n, 95),
                p99 = scale_percentile(scale_ms, scale_n, 99);
         LOG("[scale] gpu p50 %.3f p95 %.3f p99 %.3f ms (n %d, kernel %s)\n", p50, p95, p99, scale_n, scale_kname);
-        scale_n = 0;
     }
+    scale_n = 0;
+}
+static void scale_prof_take(int slot) {
+    uint64_t t[2];
+    VkResult r = scale_qp ? vkGetQueryPoolResults(g_vk.dev, scale_qp, (uint32_t)slot * 2, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT)
+                          : VK_ERROR_UNKNOWN;
+    if (r != VK_SUCCESS || t[1] < t[0]) {
+        static int told;
+        if (told++ < 3) LOG("[scale] gpu timing: no result (%d)\n", (int)r);
+        return;
+    }
+    scale_ms[scale_n++] = (double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod / 1e6;
+    if (scale_n == 600) scale_prof_flush();
 }
 
 // The Scaling filter (Graphics tab; runtime/nvn/scale_filter.h): the separable pass from v (the game image, sw x sh) to
@@ -4494,7 +4514,11 @@ static VkImageView scale_pass(VkCommandBuffer cb, const ScaleDecision *d, VkImag
     if (!d->kernel) return v;
     const VkFormat R8 = VK_FORMAT_R8G8B8A8_UNORM, F16 = VK_FORMAT_R16G16B16A16_SFLOAT;
     float k = (float)d->kernel;
-    scale_kname = d->kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : "catmull-rom";
+    const char *kn = d->kernel == SCALE_KERNEL_LANCZOS ? "lanczos" : "catmull-rom";
+    if (kn != scale_kname) {  // (the samples in flight still go to the old kernel: at most SUBS of them)
+        scale_prof_flush();
+        scale_kname = kn;
+    }
     scale_prof_mark(cb, true);
     if (d->pass_x) {
         float r = (float)sw / ow;
