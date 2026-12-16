@@ -362,8 +362,37 @@ endif
 
 all: $(EXE) $(if $(GEN_SRC),$(GAMELIB))
 
+# The external frame generators (runtime/nvn/vulkan/fg_ext.h; plan docs/superpowers/plans/2026-12-16-ps5-framegen.md):
+# on the Vulkan backend, each one that ps5/fetch_framegen.sh put in .local/deps/framegen is compiled; FidelityFX Optical
+# Flow comes from third_party. Their sources call Vulkan through volk (-include volk.h), as the renderer does.
+FGDIR     := .local/deps/framegen
+MIHAWKGEN := $(FGDIR)/PS5_MihawkGen/framegen
+ZEROFG    := $(FGDIR)/ZeroFG
+ifneq ($(filter runtime/nvn/vulkan/%,$(BACKEND_SRC)),)
+SMM2_FG_MIHAWKGEN := $(if $(wildcard $(MIHAWKGEN)/src/fg_neural.cpp),1)
+SMM2_FG_ZEROFG    := $(if $(wildcard $(ZEROFG)/src/zerofg.cc),1)
+FG_OBJ := $(if $(SMM2_FG_MIHAWKGEN),$(patsubst %,$(B)/fg/mihawkgen_%.o,fg_common fg_vulkan fg_neural fg_splat)) \
+          $(if $(SMM2_FG_ZEROFG),$(patsubst %,$(B)/fg/zerofg_%.o,zerofg df_context rc7_context hud_layer))
+FG_DEFS := $(if $(SMM2_FG_MIHAWKGEN),-DSMM2_FG_MIHAWKGEN=1) $(if $(SMM2_FG_ZEROFG),-DSMM2_FG_ZEROFG=1) -DSMM2_FG_FFX_OF=1
+FG_CXX  := $(filter-out -std=%,$(CXXFLAGS)) $(OSFLAGS) -std=c++20 -include volk.h -w
+# (-iquote: MihawkGen's framegen.h before runtime/nvn/framegen.h, which -Iruntime/nvn would find first)
+$(B)/rt/nvn/vulkan/fg_%.o: CXXFLAGS += $(FG_DEFS) -std=c++20 -iquote $(MIHAWKGEN)/include -I$(ZEROFG)/include -Ithird_party/fidelityfx-opticalflow/spv
+$(B)/rt/nvn/vulkan/fg_%.o: RTFLAGS += $(FG_DEFS)
+$(B)/rt/nvn/vulkan/fg_mako.o: RTFLAGS += $(MBEDTLS_FLAGS)  # (its SHA-256)
+$(B)/fg/mihawkgen_%.o: $(MIHAWKGEN)/src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(FG_CXX) -iquote $(MIHAWKGEN)/include -iquote $(MIHAWKGEN)/src -c $< -o $@
+$(B)/fg/zerofg_zerofg.o: $(ZEROFG)/src/zerofg.cc
+$(B)/fg/zerofg_df_context.o: $(ZEROFG)/src/df/df_context.cc
+$(B)/fg/zerofg_rc7_context.o: $(ZEROFG)/src/rc7/rc7_context.cc
+$(B)/fg/zerofg_hud_layer.o: $(ZEROFG)/src/hud/hud_layer.cc
+$(B)/fg/zerofg_%.o:
+	@mkdir -p $(dir $@)
+	$(CXX) $(FG_CXX) -I$(ZEROFG)/include -I$(ZEROFG)/src -I$(ZEROFG)/shaders/prebuilt/rc3 -c $< -o $@
+endif
+
 ifeq ($(PLATFORM),ps5)
-ps5-runtime-objects: $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(MBEDTLS_OBJ)
+ps5-runtime-objects: $(RT_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(MBEDTLS_OBJ) $(FG_OBJ)
 endif
 
 $(B)/obj/%.o: $(GEN)/%.c runtime/cpu.h
@@ -427,7 +456,7 @@ $(B)/rt/%.o: runtime/%.m $(RT_HDRS)
 	$(CC) $(RTFLAGS) -fobjc-arc -c $< -o $@
 
 # linked to a temp file, then renamed over: a copy still running keeps its (old) file
-$(EXE): $(RT_OBJ) $(MBEDTLS_OBJ) $(BACKEND_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(EXE_GAME_OBJ) $(RES_OBJ)
+$(EXE): $(RT_OBJ) $(MBEDTLS_OBJ) $(BACKEND_OBJ) $(FG_OBJ) $(UI_OBJ) $(IMGUI_OBJ) $(EXE_GAME_OBJ) $(RES_OBJ)
 	@mkdir -p $(dir $@)link
 	$(CXX) -o $(dir $@)link/$(notdir $@) $^ $(LDFLAGS)
 	mv -f $(dir $@)link/$(notdir $@) $@

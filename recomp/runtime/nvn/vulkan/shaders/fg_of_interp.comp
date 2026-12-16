@@ -1,0 +1,75 @@
+// The in-between frame from FidelityFX Optical Flow's vectors (fg_ffx_of.cpp; plan
+// docs/superpowers/plans/2026-12-16-ps5-framegen.md, task 8). One thread a pixel.
+//
+//   glslangValidator -V --target-env vulkan1.3 --vn FG_OF_INTERP_COMP_SPV -o fg_of_interp_comp_spv.h fg_of_interp.comp
+//
+// v (pixels, after vec_scale): where this frame's surface was in the last frame, minus where it is now, negated - the
+// motion from the last frame (A) to this one (B). The pixel at p of the frame at t comes from A at p - t v and goes to
+// B at p + (1 - t) v.
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D A;   // the last real frame
+layout(binding = 1) uniform sampler2D B;   // this one
+layout(binding = 2) uniform isampler2D V;  // the flow: R16G16_SINT, one vector an 8 x 8 block of B
+layout(binding = 3) uniform usampler2D S;  // the scene change output: texel 1, the history bits
+layout(binding = 4, rgba8) uniform writeonly image2D O;
+layout(binding = 5) buffer Cuts { uint cuts; };  // in-between frames that repeated B (read for the log)
+
+layout(push_constant) uniform Push {
+    float t;
+    uint w, h;
+    float vec_scale;
+} pc;
+
+const float K = 8.0;     // the confidence's falloff: exp(-|a - b|^2 K), colours in 0..1
+const float EDGE = 2.0;  // px: neighbours further than this from the pixel's own block are another motion
+
+vec2 vec_at(ivec2 b, ivec2 n) {
+    return vec2(texelFetch(V, clamp(b, ivec2(0), n - 1), 0).xy) * pc.vec_scale;
+}
+
+bool inside(vec2 q, vec2 size) {
+    return q.x >= 0.0 && q.y >= 0.0 && q.x <= size.x && q.y <= size.y;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.w) || p.y >= int(pc.h)) return;
+    vec2 size = vec2(pc.w, pc.h), at = vec2(p) + 0.5;
+    // a cut, or within the four frames after one (the SDK's IsSceneChanged): no motion to follow, this frame's picture
+    if ((texelFetch(S, ivec2(1, 0), 0).x & 0xfu) != 0u) {
+        imageStore(O, p, vec4(texture(B, at / size).rgb, 1.0));
+        if (p == ivec2(0)) atomicAdd(cuts, 1u);
+        return;
+    }
+    // the block's vector, bilinear between the four nearest blocks that move as this one does (motion edges kept)
+    ivec2 n = textureSize(V, 0);
+    vec2 fb = at / 8.0 - 0.5, f = fract(fb);
+    ivec2 b0 = ivec2(floor(fb));
+    vec2 vc = vec_at(p / 8, n), acc = vec2(0.0);
+    float wsum = 0.0;
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < 2; i++) {
+            vec2 vi = vec_at(b0 + ivec2(i, j), n);
+            float w = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+            if (length(vi - vc) < EDGE) acc += w * vi, wsum += w;
+        }
+    vec2 v = wsum > 1e-4 ? acc / wsum : vc;
+    vec2 qa = at - pc.t * v, qb = at + (1.0 - pc.t) * v;
+    bool ina = inside(qa, size), inb = inside(qb, size);
+    vec4 a = texture(A, qa / size), b = texture(B, qb / size), o;
+    if (ina && inb) {
+        // where the two agree, their mix at t; where they do not (an occlusion, a light), the nearer real frame's
+        vec3 d = a.rgb - b.rgb;
+        float c = exp(-dot(d, d) * K);
+        o = c * mix(a, b, pc.t) + (1.0 - c) * (pc.t <= 0.5 ? a : b);
+    } else if (ina) {
+        o = a;
+    } else if (inb) {
+        o = b;
+    } else {
+        o = pc.t <= 0.5 ? texture(A, at / size) : texture(B, at / size);
+    }
+    imageStore(O, p, vec4(o.rgb, 1.0));
+}

@@ -65,6 +65,11 @@ extern "C" uint64_t settings_bind_memory(void) { return g_fake_mem; }
 // the Internal resolution card's modes and sizes, faked: index i is mode 100 + i, its size the output less the mode
 extern "C" int settings_internal_mode(int index) { return 100 + index; }
 extern "C" void output_scale_size(double dw, double dh, int mode, int *w, int *h) { *w = (int)dw - mode, *h = (int)dh - mode; }
+// runtime/nvn/vulkan/device.c, faked: the generator that made the last in-between frame (-1: none yet)
+static int g_fake_active = -1;
+extern "C" int framegen_by_active(void) { return g_fake_active; }
+// runtime/nvn/framegen.c's counter of in-between frames shown, faked: the test adds one a game frame (120 on screen)
+extern "C" uint64_t g_fg_generated = 0;
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -311,11 +316,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < data::kFields[data::F_generation].count; i++)
             if (!strcmp(data::kFields[data::F_generation].options[i].id, id)) m.commit(data::F_generation, i);
     };
-    mode("to60");
+    mode("to120");
     m.focus[0] = data::F_generation, m.reveal();
-    shot(dir, "ps5_menu_1080p_1_generation_to60", 1920, 1080);
-    mode("fixed");
-    shot(dir, "ps5_menu_1080p_1_generation_fixed", 1920, 1080);
+    shot(dir, "ps5_menu_1080p_1_generation_to120", 1920, 1080);
     mode("off");
     // the slider editor (Nitidez), an eight-row list (Resolução interna)
     m.focus[0] = data::F_sharpness, m.reveal();
@@ -432,6 +435,39 @@ int main(int argc, char **argv) {
         m.focus[0] = data::F_output, m.scroll[0] = 0;
     }
 
+    // ---- frame generation (plan docs/superpowers/plans/2026-12-16-ps5-framegen.md, task 3): the generator chosen,
+    // and the one that made the frames stamped on its card when they differ
+    {
+        g_fake[data::B_frame_gen] = 1, g_fake[data::B_frame_gen_by] = 1, g_fake_active = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_fgMethod, m.reveal();
+        frame(1920, 1080);
+        CHECK(ps5_menu_choice(data::F_generation) == 1 && ps5_menu_drew("Completar até 120 FPS"), "generation: to 120 read");
+        CHECK(ps5_menu_choice(data::F_fgMethod) == 1 && ps5_menu_drew("MihawkGen"), "generator: MihawkGen read");
+        CHECK(ps5_menu_drew("Integrado"), "MihawkGen chosen, built-in made the frames: stamped");
+        shot(dir, "ps5_framegen_fallback_1080p", 1920, 1080);
+        g_fake_active = 1;
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("Integrado"), "the chosen one made them: no stamp");
+        g_fake_active = -1;
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("Integrado"), "none made yet: no stamp");
+        m.activate(data::F_fgMethod);
+        frame(1920, 1080);
+        shot(dir, "ps5_framegen_popup_1080p", 1920, 1080);
+        CHECK(ps5_menu_drew("Integrado") && ps5_menu_drew("ZeroFG") && ps5_menu_drew("FidelityFX Optical Flow") &&
+                  !ps5_menu_drew("FSR 3.1 Frame Generation"), "the generators' list (four rows in view), no FSR 3.1 FG");
+        for (int i = 0; i < 4; i++) key(ImGuiKey_GamepadDpadDown);
+        frame(1920, 1080);
+        CHECK(ps5_menu_drew("MAKO FG"), "MAKO FG, the fifth, scrolled into view");
+        m.cancel_edit();
+        g_fake[data::B_frame_gen] = 0, g_fake[data::B_frame_gen_by] = 0;
+        m.close(), m.open();
+        m.set_tab(data::T_graphics);
+        m.focus[0] = data::F_output, m.scroll[0] = 0;
+    }
+
     // ---- the pad driver's way: touchpad + Options, the pointer, a click on a card, the popup, Confirmar
     send(0);  // (the shortcut arms on a sample without either: held since the start, it does nothing)
     CHECK(send(pad::Touch | pad::Options), "touchpad + Options: the menu toggles");
@@ -482,6 +518,41 @@ int main(int argc, char **argv) {
     shot(dir, "ps5_hud_1080p", 1920, 1080);
     m.commit(data::F_locale, 1);
     shot(dir, "ps5_hud_720p_en", 1280, 720);
+    // frame generation's counter: only with the option on; the frames on screen, the game's and the in-between ones
+    CHECK(!ps5_menu_drew("FG -- FPS") && !ps5_menu_drew("FG 120 FPS"), "generation off: no FG counter");
+    g_fake[data::B_frame_gen] = 1;
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && ps5_menu_drew("FG 60 FPS"), "generation on: the FG counter, no in-between frame yet");
+    for (int i = 0; i < 70; i++) g_fg_generated++, frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && ps5_menu_drew("FG 120 FPS"), "generation on: 60 the game's, 120 on screen");
+    shot(dir, "ps5_hud_fg_720p_en", 1280, 720);
+    g_fake[data::B_frame_gen] = 0;
+    frame(1920, 1080);
+    CHECK(ps5_menu_drew("60 FPS") && !ps5_menu_drew("FG 120 FPS"), "generation off again: no FG counter");
+    // the HUD's corner (Debug > the counter's corner): the blocks (FPS, FG, memory) stacked against that corner
+    g_fake[data::B_frame_gen] = 1;
+    const char *corners[] = {"top left", "top right", "bottom left", "bottom right"};
+    for (int c = 0; c < 4; c++) {
+        g_fake[data::B_hud_corner] = c;
+        frame(1920, 1080);
+        float x[4], y[4], w[4], h[4];
+        int n = 0;
+        while (n < 4 && ps5_menu_hud_box(n, &x[n], &y[n], &w[n], &h[n])) n++;
+        CHECK(n == 3, "%s: three blocks, %d", corners[c], n);
+        if (n != 3) continue;
+        const bool right = c & 1, bottom = c & 2;
+        for (int i = 0; i < 3; i++) {
+            CHECK(right ? fabsf(x[i] + w[i] - (1920 - 64)) < 0.5f : fabsf(x[i] - 64) < 0.5f, "%s: block %d at x %.1f (w %.1f)",
+                  corners[c], i, x[i], w[i]);
+            if (i) CHECK(fabsf(y[i] - (y[i - 1] + h[i - 1] + 12)) < 0.5f, "%s: block %d under the one before", corners[c], i);
+        }
+        CHECK(bottom ? fabsf(y[2] + h[2] - (1080 - 56)) < 0.5f : fabsf(y[0] - 56) < 0.5f, "%s: the stack's %s edge at %.1f",
+              corners[c], bottom ? "bottom" : "top", bottom ? y[2] + h[2] : y[0]);
+        char name[64];
+        snprintf(name, sizeof name, "ps5_hud_corner_%d", c);
+        shot(dir, name, 1920, 1080);
+    }
+    g_fake[data::B_hud_corner] = 0, g_fake[data::B_frame_gen] = 0;
     ImGui::DestroyContext();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

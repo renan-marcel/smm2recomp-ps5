@@ -200,19 +200,14 @@
           "key": "off"
         },
         {
-          "id": "to60",
-          "key": "o.to60"
-        },
-        {
           "id": "to120",
           "key": "o.to120"
-        },
-        {
-          "id": "fixed",
-          "key": "fixed"
         }
       ],
-      "group": "motion"
+      "group": "motion",
+      "bind": "frame_gen",
+      "restart": true,
+      "help": "h.generation"
     },
     {
       "page": "graphics",
@@ -220,15 +215,15 @@
       "label": "f.fgMethod",
       "icon": "Waveform",
       "type": "choice",
-      "initial": "MihawkGen",
+      "initial": "builtin",
       "options": [
+        {
+          "id": "builtin",
+          "key": "o.builtin"
+        },
         {
           "id": "MihawkGen",
           "key": "o.MihawkGen"
-        },
-        {
-          "id": "FSR 3.1 Frame Generation (AMD FidelityFX)",
-          "key": "o.FSR 3.1 Frame Generation (AMD FidelityFX)"
         },
         {
           "id": "ZeroFG",
@@ -243,7 +238,9 @@
           "key": "o.MAKO FG"
         }
       ],
-      "when": "enabled"
+      "when": "enabled",
+      "bind": "frame_gen_by",
+      "help": "h.fgMethod"
     },
     {
       "page": "graphics",
@@ -1113,6 +1110,34 @@
         }
       ],
       "bind": "show_fps"
+    },
+    {
+      "page": "debug",
+      "id": "hudCorner",
+      "label": "f.hudCorner",
+      "icon": "Display",
+      "type": "choice",
+      "initial": "topLeft",
+      "options": [
+        {
+          "id": "topLeft",
+          "key": "o.topLeft"
+        },
+        {
+          "id": "topRight",
+          "key": "o.topRight"
+        },
+        {
+          "id": "bottomLeft",
+          "key": "o.bottomLeft"
+        },
+        {
+          "id": "bottomRight",
+          "key": "o.bottomRight"
+        }
+      ],
+      "bind": "hud_corner",
+      "help": "h.hudCorner"
     },
     {
       "page": "debug",

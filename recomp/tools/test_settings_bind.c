@@ -10,6 +10,7 @@
 #include "input_bind.h"
 #include "platform.h"
 #include "settings.h"
+#include "nvn/framegen_by.h"
 
 // ---- what settings.c needs from the rest of the runtime
 const char *const g_tunic_colours[N_TUNIC_COLOURS] = {0};
@@ -65,6 +66,35 @@ static int load_in_child(const char *path, const char *ini) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 void settings_bind_set(int bind, int v);
+// (hud_corner after a load in a child)
+static int load_corner_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        settings_load();
+        _exit(g_settings.hud_corner);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+// (frame_gen_by after a load in a child, as load_in_child)
+static int load_fgby_in_child(const char *path, const char *ini) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        FILE *f = fopen(path, "w");
+        fputs(ini, f);
+        fclose(f);
+        // (the child starts from the defaults: frame_gen_by built-in)
+        settings_load();
+        _exit(g_settings.frame_gen_by);
+    }
+    int st = 0;
+    waitpid(pid, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 
 int main(void) {
     static char path[] = "/tmp/test_settings_bind_XXXXXX";
@@ -106,6 +136,37 @@ int main(void) {
     int got = load_in_child(path, "output = 720p\nresolution = 67%\n");
     CHECK(got == RES_P67 * 4 + 0, "output = 720p (not offered) loads as 2160p, 67%% as 67%%: mode %d output %d", got / 4,
           got % 4);
+
+    // ---- the HUD's corner (bind 25): 0 top left, 1 top right, 2 bottom left, 3 bottom right; by name in the file
+    CHECK(settings_bind_get(25) == 0, "the HUD starts at the top left: %d", settings_bind_get(25));
+    settings_bind_set(25, 2);
+    CHECK(settings_bind_get(25) == 2 && g_settings.hud_corner == 2, "bottom left: %d", settings_bind_get(25));
+    CHECK(file_has(path, "hud_corner = bottom_left"), "hud_corner = bottom_left written");
+    settings_bind_set(25, 9);
+    CHECK(settings_bind_get(25) == 3 && file_has(path, "hud_corner = bottom_right"), "clamped to bottom right");
+    settings_bind_set(25, -1);
+    CHECK(settings_bind_get(25) == 0 && file_has(path, "hud_corner = top_left"), "clamped to top left");
+    CHECK(load_corner_in_child(path, "hud_corner = top_right\n") == 1, "hud_corner = top_right loads");
+    CHECK(load_corner_in_child(path, "hud_corner = lixo\n") == 0, "an unknown corner loads as top left");
+    // ---- frame generation (plan 2026-12-16-ps5-framegen, task 1): frame_gen (bind 23) and frame_gen_by (bind 24)
+    CHECK(load_fgby_in_child(path, "frame_gen_by = mako\n") == FG_BY_MAKO, "frame_gen_by = mako loads");
+    CHECK(load_fgby_in_child(path, "frame_gen_by = lixo\n") == FG_BY_BUILTIN, "an unknown generator loads as built-in");
+    CHECK(load_fgby_in_child(path, "volume = 50\n") == FG_BY_BUILTIN, "no frame_gen_by: built-in");
+    settings_bind_set(24, 3);
+    CHECK(settings_bind_get(24) == 3 && g_settings.frame_gen_by == FG_BY_FFX_OF, "generator 3: %d", settings_bind_get(24));
+    CHECK(file_has(path, "frame_gen_by = ffx_of"), "frame_gen_by = ffx_of written");
+    settings_bind_set(24, 9);
+    CHECK(settings_bind_get(24) == 4, "generator clamped to 4: %d", settings_bind_get(24));
+    settings_bind_set(24, -1);
+    CHECK(settings_bind_get(24) == 0, "generator clamped to 0: %d", settings_bind_get(24));
+    settings_bind_set(23, 1);
+    CHECK(g_settings.frame_gen == FRAMEGEN_120 && settings_bind_get(23) == 1, "frame generation on: %d", g_settings.frame_gen);
+    CHECK(file_has(path, "frame_gen = 120"), "frame_gen = 120 written");
+    settings_bind_set(23, 0);
+    CHECK(g_settings.frame_gen == FRAMEGEN_OFF && settings_bind_get(23) == 0, "frame generation off: %d", g_settings.frame_gen);
+    g_settings.frame_gen = FRAMEGEN_REPLAY;
+    CHECK(settings_bind_get(23) == 0, "replay (Metal's) reads as off in the menu: %d", settings_bind_get(23));
+    g_settings.frame_gen = FRAMEGEN_OFF;
 
     settings_bind_set(11, 1);
     CHECK(settings_bind_get(11) == 1, "mods_order: %d", settings_bind_get(11));

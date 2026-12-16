@@ -106,7 +106,8 @@ def reduce_cell(w, px, x0, size, cell):
 # enum's, and settings.h's numbering - add only at the end
 BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "skip_intro", "show_memory", "show_fps",
          "prompts", "menu_ab_swap", "mods_order", "mod_shell_jumps", "mod_pound_hop", "mod_spin_catch", "mod_oneway_ledge",
-         "mod_fire_climb", "mod_muncher", "mod_overlap_pipes", "mod_long_down", "mod_smw_goal", "output_res", "internal_res"]
+         "mod_fire_climb", "mod_muncher", "mod_overlap_pipes", "mod_long_down", "mod_smw_goal", "output_res", "internal_res",
+         "frame_gen", "frame_gen_by", "hud_corner"]
 
 
 def main():

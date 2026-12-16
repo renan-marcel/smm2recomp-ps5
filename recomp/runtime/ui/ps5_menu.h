@@ -51,6 +51,8 @@ int ps5_menu_focus(void);
 bool ps5_menu_hud_active(void);
 // For tests: the last ps5_menu_frame drew this text (whole, as one call drew it).
 bool ps5_menu_drew(const char *text);
+// the HUD's i-th block in the last frame, reference units (1920 x 1080): false past the last one (tests)
+bool ps5_menu_hud_box(int i, float *x, float *y, float *w, float *h);
 
 #ifdef __cplusplus
 }

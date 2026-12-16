@@ -125,25 +125,24 @@ int main() {
         CHECK(m->figure == 0 && !strcmp(m->catalog[0].id, "0000000000000001"), "figure: Nico");
         delete m;
     }
-    // ---- frame generation: Off hides method, multiplier and limit; to60 shows method and limit; Fixo all three;
-    // the hidden ones keep their values; a focus on a hidden field goes to the mode
+    // ---- frame generation: Off hides method, multiplier and limit; "to 120" (the PS5's one mode, plan
+    // 2026-12-16-ps5-framegen) shows method and limit, never the multiplier (no Fixo: the game is 60 -> 120); the hidden
+    // ones keep their values; a focus on a hidden field goes to the mode
     {
         Model *m = fresh();
-        const int off = option_index(data::F_generation, "off"), to60 = option_index(data::F_generation, "to60"),
-                  fixed = option_index(data::F_generation, "fixed");
-        CHECK(off >= 0 && to60 >= 0 && fixed >= 0, "generation's modes");
+        const int off = option_index(data::F_generation, "off"), to120 = option_index(data::F_generation, "to120");
+        CHECK(off == 0 && to120 == 1 && data::kFields[data::F_generation].count == 2, "generation's modes: off, to120");
+        CHECK(option_index(data::F_generation, "to60") < 0 && option_index(data::F_generation, "fixed") < 0, "no to60, no fixed");
         m->commit(data::F_generation, off);
         CHECK(!shows(*m, data::F_fgMethod) && !shows(*m, data::F_multiple) && !shows(*m, data::F_limit), "off: none");
-        m->commit(data::F_generation, to60);
-        CHECK(shows(*m, data::F_fgMethod) && !shows(*m, data::F_multiple) && shows(*m, data::F_limit), "to60: method, limit");
-        m->commit(data::F_generation, fixed);
-        CHECK(shows(*m, data::F_fgMethod) && shows(*m, data::F_multiple) && shows(*m, data::F_limit), "fixed: all three");
-        m->commit(data::F_multiple, 3);
-        m->focus[0] = data::F_multiple;
-        m->commit(data::F_generation, to60);
+        m->commit(data::F_generation, to120);
+        CHECK(shows(*m, data::F_fgMethod) && !shows(*m, data::F_multiple) && shows(*m, data::F_limit), "to120: method, limit");
+        m->commit(data::F_fgMethod, 2);
+        m->focus[0] = data::F_fgMethod;
+        m->commit(data::F_generation, off);
         CHECK(m->focus[0] == data::F_generation, "the hidden focus goes to the mode: %d", m->focus[0]);
-        m->commit(data::F_generation, fixed);
-        CHECK(m->val[data::F_multiple] == 3, "the multiplier kept while hidden: %d", m->val[data::F_multiple]);
+        m->commit(data::F_generation, to120);
+        CHECK(m->val[data::F_fgMethod] == 2, "the generator kept while hidden: %d", m->val[data::F_fgMethod]);
         delete m;
     }
     // ---- the body scrolls; the D-pad reveals the focus; each tab keeps its scroll and focus
