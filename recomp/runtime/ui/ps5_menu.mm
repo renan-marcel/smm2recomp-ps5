@@ -607,6 +607,10 @@ const char *option_text(int f, int i) {
     return i >= 0 && i < d.count ? tr(d.options[i].key) : tr(data::S_none);
 }
 
+#ifndef SMM2_PS5_VERSION
+#define SMM2_PS5_VERSION "1.0-beta01"
+#endif
+
 // the HDR output's state (bind hdr_status: runtime/nvn/hdr.h HdrReason, in its order)
 const char *hdr_status_text(int reason) {
     static const data::Str k[] = {data::S_hdr_r_off, data::S_hdr_r_active, data::S_hdr_r_noPixelFormat,
@@ -747,6 +751,10 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
 #endif
             if (L.width(36, nxbuf) > right - x0) L.wrapped(28, x0, cy, right - x0, kInk, nxbuf);
             else L.text(36, x0, cy, kInk, nxbuf, right - x0);
+            break;
+        }
+        if (f == data::F_version) {
+            L.text(36, x0, cy, kInk, SMM2_PS5_VERSION, right - x0);
             break;
         }
         int on = 0, all = 0;

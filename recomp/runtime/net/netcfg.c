@@ -456,6 +456,114 @@ static void ocw_add(uint32_t ip) {
     LOG("[net] ocw %s -> %s\n", ocw_name, a);
 }
 
+#ifdef __PROSPERO__
+// Minimal RFC 1035 UDP DNS A-record resolver (used on PS5 when libc getaddrinfo() fails due to missing /etc/resolv.conf).
+static int udp_dns_query_v4(const char *host, uint32_t server_ip, uint32_t *ips, int max_ips) {
+    uint8_t q[512];
+    static uint16_t seq = 0x4200;
+    uint16_t id = ++seq;
+    memset(q, 0, 12);
+    q[0] = (uint8_t)(id >> 8);
+    q[1] = (uint8_t)(id & 0xFF);
+    q[2] = 0x01;  // RD = 1
+    q[5] = 1;     // QDCOUNT = 1
+    size_t pos = 12;
+    const char *p = host;
+    while (*p) {
+        const char *dot = strchr(p, '.');
+        size_t len = dot ? (size_t)(dot - p) : strlen(p);
+        if (len == 0 || len > 63 || pos + 1 + len + 5 >= sizeof q) return 0;
+        q[pos++] = (uint8_t)len;
+        memcpy(q + pos, p, len);
+        pos += len;
+        p = dot ? dot + 1 : p + len;
+    }
+    q[pos++] = 0;
+    q[pos++] = 0; q[pos++] = 1;  // QTYPE = A
+    q[pos++] = 0; q[pos++] = 1;  // QCLASS = IN
+
+    hsock_t s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return 0;
+    struct timeval tv = {2, 0};
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof tv);
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof tv);
+    struct sockaddr_in sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(53);
+    sa.sin_addr.s_addr = htonl(server_ip);
+    if (sendto(s, (const char *)q, (int)pos, 0, (struct sockaddr *)&sa, sizeof sa) < 0) {
+        hsock_close(s);
+        return 0;
+    }
+    uint8_t r[512];
+    int n = (int)recvfrom(s, (char *)r, (int)sizeof r, 0, NULL, NULL);
+    hsock_close(s);
+    if (n < 12 || r[0] != q[0] || r[1] != q[1] || !(r[2] & 0x80) || (r[3] & 0x0F) != 0) return 0;
+    int qd = (r[4] << 8) | r[5], an = (r[6] << 8) | r[7];
+    int off = 12;
+    for (int i = 0; i < qd; i++) {
+        while (off < n && r[off]) {
+            if ((r[off] & 0xC0) == 0xC0) { off += 2; goto q_done; }
+            off += 1 + r[off];
+        }
+        off++;
+    q_done:
+        off += 4;
+        if (off > n) return 0;
+    }
+    int found = 0;
+    for (int i = 0; i < an && off < n && found < max_ips; i++) {
+        while (off < n && r[off]) {
+            if ((r[off] & 0xC0) == 0xC0) { off += 2; goto a_done; }
+            off += 1 + r[off];
+        }
+        off++;
+    a_done:
+        if (off + 10 > n) break;
+        uint16_t type = (uint16_t)((r[off] << 8) | r[off + 1]);
+        uint16_t cls  = (uint16_t)((r[off + 2] << 8) | r[off + 3]);
+        uint16_t rdlen = (uint16_t)((r[off + 8] << 8) | r[off + 9]);
+        off += 10;
+        if (off + rdlen > n) break;
+        if (type == 1 && cls == 1 && rdlen == 4) {
+            ips[found++] = ((uint32_t)r[off] << 24) | ((uint32_t)r[off + 1] << 16) |
+                           ((uint32_t)r[off + 2] << 8) | (uint32_t)r[off + 3];
+        }
+        off += rdlen;
+    }
+    return found;
+}
+#endif
+
+int net_dns_resolve_v4(const char *host, uint32_t *ips, int max_ips) {
+    if (!host || !*host || !ips || max_ips <= 0) return 0;
+    uint32_t literal = 0;
+    if (parse_ip(host, &literal)) { ips[0] = literal; return 1; }
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hsock_startup();
+    int found = 0;
+    int e = getaddrinfo(host, NULL, &hints, &res);
+    if (!e && res) {
+        for (struct addrinfo *a = res; a && found < max_ips; a = a->ai_next)
+            if (a->ai_family == AF_INET && a->ai_addr)
+                ips[found++] = ntohl(((struct sockaddr_in *)(void *)a->ai_addr)->sin_addr.s_addr);
+        freeaddrinfo(res);
+        if (found > 0) return found;
+    }
+#ifdef __PROSPERO__
+    static const uint32_t kDnsServers[] = {0x01010101u, 0x08080808u};  // 1.1.1.1, 8.8.8.8
+    for (size_t i = 0; i < sizeof kDnsServers / sizeof *kDnsServers; i++) {
+        found = udp_dns_query_v4(host, kDnsServers[i], ips, max_ips);
+        if (found > 0) return found;
+    }
+#endif
+    return 0;
+}
+
 // The ocw host's addresses, resolved on first use and re-resolved every OCW_TTL_S. Call with ocw_lock held.
 static void ocw_lookup_locked(void) {
     if (!ocw_name[0]) return;
@@ -470,24 +578,17 @@ static void ocw_lookup_locked(void) {
         return;
     }
     if (parse_ip(ocw_name, &ip)) { ocw_add(ip), ocw_cur = ip; return; }  // the config's domain is itself an address
-    struct addrinfo hints, *res = NULL;
-    memset(&hints, 0, sizeof hints);
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hsock_startup();
-    int e = getaddrinfo(ocw_name, NULL, &hints, &res);
-    if (e || !res) {
-        LOG("[net] ocw: cannot resolve %s (%d)\n", ocw_name, e);
+    uint32_t resolved[OCW_MAX_IPS];
+    int n = net_dns_resolve_v4(ocw_name, resolved, OCW_MAX_IPS);
+    if (n <= 0) {
+        LOG("[net] ocw: cannot resolve %s\n", ocw_name);
         return;
     }
     uint32_t first = 0;
-    for (struct addrinfo *a = res; a; a = a->ai_next)
-        if (a->ai_family == AF_INET && a->ai_addr) {
-            uint32_t v = ntohl(((struct sockaddr_in *)(void *)a->ai_addr)->sin_addr.s_addr);
-            ocw_add(v);
-            if (!first) first = v;
-        }
-    freeaddrinfo(res);
+    for (int i = 0; i < n; i++) {
+        ocw_add(resolved[i]);
+        if (!first) first = resolved[i];
+    }
     // What the game is told from now on. Without this the first address ever seen was handed out for the rest of the
     // session, so once OCW moved the game dialled a dead address and never recovered.
     if (first && first != ocw_cur) {

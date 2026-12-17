@@ -15,7 +15,13 @@
 #include <unistd.h>
 #endif
 
+#ifdef __PROSPERO__
+#define STORE_DIR  "/app0/net"
+#define STORE_FILE "/app0/net/nextendo.txt"
+#else
+#define STORE_DIR  "net"
 #define STORE_FILE "net/nextendo.txt"
+#endif
 #define MAX_ENTRIES 8
 #define VAL_MAX 2048
 
@@ -42,10 +48,10 @@ static int read_all(Entry *e) {
 static bool write_all(const Entry *e, int n) {
     const char *tmp = STORE_FILE ".tmp";
 #ifdef _WIN32
-    _mkdir("net");
+    _mkdir(STORE_DIR);
     FILE *f = fopen(tmp, "w");
 #else
-    mkdir("net", 0700);
+    mkdir(STORE_DIR, 0700);
     unlink(tmp);  // (a stale file keeps its old mode; a symlink is never followed)
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     FILE *f = fd < 0 ? NULL : fdopen(fd, "w");

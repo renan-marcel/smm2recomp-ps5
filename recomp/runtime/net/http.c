@@ -116,7 +116,29 @@ static sock_t connect_to(const char *host, const char *port, int timeout_ms, Htt
     memset(&hints, 0, sizeof hints);
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, port, &hints, &res) || !res) { fail(out, "cannot resolve %s", host); return SOCK_BAD; }
+    struct sockaddr_in fallback_sa;
+    struct addrinfo fallback_ai;
+    bool using_fallback = false;
+    if (getaddrinfo(host, port, &hints, &res) || !res) {
+        uint32_t ip = 0;
+        if (net_dns_resolve_v4(host, &ip, 1) == 1) {
+            memset(&fallback_sa, 0, sizeof fallback_sa);
+            fallback_sa.sin_family = AF_INET;
+            fallback_sa.sin_port = htons((uint16_t)atoi(port));
+            fallback_sa.sin_addr.s_addr = htonl(ip);
+            memset(&fallback_ai, 0, sizeof fallback_ai);
+            fallback_ai.ai_family = AF_INET;
+            fallback_ai.ai_socktype = SOCK_STREAM;
+            fallback_ai.ai_protocol = IPPROTO_TCP;
+            fallback_ai.ai_addr = (struct sockaddr *)&fallback_sa;
+            fallback_ai.ai_addrlen = sizeof fallback_sa;
+            res = &fallback_ai;
+            using_fallback = true;
+        } else {
+            fail(out, "cannot resolve %s", host);
+            return SOCK_BAD;
+        }
+    }
     sock_t s = SOCK_BAD;
     for (struct addrinfo *a = res; a; a = a->ai_next) {
         s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
@@ -146,7 +168,7 @@ static sock_t connect_to(const char *host, const char *port, int timeout_ms, Htt
         sock_close(s);
         s = SOCK_BAD;
     }
-    freeaddrinfo(res);
+    if (!using_fallback) freeaddrinfo(res);
     if (s == SOCK_BAD) fail(out, "cannot connect to %s:%s", host, port);
     return s;
 }

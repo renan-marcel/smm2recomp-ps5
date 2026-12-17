@@ -40,6 +40,7 @@
 #define OCW_DOMAIN_OFF 0x22cc307
 #define OCW_DOMAIN_MAX 29  // the slot's size: the domain is zero-padded to it, as the mod does
 #define OCW_TOKEN_LEN 22   // the mod rejects any other length
+#define OCW_DEFAULT_DOMAIN "server.opencourse.world"
 #define OCW_MOD_VERSION "0.2"
 #define OCW_GAME_VERSION "3.0.3"
 
@@ -79,6 +80,7 @@ static bool config_load(void) {
         return false;
     }
     const char *domain = json_str(json_get(j, "domain"), "");
+    if (!*domain) domain = OCW_DEFAULT_DOMAIN;
     const char *token = json_str(json_get(j, "token"), "");
     const char *ip = json_str(json_get(j, "ip"), "");
     bool ok = true;
@@ -471,6 +473,7 @@ static void rows_load(void) {
     if (rows_read) return;
     rows_read = true;
     config_load();  // (its complaints ignored: empty fields are fine here)
+    if (!g_ocw.domain[0]) snprintf(g_ocw.domain, sizeof g_ocw.domain, "%s", OCW_DEFAULT_DOMAIN);
     snprintf(rows_text, sizeof rows_text, "%s\n%s\n%s", g_ocw.domain, g_ocw.token, g_ocw.ip);
 }
 

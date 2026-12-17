@@ -40,6 +40,7 @@
 
 #include "../hle.h"
 #include "../ipc.h"
+#include "../kernel.h"
 #include "../net/netcfg.h"
 #include "../net/roots.h"
 #include "bsd.h"
@@ -287,9 +288,11 @@ static int op_write(SslConn *c, void *b, size_t n) { return mbedtls_ssl_write(&c
 static int run(SslConn *c, SslOp op, void *buf, size_t n, uint32_t *res) {
     *res = 0;
     for (;;) {
+        kernel_host_wait_begin();
         pthread_mutex_lock(&c->mu);
         int r = c->ready ? op(c, buf, n) : MBEDTLS_ERR_SSL_BAD_INPUT_DATA;
         pthread_mutex_unlock(&c->mu);
+        kernel_host_wait_end();
         if (r >= 0) return r;
         if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_SSL_CONN_EOF) {
             // The far end finished: a 0-byte read is how that reaches the game, as on the console. Said once per

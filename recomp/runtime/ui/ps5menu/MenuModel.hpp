@@ -413,6 +413,7 @@ struct Model {
     bool visible(int f) const {
         const data::Field &d = data::kFields[f];
         if (d.page != tab) return false;
+        if (d.preview_only && (store != nullptr || amiibo_host != nullptr)) return false;
         if (d.show_field != data::F_count) {
             const unsigned option = val[d.show_field];
             if (option >= 32 || !(d.show_mask & (uint32_t{1} << option))) return false;
