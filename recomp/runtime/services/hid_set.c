@@ -32,7 +32,35 @@ SERVICE("hid", hid) {
     case 101: OUT(uint32_t, 0) = 0x1F; resp_size(resp, 4); break;  // GetSupportedNpadStyleSet
     case 121: OUT(int64_t, 0) = 0; resp_size(resp, 8); break;      // GetNpadJoyHoldType
     case 129: OUT(int64_t, 0) = 0; resp_size(resp, 8); break;      // GetNpadHandheldActivationMode
-    case 201: case 202: case 203: case 206: case 207: case 208: case 209: break;  // vibration
+    case 201: case 202: case 203: case 208: case 209: break;  // vibration init/query
+    case 206: {  // SendVibrationValue(u32 handle, VibrationValue{f32 amp_lo, f32 freq_lo, f32 amp_hi, f32 freq_hi})
+        extern void input_vibration(int player, float amp_low, float amp_high) __attribute__((weak));
+        if (input_vibration) {
+            uint32_t h = IN(uint32_t, 0);
+            float amp_lo = 0, amp_hi = 0;
+            memcpy(&amp_lo, (const uint8_t *)req->data + 4, 4);
+            memcpy(&amp_hi, (const uint8_t *)req->data + 12, 4);
+            input_vibration((int)((h >> 8) & 0xFF), amp_lo, amp_hi);
+        }
+        break;
+    }
+    case 207: {  // SendVibrationValues(buf handles[u32], buf values[16B])
+        extern void input_vibration(int player, float amp_low, float amp_high) __attribute__((weak));
+        IpcBuf *hb = in_buf(req, 0), *vb = in_buf(req, 1);
+        if (input_vibration && hb && vb) {
+            uint64_t n = hb->size / 4;
+            if (vb->size / 16 < n) n = vb->size / 16;
+            const uint32_t *handles = (const uint32_t *)(uintptr_t)hb->addr;
+            const uint8_t *vals = (const uint8_t *)(uintptr_t)vb->addr;
+            for (uint64_t i = 0; i < n; i++) {
+                float amp_lo = 0, amp_hi = 0;
+                memcpy(&amp_lo, vals + i * 16 + 0, 4);
+                memcpy(&amp_hi, vals + i * 16 + 8, 4);
+                input_vibration((int)((handles[i] >> 8) & 0xFF), amp_lo, amp_hi);
+            }
+        }
+        break;
+    }
     case 200: memset(resp->data, 0, 0x10); OUT(uint32_t, 0) = 1; resp_size(resp, 0x10); break;
     default: break;  // Activate*/Set*: accept
     }

@@ -110,7 +110,8 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 69 && menu_ps5::data::B_online_service == 61 && menu_ps5::data::B_server_token == 68 &&
+static_assert(menu_ps5::data::B_count == 71 && menu_ps5::data::B_vibration == 69 && menu_ps5::data::B_controls_map == 70 &&
+                  menu_ps5::data::B_online_service == 61 && menu_ps5::data::B_server_token == 68 &&
                   menu_ps5::data::B_hdr_mode == 53 && menu_ps5::data::B_hdr_keep == 60 && menu_ps5::data::B_crt_scanlines_intensity == 52 && menu_ps5::data::B_crt == 32 && menu_ps5::data::B_crt_restore == 51 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
                   menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
@@ -118,6 +119,7 @@ static_assert(menu_ps5::data::B_count == 69 && menu_ps5::data::B_online_service 
                   menu_ps5::data::B_internal_res == 22,
               "settings.c's settings_bind numbering (and ps5_mods.c's) follows data::Bind");
 #if SMM2_PS5_ONLINE
+extern "C" bool menu_ab_swapped(void) { return g_settings.menu_ab_swap; }
 char g_online_note[400];
 int g_online_ui_choice = -1;
 bool g_online_first_start_checked;

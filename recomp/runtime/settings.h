@@ -70,6 +70,8 @@ typedef struct {
                        // 2, 4, 8 or 16; at the next start (runtime/nvn/vulkan/aniso.h, textures.c vk_sampler)
     bool dpad_move;      // the d-pad (and arrow keys) move Link like the stick
     bool menu_ab_swap;   // a controller's A and B trade places in the game's menus, not in play (#84): runtime/hle/input.c
+    int vibration;       // controller vibration intensity, 0..100 percent (0 = off): runtime/hle/input.c
+    int controls_map;    // 0 = Standard (Switch layout), 1 = Alternate (swapped face buttons A<->B, X<->Y): runtime/hle/input.c
     int output_res;      // the PS5's output (VideoOut buffer) size: 0 3840x2160, 1 2560x1440, 2 1920x1080 (at the next
                          // start: runtime/platform/ps5/sdl_video.c); other platforms keep it and ignore it
     int mods_order;      // the PS5 menu's installed-mods list: 0 its priority order, 1 alphabetical (shown only)
@@ -138,7 +140,8 @@ int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 me
                                   //  31 scaling_filter: 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off (menu order);
                                   //  32..52 CRT profile, adjustments and restore (nvn/crt_params.h);
                                   //  53..60 HDR: mode, nits, restore, calibration, status, confirmation (nvn/hdr.h);
-                                  //  61..68 Online: service, OCW (domain/ip/token), Nextendo (sign in/out), own server (address/token))
+                                  //  61..68 Online: service, OCW (domain/ip/token), Nextendo (sign in/out), own server (address/token);
+                                  //  69 vibration (0..100), 70 controls_map (0 Standard, 1 Alternate))
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);
 // HDR10 (runtime/nvn/hdr.h; the renderer's side, nvn/vulkan/device.c): the mode the output follows now (a change from

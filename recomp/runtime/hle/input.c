@@ -1070,6 +1070,11 @@ static void fill_state(Cpu *c, uint8_t *s, uint32_t id, bool single) {
         was = sw;
         if (sw) pb = (pb & ~3ull) | (pb >> BTN_A & 1) << BTN_B | (pb >> BTN_B & 1) << BTN_A;
     }
+    if (g_settings.controls_map == 1 && !menu) {  // Alternate preset: swap A<->B and X<->Y
+        uint64_t a = (pb >> BTN_A) & 1, b0 = (pb >> BTN_B) & 1;
+        uint64_t x = (pb >> BTN_X) & 1, y = (pb >> BTN_Y) & 1;
+        pb = (pb & ~0xFull) | (a << BTN_B) | (b0 << BTN_A) | (x << BTN_Y) | (y << BTN_X);
+    }
     uint64_t b = menu ? script_buttons : ((key_buttons | pb | touch_b) & game_input_mask()) | script_buttons;
     {   // injected Plus: held for ~10 presented frames (the game polls several times per frame)
         extern uint64_t renderer_present_count(void);
@@ -1219,7 +1224,31 @@ HLE_FUNC("_ZN2nn3hid27BindNpadStyleSetUpdateEventERKjPNS_2os15SystemEventTypeENS
     LOG("[input] style set update event bound\n");
 }
 
-// Vibration devices: accepted but inert (the SDK's vibration node graph stays recompiled).
+// Vibration: forward nn::hid SendVibrationValue(s) to SDL_RumbleGamepad (on PS5: scePadSetVibration), scaled by
+// g_settings.vibration (0..100%).
+void input_vibration(int player, float amp_low, float amp_high) {
+    SDL_Gamepad *g = player == 0 ? pad : (player >= 1 && player <= EXTRA_PADS ? extra_pad[player - 1] : NULL);
+    if (!g) return;
+    int pct = g_settings.vibration;
+    if (pct <= 0) { SDL_RumbleGamepad(g, 0, 0, 0); return; }
+    if (pct > 100) pct = 100;
+    float scale = pct / 100.0f;
+    if (amp_low < 0.0f) amp_low = 0.0f; else if (amp_low > 1.0f) amp_low = 1.0f;
+    if (amp_high < 0.0f) amp_high = 0.0f; else if (amp_high > 1.0f) amp_high = 1.0f;
+    uint16_t lo = (uint16_t)(amp_low * scale * 65535.0f);
+    uint16_t hi = (uint16_t)(amp_high * scale * 65535.0f);
+    SDL_RumbleGamepad(g, lo, hi, (lo || hi) ? 250 : 0);
+}
+
+void input_vibration_pulse(int percent) {
+    if (!pad) return;
+    if (percent <= 0) { SDL_RumbleGamepad(pad, 0, 0, 0); return; }
+    if (percent > 100) percent = 100;
+    uint16_t amp = (uint16_t)((percent / 100.0f) * 65535.0f);
+    SDL_RumbleGamepad(pad, amp, (uint16_t)(amp / 2), 120);
+}
+
+// Vibration devices: accepted and forwarded via hid IPC 206/207 -> input_vibration.
 HLE_FUNC("_ZN2nn3hid25InitializeVibrationDeviceERKNS0_21VibrationDeviceHandleE", hid_init_vibration) { (void)c; }
 HLE_FUNC("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", hid_vibration_handles) {
     uint32_t *out = (uint32_t *)(uintptr_t)c->x[0];
