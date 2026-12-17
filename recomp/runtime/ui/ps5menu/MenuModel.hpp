@@ -140,6 +140,33 @@ struct CalGeo {
     Rect cancel() const { return {x + w - 400, y + 200, 340, 70}; }
 };
 inline CalGeo cal_geo(const Geo &g) { return {(g.W - 1400) * 0.5f, g.H - 370, 1400, 334}; }
+// the on-screen keyboard (Edit::Text): 4 x 10 keys + 5 action buttons
+struct TextGeo {
+    float x, y, w, h;
+    Rect input() const { return {x + 40, y + 96, w - 80, 74}; }
+    Rect key(int r, int c) const {
+        const float pad = 40, gap = 10;
+        const float kw = (w - pad * 2 - gap * 9) / 10.f, kh = 72;
+        return {x + pad + c * (kw + gap), y + 194 + r * (kh + 10), kw, kh};
+    }
+    Rect action_btn(int c) const {
+        const float pad = 40, gap = 14;
+        const float bw = (w - pad * 2 - gap * 4) / 5.f, bh = 70;
+        return {x + pad + c * (bw + gap), y + 194 + 4 * 82 + 8, bw, bh};
+    }
+};
+inline TextGeo text_geo(const Geo &g) {
+    const float w = g.W - 40 < 1120 ? g.W - 40 : 1120, h = 626;
+    return {(g.W - w) * 0.5f, (g.H - h) * 0.5f, w, h};
+}
+inline const char *osk_row_chars(int page, int row) {
+    static const char *const kPages[3][4] = {
+        {"1234567890", "qwertyuiop", "asdfghjkl.", "zxcvbnm-_/"},
+        {"1234567890", "QWERTYUIOP", "ASDFGHJKL:", "ZXCVBNM-_/"},
+        {":/.-_?&=@#", "!$%^*()+~'", "[]{}<>,;\\\"", "1234567890"},
+    };
+    return kPages[page < 0 || page > 2 ? 0 : page][row < 0 || row > 3 ? 0 : row];
+}
 static_assert(data::F_hdr_paper_white_nits == data::F_hdr_peak_nits + 1 && data::F_hdr_ui_white_nits == data::F_hdr_peak_nits + 2,
               "the calibration's three adjustments follow each other");
 constexpr int kHdrActive = 1;  // runtime/nvn/hdr.h HDR_R_ACTIVE (bind hdr_status's value with HDR10 on; 0 is off)
@@ -240,7 +267,7 @@ struct Model {
     // ---- the editors: the choice popup (Prompt 02) and the slider's
     // (Mods: the installed list, on popup's cursor and rows; Keep: the HDR output's 15 s confirmation; Calibrate: the
     // HDR patterns with the three adjustments)
-    enum class Edit : uint8_t { None, Choice, Slider, Mods, Keep, Calibrate };
+    enum class Edit : uint8_t { None, Choice, Slider, Mods, Keep, Calibrate, Text };
     Edit edit = Edit::None;
     int edit_f = -1;
     ChoiceState popup;
@@ -248,9 +275,19 @@ struct Model {
     int slider = 0;               // the slider's copy
     int hdr_status = 0;           // the store's hdr_status (kHdrActive: HDR10 on); its keep countdown (0: none)
     int hdr_keep_s = 0;
+    bool nextendo_signed_in = false;  // updated by ps5_menu.mm while open (locks Sign in / Sign out)
     int cal_sel = 0;              // the calibration's adjustment: 0 peak, 1 paper white, 2 UI white
     int hold_dir = 0;
     float hold_t = 0;
+    // the on-screen keyboard's state (Edit::Text)
+    char text_buf[256] = {};
+    int text_max = 128;
+    int text_page = 0;            // 0 abc, 1 ABC, 2 #$%
+    int text_row = 1, text_col = 0;
+    bool text_secret = false;
+    int text_load_req = -1;       // field id to prefill text_buf from (consumed by ps5_menu.mm)
+    bool text_committed = false;  // set on Confirm (consumed by ps5_menu.mm)
+    int text_commit_f = -1;
 
     // ---- the pointer (Prompt 03)
     float px = 960, py = 540;
@@ -360,6 +397,8 @@ struct Model {
         if (f == data::F_hdr_peak_nits || f == data::F_hdr_paper_white_nits || f == data::F_hdr_ui_white_nits ||
             f == data::F_hdr_calibrate)
             return hdr_status != kHdrActive;
+        if (f == data::F_nextendoSignIn) return nextendo_signed_in;
+        if (f == data::F_nextendoSignOut) return !nextendo_signed_in;
         return false;
     }
     // a target at all (the meter and the read-only text are not buttons)
@@ -491,6 +530,15 @@ struct Model {
             fn(Target{int(Kind::Cancel) * 1000, Kind::Cancel, 0, s.cancel()});
             return;
         }
+        if (edit == Edit::Text) {
+            TextGeo tg = text_geo(g);
+            for (int r = 0; r < 4; r++)
+                for (int c = 0; c < 10; c++)
+                    fn(Target{int(Kind::Row) * 1000 + r * 10 + c, Kind::Row, r * 10 + c, tg.key(r, c)});
+            for (int c = 0; c < 5; c++)
+                fn(Target{int(Kind::Row) * 1000 + 40 + c, Kind::Row, 40 + c, tg.action_btn(c)});
+            return;
+        }
         fn(Target{int(Kind::PrevTab) * 1000, Kind::PrevTab, 0, g.keyL1});
         fn(Target{int(Kind::NextTab) * 1000, Kind::NextTab, 0, g.keyR1});
         for (int i = 0; i < data::T_count; i++)
@@ -521,7 +569,8 @@ struct Model {
         if (!store) return;
         for (int f = 0; f < data::F_count; f++) {
             const data::Field &d = data::kFields[f];
-            if (d.bind == data::B_none || d.type == data::Type::Action || d.type == data::Type::Read) continue;
+            if (d.bind == data::B_none || d.type == data::Type::Action || d.type == data::Type::Read ||
+                d.type == data::Type::Text || d.type == data::Type::Secret) continue;
             int v = store->load(d.bind), lo = 0, hi = d.count - 1;
             if (d.type == data::Type::Slider) lo = d.min, hi = d.max;
             val[f] = (int16_t)(v < lo ? lo : v > hi ? hi : v);
@@ -626,6 +675,14 @@ struct Model {
         switch (d.type) {
         case data::Type::Toggle: commit(f, 1 - val[f]); break;
         case data::Type::Action: action(f); break;
+        case data::Type::Text: case data::Type::Secret:
+            edit = Edit::Text, edit_f = f;
+            text_secret = (d.type == data::Type::Secret);
+            text_page = 0, text_row = 1, text_col = 0;
+            text_buf[0] = 0, text_max = 128;
+            text_load_req = f, text_committed = false, text_commit_f = -1;
+            gen++;
+            break;
         case data::Type::ModList:
             mods_n = mods ? mods_shown(mods_rows, 64) : 0;
             if (mods_n > 0 && popup.open(f, 0, mods_n)) edit = Edit::Mods, edit_f = f, gen++, popup_moved = row_picked = false;
@@ -668,9 +725,34 @@ struct Model {
             if (store) store->save(data::B_hdr_keep, 1);
         } else if (edit == Edit::Calibrate) {
             if (store) store->save(data::B_hdr_calibrate, 2);
+        } else if (edit == Edit::Text) {
+            text_commit_f = edit_f;
+            text_committed = true;
         }
         end_edit();
         if (store) sync();
+    }
+    void text_append(const char *s) {
+        int len = (int)strlen(text_buf);
+        const int lim = text_max > 0 && text_max < (int)sizeof text_buf - 1 ? text_max : (int)sizeof text_buf - 1;
+        for (; *s && len < lim; s++) text_buf[len++] = *s;
+        text_buf[len] = 0;
+    }
+    void text_backspace() {
+        int len = (int)strlen(text_buf);
+        if (len > 0) text_buf[len - 1] = 0;
+    }
+    void text_press(int r, int c) {
+        if (r >= 0 && r < 4 && c >= 0 && c < 10) {
+            char ch[2] = {osk_row_chars(text_page, r)[c], 0};
+            text_append(ch);
+        } else if (r == 4) {
+            if (c == 0) text_page = (text_page + 1) % 3;
+            else if (c == 1) text_append(text_buf[0] == 0 ? "http://" : " ");
+            else if (c == 2) text_backspace();
+            else if (c == 3) cancel_edit();
+            else if (c == 4) confirm_edit();
+        }
     }
     // ---- the installed mods' list: the rows in the order shown (Ordem: 0 priority, 1 alphabetical, a stable sort by
     // name, case aside); a toggle or a move acts on the folder under the cursor at once
@@ -810,12 +892,18 @@ struct Model {
             press = Press();
             mods_move((down & pad::Square) ? -1 : 1);
         }
+        if (edit == Edit::Text) {
+            if (down & pad::Square) { press = Press(); text_backspace(); return; }
+            if (down & pad::Triangle) { press = Press(); text_page = (text_page + 1) % 3; return; }
+            if (down & pad::Options) { press = Press(); confirm_edit(); return; }
+        }
         if (down & pad::Dpad) {
             press = Press();
             dpad(down);
         } else if (down & (pad::L1 | pad::R1)) {
             press = Press();
-            if (!editing() && ((b & pad::L1) != 0) != ((b & pad::R1) != 0)) set_tab(tab + ((down & pad::L1) ? -1 : 1));
+            if (edit == Edit::Text) text_page = (text_page + ((down & pad::L1) ? 2 : 1)) % 3;
+            else if (!editing() && ((b & pad::L1) != 0) != ((b & pad::R1) != 0)) set_tab(tab + ((down & pad::L1) ? -1 : 1));
         }
         if (press.on && (up & press.button)) release();  // (the click acts on its release; a drag ends)
         const uint32_t clicked = down & (pad::Touch | pad::R3 | (pointer ? pad::Cross : 0));
@@ -830,6 +918,7 @@ struct Model {
             }
         } else if ((down & pad::Cross) && !pointer) {
             if (edit == Edit::Mods) mods_toggle();  // (the list stays: one folder after another)
+            else if (edit == Edit::Text) text_press(text_row, text_col);
             else if (editing()) confirm_edit();  // (the focus leads: cross confirms on its press)
             else activate(focus[tab]);
         }
@@ -949,6 +1038,7 @@ struct Model {
         case Kind::Item: focus[tab] = t.index; activate(t.index); break;
         case Kind::Row:
             if (edit == Edit::Calibrate) { cal_sel = t.index; break; }
+            if (edit == Edit::Text) { text_row = t.index / 10; text_col = t.index % 10; text_press(text_row, text_col); break; }
             popup.cursor = t.index, row_picked = true;  // (the pending choice: Confirmar applies it)
             if (edit == Edit::Mods) mods_toggle();      // (the list: a click flips the folder)
             break;
@@ -987,6 +1077,15 @@ struct Model {
             return;
         }
         if (edit == Edit::Keep) return;  // (Manter / Reverter: cross, circle, or the pointer)
+        if (edit == Edit::Text) {
+            if (down & pad::Up) text_row = (text_row + 4) % 5;
+            else if (down & pad::Down) text_row = (text_row + 1) % 5;
+            const int cols = text_row == 4 ? 5 : 10;
+            if (text_col >= cols) text_col = cols - 1;
+            if (down & pad::Left) text_col = (text_col + cols - 1) % cols;
+            else if (down & pad::Right) text_col = (text_col + 1) % cols;
+            return;
+        }
         if (edit == Edit::Calibrate) {
             if (down & pad::Up) cal_sel = (cal_sel + 2) % 3;
             else if (down & pad::Down) cal_sel = (cal_sel + 1) % 3;

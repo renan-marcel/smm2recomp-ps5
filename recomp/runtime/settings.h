@@ -131,7 +131,8 @@ int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 me
                                   //  30 anisotropy: 0 off, 1 2x, 2 4x, 3 8x, 4 16x;
                                   //  31 scaling_filter: 0 Catmull-Rom, 1 Lanczos, 2 Auto, 3 Off (menu order);
                                   //  32..52 CRT profile, adjustments and restore (nvn/crt_params.h);
-                                  //  53..60 HDR: mode, nits, restore, calibration, status, confirmation (nvn/hdr.h))
+                                  //  53..60 HDR: mode, nits, restore, calibration, status, confirmation (nvn/hdr.h);
+                                  //  61..68 Online: service, OCW (domain/ip/token), Nextendo (sign in/out), own server (address/token))
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);
 // HDR10 (runtime/nvn/hdr.h; the renderer's side, nvn/vulkan/device.c): the mode the output follows now (a change from

@@ -417,9 +417,9 @@ int main(int argc, char **argv) {
 
     // the rule alone
     const int n = ps5_menu_section_count();
-    CHECK(n == 7, "seven sections, not %d", n);
-    CHECK(ps5_menu_step(0, true, false, true, false) == 6, "L1 from Gráficos: Depuração");
-    CHECK(ps5_menu_step(6, false, true, false, true) == 0, "R1 from Depuração: Gráficos");
+    CHECK(n == 8, "eight sections, not %d", n);
+    CHECK(ps5_menu_step(0, true, false, true, false) == 7, "L1 from Gráficos: Depuração");
+    CHECK(ps5_menu_step(7, false, true, false, true) == 0, "R1 from Depuração: Gráficos");
     CHECK(ps5_menu_step(3, true, true, true, false) == 3, "L1 with R1 held: no step");
     CHECK(ps5_menu_step(3, true, true, true, true) == 3, "both pressed together: no step");
     CHECK(ps5_menu_step(3, false, false, false, false) == 3, "nothing pressed: no step");
@@ -445,10 +445,10 @@ int main(int argc, char **argv) {
     frame(1920, 1080, true, false);
     frame(1920, 1080, false, false);
     CHECK(ps5_menu_section() == 0, "one L1 press: Gráficos, at %d", ps5_menu_section());
-    for (int i = 0; i < 7; i++) { frame(1920, 1080, false, true); frame(1920, 1080, false, false); }
-    CHECK(ps5_menu_section() == 0, "seven R1 presses come back to Gráficos, at %d", ps5_menu_section());
-    for (int i = 0; i < 7; i++) { frame(1920, 1080, true, false); frame(1920, 1080, false, false); }
-    CHECK(ps5_menu_section() == 0, "seven L1 presses come back to Gráficos, at %d", ps5_menu_section());
+    for (int i = 0; i < 8; i++) { frame(1920, 1080, false, true); frame(1920, 1080, false, false); }
+    CHECK(ps5_menu_section() == 0, "eight R1 presses come back to Gráficos, at %d", ps5_menu_section());
+    for (int i = 0; i < 8; i++) { frame(1920, 1080, true, false); frame(1920, 1080, false, false); }
+    CHECK(ps5_menu_section() == 0, "eight L1 presses come back to Gráficos, at %d", ps5_menu_section());
     for (int i = 0; i < 120; i++) frame(1920, 1080, false, true);  // (two seconds held)
     frame(1920, 1080, false, false);
     CHECK(ps5_menu_section() == 1, "R1 held: one step, at %d", ps5_menu_section());
@@ -516,7 +516,7 @@ int main(int argc, char **argv) {
         m.focus[data::T_graphics] = selected;
         m.reveal();
     }
-    const char *names[] = {"graficos", "audio", "jogo", "controles", "amiibo", "mods", "depuracao"};
+    const char *names[] = {"graficos", "audio", "jogo", "controles", "amiibo", "mods", "online", "depuracao"};
     for (int i = 0; i < n; i++) {
         char name[64];
         snprintf(name, sizeof name, "ps5_menu_1080p_%d_%s", i + 1, names[i]);
