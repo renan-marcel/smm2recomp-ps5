@@ -176,11 +176,14 @@ with tempfile.TemporaryDirectory() as tmp:
                                                      "f.installed", "priority", "alpha"]:
             check(strings.get(k), "%s: %s" % (lang, k))
 
-    check(len(names) == 62 and names[51:53] == ["B_crt_restore", "B_crt_scanlines_intensity"],
+    check(len(names) == 70 and names[51:53] == ["B_crt_restore", "B_crt_scanlines_intensity"],
           "Restore keeps bind 51 and the Scanlines adjustment uses bind 52")
-    check(names[53:] == ["B_hdr_mode", "B_hdr_peak_nits", "B_hdr_paper_white_nits", "B_hdr_ui_white_nits", "B_hdr_restore",
-                         "B_hdr_calibrate", "B_hdr_status", "B_hdr_keep", "B_count"],
+    check(names[53:61] == ["B_hdr_mode", "B_hdr_peak_nits", "B_hdr_paper_white_nits", "B_hdr_ui_white_nits", "B_hdr_restore",
+                           "B_hdr_calibrate", "B_hdr_status", "B_hdr_keep"],
           "the HDR binds are 53..60 (runtime/nvn/hdr.h HDR_BIND_*)")
+    check(names[61:] == ["B_online_service", "B_ocw_domain", "B_ocw_ip", "B_ocw_token",
+                         "B_nextendo_sign_in", "B_nextendo_sign_out", "B_server_address", "B_server_token", "B_count"],
+          "the Online binds are 61..68")
     check('F_crt, 1u, 3, "", B_crt_lottes_warpX' in field_line(text, "crt_lottes_warpX"),
           "Lottes-only slider has three decimal places")
     check('F_crt, 8u, 0, "%", B_crt_scanlines_intensity' in field_line(text, "crt_scanlines_intensity"),

@@ -22,9 +22,9 @@ CELL = 448  # (the art shows at 249 units: sharp at 1080p, a little soft at 2160
 SPRITES = {"Display", "Upscale", "Frames", "Hdr", "Volume", "Microphone", "Waveform", "Language", "Text",
            "Controller", "Vibration", "Tag", "Mods", "List", "Chart"}
 TYPES = {"choice": "Choice", "toggle": "Toggle", "slider": "Slider", "meter": "Meter", "action": "Action",
-         "read": "Read", "future": "Future", "dynamic": "Dynamic", "modlist": "ModList"}
+         "read": "Read", "future": "Future", "dynamic": "Dynamic", "modlist": "ModList", "text": "Text"}
 # fields drawn across both columns (the reference's #i-generation, #i-mic)
-FULL = {"generation", "mic"}
+FULL = {"generation", "mic", "onlineService", "onlineStatus"}
 
 
 def c_str(s):
@@ -118,7 +118,9 @@ BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "s
          "crt_zfast_BRIGHTBOOST", "crt_zfast_MASK_DARK", "crt_zfast_MASK_FADE",
          "crt_restore", "crt_scanlines_intensity",
          "hdr_mode", "hdr_peak_nits", "hdr_paper_white_nits", "hdr_ui_white_nits", "hdr_restore", "hdr_calibrate",
-         "hdr_status", "hdr_keep"]
+         "hdr_status", "hdr_keep",
+         "online_service", "ocw_domain", "ocw_ip", "ocw_token",
+         "nextendo_sign_in", "nextendo_sign_out", "server_address", "server_token"]
 
 
 def main():
@@ -162,7 +164,7 @@ def main():
     L.append("inline constexpr const char *kStringKeys[S_count] = {" + ", ".join(c_str(k) for k in keys) + "};\n")
     L.append("enum Tab : uint8_t { " + ", ".join("T_" + t for t in tabs) + ", T_count };")
     L.append("inline constexpr Str kTabNames[T_count] = {" + ", ".join(names[t] for t in tabs) + "};\n")
-    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic, ModList };")
+    L.append("enum class Type : uint8_t { Choice, Toggle, Slider, Meter, Action, Read, Future, Dynamic, ModList, Text, Secret };")
     L.append("enum class When : uint8_t { Always, Enabled, Fixed };  // (frame generation: on / fixed)")
     L.append("struct Option { const char *id; Str key; const char *badge; };")
     L.append("// the runtime setting a field reads and writes (B_none: a preview field, simulated)")
@@ -208,8 +210,9 @@ def main():
         decimals, unit = f.get("decimals", 0), f.get("unit", "%")
         if not isinstance(decimals, int) or not 0 <= decimals <= 3 or not isinstance(unit, str):
             sys.exit("%s: invalid slider decimals or unit" % f["id"])
+        ftype = "Secret" if (f["type"] == "text" and f.get("secret")) else TYPES[f["type"]]
         L.append("    {%s, T_%s, %s, Id::%s, Type::%s, %s, %d, %d, %s, %s, %s, %s, %s, %d, %d, %d, %s, %du, %d, %s, %s, %d, %s}," % (
-            c_str(f["id"]), f["page"], names[f["label"]], icon, TYPES[f["type"]],
+            c_str(f["id"]), f["page"], names[f["label"]], icon, ftype,
             ("kOpt_" + fid) if f["options"] else "nullptr", len(f["options"]), init, when,
             names[f["group"]] if f.get("group") else "S_nil", names[f["help"]] if f.get("help") else "S_nil",
             "true" if f["id"] in FULL else "false", "true" if f.get("previewOnly") else "false",

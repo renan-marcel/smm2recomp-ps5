@@ -91,7 +91,9 @@ void game_mod_bind_set(int bind, int value) {
     mb->changed();  // (applies the list's values and writes the mod's keys)
 }
 
-// ---- what the linked mods take from settings.c on the desktop
+// ---- the host test's stand-ins for what settings.c, quick_retry.c, bridge.c, endless.c and supply.c give (the title
+// links the whole mod layer since Online, plan docs/superpowers/specs/2026-12-16-ps5-online-design.md phase 2)
+#ifdef SMM2_PS5_MODS_TEST
 void mod_ini_set(const char *key, const char *val) {  // replace or add one key=value line
     const char *path = getenv("RECOMP_MOD_INI") ? getenv("RECOMP_MOD_INI") : PS5_MOD_INI;
     static char lines[64][512];
@@ -119,16 +121,7 @@ bool bridge_endless_course(void) { return false; }  // (lanky.c, costume.c: no E
 void endless_miss_demo(void) {}           // (costume.c: no Endless here)
 int mod_challenge(void) { return 0; }     // (romfs_overlay.c: no 100 Mario / Challenge Modes)
 bool mod_hundred_offered(void) { return false; }  // (its stamp line: "hundred offered:0", as the PC made it)
+#endif
 
-// ---- what the game draws over its frame (runtime/game_hooks.c, drawn by runtime/ui/ps5_menu.mm once a frame): the
-// SMW goal wipe's circle, else the SMM1 title letters' animations, or none (smm1/flow.c's order on the desktop, minus
-// the 100 Mario flow)
-void smw_goal_poll(void);
-const uint8_t *smw_goal_image(int *w, int *h, int *full, uint64_t *seq);
-const uint8_t *title_letters_image(int *w, int *h, int *full, uint64_t *seq);
-const uint8_t *game_overlay_image(int *w, int *h, int *full, uint64_t *seq) {
-    smw_goal_poll();
-    const uint8_t *img = smw_goal_image(w, h, full, seq);
-    return img ? img : title_letters_image(w, h, full, seq);
-}
+// (what the game draws over its frame: smm1/flow.c's game_overlay_image, linked, with the 100 Mario flow)
 #endif

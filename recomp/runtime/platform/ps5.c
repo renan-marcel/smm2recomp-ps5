@@ -232,6 +232,9 @@ void plat_init(void)
         data = root;
     }
     ps5_startup_trace("[smm2] plat_init: data root selected\n");
+    // the data root is the working directory, as the desktop's data folder is: the network's and the mods' files are
+    // named relative to it (runtime/net/secure_store.c net/nextendo.txt, games/smm2/mods/ocw.c ocw-config.json)
+    if (chdir(data) != 0) ps5_startup_trace("[smm2] plat_init: chdir to the data root failed\n");
     char logs[300];
     snprintf(logs, sizeof logs, "%s/logs", data);
     int mkdir_result = mkdir(logs, 0777);
@@ -340,4 +343,173 @@ size_t wcslcat(wchar_t *dst, const wchar_t *src, size_t size)
         dst[current + copy] = L'\0';
     }
     return current + source;
+}
+
+// ---- PS5 system keyboard (libSceImeDialog) and web browser (libSceSystemService) ----
+#define PS5_SYSMODULE_IME_DIALOG 0x0096u
+#define PS5_IME_TYPE_DEFAULT     0u
+#define PS5_IME_TYPE_BASIC_LATIN 1u
+#define PS5_IME_OPTION_PASSWORD             0x0002u
+#define PS5_IME_OPTION_NO_AUTO_CAP          0x0004u
+#define PS5_IME_OPTION_NO_AUTO_COMPLETION   0x0008u
+#define PS5_IME_STATUS_NONE     0
+#define PS5_IME_STATUS_RUNNING  1
+#define PS5_IME_STATUS_FINISHED 2
+#define PS5_IME_END_OK          0
+
+typedef struct {
+    int32_t  userId;
+    uint32_t type;
+    uint64_t supportedLanguages;
+    uint32_t enterLabel;
+    uint32_t inputMethod;
+    void    *filter;
+    uint32_t option;
+    uint32_t maxTextLength;
+    uint16_t *inputTextBuffer;
+    float    posx;
+    float    posy;
+    uint32_t horizontalAlignment;
+    uint32_t verticalAlignment;
+    const uint16_t *placeholder;
+    const uint16_t *title;
+    int8_t   reserved[16];
+} Ps5ImeDialogParam;
+
+typedef struct {
+    int32_t endstatus;
+    int8_t  reserved[12];
+} Ps5ImeDialogResult;
+
+extern int sceSysmoduleLoadModule(uint16_t id);
+extern int sceUserServiceGetInitialUser(int32_t *userId);
+extern int sceImeDialogInit(const Ps5ImeDialogParam *param, const void *extendedParam);
+extern int sceImeDialogGetStatus(void);
+extern int sceImeDialogGetResult(Ps5ImeDialogResult *result);
+extern int sceImeDialogTerm(void);
+extern int sceSystemServiceLaunchWebBrowser(const char *uri, const void *param);
+
+static size_t ps5_utf8_to_utf16(const char *src, uint16_t *dst, size_t cap)
+{
+    if (!dst || cap == 0) return 0;
+    size_t k = 0;
+    const unsigned char *s = (const unsigned char *)(src ? src : "");
+    while (*s && k + 1 < cap) {
+        uint32_t ch = *s++;
+        int more = ch >= 0xf0 ? 3 : ch >= 0xe0 ? 2 : ch >= 0xc0 ? 1 : 0;
+        if (more) ch &= 0x3fu >> more;
+        for (; more && (*s & 0xc0) == 0x80; more--) ch = (ch << 6) | (*s++ & 0x3fu);
+        if (ch >= 0x10000) {
+            if (k + 2 >= cap) break;
+            ch -= 0x10000;
+            dst[k++] = (uint16_t)(0xd800 | (ch >> 10));
+            dst[k++] = (uint16_t)(0xdc00 | (ch & 0x3ff));
+        } else {
+            dst[k++] = (uint16_t)ch;
+        }
+    }
+    dst[k] = 0;
+    return k;
+}
+
+static void ps5_utf16_to_utf8(const uint16_t *src, char *dst, size_t cap)
+{
+    if (!dst || cap == 0) return;
+    size_t o = 0;
+    for (size_t i = 0; src && src[i] && o + 5 < cap; i++) {
+        uint32_t ch = src[i];
+        if (ch >= 0xd800 && ch < 0xdc00 && src[i + 1] >= 0xdc00 && src[i + 1] < 0xe000) {
+            ch = 0x10000 + ((ch - 0xd800) << 10) + (src[i + 1] - 0xdc00);
+            i++;
+        }
+        if (ch < 0x80) dst[o++] = (char)ch;
+        else if (ch < 0x800) { dst[o++] = (char)(0xc0 | (ch >> 6)); dst[o++] = (char)(0x80 | (ch & 0x3f)); }
+        else if (ch < 0x10000) {
+            dst[o++] = (char)(0xe0 | (ch >> 12)); dst[o++] = (char)(0x80 | ((ch >> 6) & 0x3f));
+            dst[o++] = (char)(0x80 | (ch & 0x3f));
+        } else {
+            dst[o++] = (char)(0xf0 | (ch >> 18)); dst[o++] = (char)(0x80 | ((ch >> 12) & 0x3f));
+            dst[o++] = (char)(0x80 | ((ch >> 6) & 0x3f)); dst[o++] = (char)(0x80 | (ch & 0x3f));
+        }
+    }
+    dst[o] = 0;
+}
+
+static char g_kbd_title[200];
+
+void menu_keyboard_title(const char *title)
+{
+    snprintf(g_kbd_title, sizeof g_kbd_title, "%s", title ? title : "");
+}
+
+void menu_kbd_test_answer(const char *text) { (void)text; }
+
+int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool secret, char *out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    static bool ime_loaded;
+    if (!ime_loaded) {
+        int rc = sceSysmoduleLoadModule(PS5_SYSMODULE_IME_DIALOG);
+        fprintf(stderr, "[ps5] sceSysmoduleLoadModule(IME_DIALOG) -> 0x%x\n", (unsigned)rc);
+        ime_loaded = true;
+    }
+    int32_t uid = 0xff;
+    (void)sceUserServiceGetInitialUser(&uid);
+
+    if (max_len <= 0 || max_len > 512) max_len = 512;
+    if (max_len >= cap) max_len = cap - 1;
+
+    uint16_t buf[514];
+    uint16_t title16[200];
+    memset(buf, 0, sizeof buf);
+    memset(title16, 0, sizeof title16);
+    ps5_utf8_to_utf16(initial, buf, (size_t)max_len + 1);
+    ps5_utf8_to_utf16(title && *title ? title : g_kbd_title, title16, sizeof title16 / sizeof title16[0]);
+
+    Ps5ImeDialogParam param;
+    memset(&param, 0, sizeof param);
+    param.userId = uid;
+    param.type = secret ? PS5_IME_TYPE_BASIC_LATIN : PS5_IME_TYPE_DEFAULT;
+    param.option = PS5_IME_OPTION_NO_AUTO_CAP | PS5_IME_OPTION_NO_AUTO_COMPLETION |
+                   (secret ? PS5_IME_OPTION_PASSWORD : 0u);
+    param.maxTextLength = (uint32_t)max_len;
+    param.inputTextBuffer = buf;
+    param.horizontalAlignment = 1;
+    param.verticalAlignment = 1;
+    param.title = title16[0] ? title16 : NULL;
+
+    int rc = sceImeDialogInit(&param, NULL);
+    if (rc < 0) {
+        fprintf(stderr, "[ps5] sceImeDialogInit failed: 0x%x\n", (unsigned)rc);
+        return 0;
+    }
+    for (;;) {
+        int st = sceImeDialogGetStatus();
+        if (st == PS5_IME_STATUS_FINISHED || st == PS5_IME_STATUS_NONE) break;
+        struct timespec ts = {0, 16000000L};
+        nanosleep(&ts, NULL);
+    }
+    Ps5ImeDialogResult res;
+    memset(&res, 0, sizeof res);
+    (void)sceImeDialogGetResult(&res);
+    (void)sceImeDialogTerm();
+
+    if (res.endstatus != PS5_IME_END_OK) return 0;
+    ps5_utf16_to_utf8(buf, out, (size_t)cap);
+    return 1;
+}
+
+int menu_keyboard_run(const char *initial, int max_len, char *out, int cap)
+{
+    int ok = ps5_keyboard_run(g_kbd_title, initial, max_len, false, out, cap);
+    g_kbd_title[0] = 0;
+    return ok;
+}
+
+bool ps5_open_url(const char *url)
+{
+    if (!url || !*url) return false;
+    int rc = sceSystemServiceLaunchWebBrowser(url, NULL);
+    fprintf(stderr, "[ps5] sceSystemServiceLaunchWebBrowser -> 0x%x\n", (unsigned)rc);
+    return rc >= 0;
 }

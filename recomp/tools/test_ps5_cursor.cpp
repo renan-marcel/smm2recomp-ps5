@@ -107,7 +107,7 @@ static void pick(Model &m, int f, int row) {  // (the list open on f: down to ro
 int main() {
     // ---- the descriptors: seven tabs (Jogo, not Jogabilidade), the defaults of Prompt 04
     {
-        CHECK(data::T_count == 7, "tabs %d", (int)data::T_count);
+        CHECK(data::T_count == 8, "tabs %d", (int)data::T_count);
         CHECK(!strcmp(data::kStrings[data::kTabNames[data::T_game]][0], "Jogo"), "the third tab: %s", data::kStrings[data::kTabNames[2]][0]);
         CHECK(!strcmp(data::kStrings[data::kTabNames[data::T_game]][1], "Game"), "en: %s", data::kStrings[data::kTabNames[2]][1]);
         int missing = 0;

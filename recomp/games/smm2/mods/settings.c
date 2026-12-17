@@ -121,6 +121,10 @@ void mod_settings_load(void) {
     extern volatile bool cp_verbose;  // (course_preload.c: its fetches and hits in the log too)
     cp_verbose = g_mod.log;
     snprintf(g_mod.courses, sizeof g_mod.courses, "%s", os_courses(g_mod.courses, g_mod.courses_set));
+#ifdef __PROSPERO__
+    if (!strcmp(g_mod.courses, "server") && (!g_mod.server_set || !g_mod.server[0]))
+        snprintf(g_mod.courses, sizeof g_mod.courses, "local");
+#endif
     smm2_session = g_mod.mode_endless;  // (the mode used last: its rules from the first menu request on)
     HyMode m = hy_mode_split(net_backend(), g_mod.hundred, g_mod.course_world, g_mod.courses_set,
                              g_mod.challenge_service);

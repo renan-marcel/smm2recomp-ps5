@@ -6,6 +6,7 @@
     "controls",
     "amiibo",
     "mods",
+    "online",
     "debug"
   ],
   "fields": [
@@ -1741,6 +1742,172 @@
           "key": "on"
         }
       ]
+    },
+    {
+      "page": "online",
+      "id": "onlineService",
+      "label": "f.onlineService",
+      "icon": "Language",
+      "type": "choice",
+      "initial": "ocw",
+      "options": [
+        {
+          "id": "ocw",
+          "key": "o.onlineOcw"
+        },
+        {
+          "id": "nextendo",
+          "key": "o.onlineNextendo"
+        },
+        {
+          "id": "server",
+          "key": "o.onlineServer"
+        }
+      ],
+      "bind": "online_service",
+      "restart": true,
+      "help": "h.onlineService"
+    },
+    {
+      "page": "online",
+      "id": "onlineStatus",
+      "label": "f.onlineStatus",
+      "icon": "List",
+      "type": "read",
+      "options": [],
+      "help": "h.onlineStatus"
+    },
+    {
+      "page": "online",
+      "id": "ocwDomain",
+      "label": "f.ocwDomain",
+      "icon": "Text",
+      "type": "text",
+      "options": [],
+      "group": "g.ocw",
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "ocw"
+        ]
+      },
+      "bind": "ocw_domain",
+      "help": "h.ocwDomain"
+    },
+    {
+      "page": "online",
+      "id": "ocwAddress",
+      "label": "f.ocwAddress",
+      "icon": "Text",
+      "type": "text",
+      "options": [],
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "ocw"
+        ]
+      },
+      "bind": "ocw_ip",
+      "help": "h.ocwAddress"
+    },
+    {
+      "page": "online",
+      "id": "ocwToken",
+      "label": "f.ocwToken",
+      "icon": "Tag",
+      "type": "text",
+      "secret": true,
+      "options": [],
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "ocw"
+        ]
+      },
+      "bind": "ocw_token",
+      "help": "h.ocwToken"
+    },
+    {
+      "page": "online",
+      "id": "nextendoStatus",
+      "label": "f.nextendoAccount",
+      "icon": "List",
+      "type": "read",
+      "options": [],
+      "group": "g.nextendo",
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "nextendo"
+        ]
+      },
+      "help": "h.nextendoAccount"
+    },
+    {
+      "page": "online",
+      "id": "nextendoSignIn",
+      "label": "f.nextendoSignIn",
+      "icon": "Language",
+      "type": "action",
+      "options": [],
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "nextendo"
+        ]
+      },
+      "bind": "nextendo_sign_in",
+      "help": "h.nextendoSignIn"
+    },
+    {
+      "page": "online",
+      "id": "nextendoSignOut",
+      "label": "f.nextendoSignOut",
+      "icon": "Tag",
+      "type": "action",
+      "options": [],
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "nextendo"
+        ]
+      },
+      "bind": "nextendo_sign_out",
+      "help": "h.nextendoSignOut"
+    },
+    {
+      "page": "online",
+      "id": "serverAddress",
+      "label": "f.serverAddress",
+      "icon": "Text",
+      "type": "text",
+      "options": [],
+      "group": "g.server",
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "server"
+        ]
+      },
+      "bind": "server_address",
+      "help": "h.serverAddress"
+    },
+    {
+      "page": "online",
+      "id": "serverToken",
+      "label": "f.serverToken",
+      "icon": "Tag",
+      "type": "text",
+      "secret": true,
+      "options": [],
+      "showIf": {
+        "field": "onlineService",
+        "options": [
+          "server"
+        ]
+      },
+      "bind": "server_token",
+      "help": "h.serverToken"
     }
   ],
   "previewOnly": true

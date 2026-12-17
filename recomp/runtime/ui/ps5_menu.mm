@@ -57,11 +57,25 @@ uint64_t vk_imgui_texture_rgba(const void *rgba, int w, int h);  // runtime/nvn/
 #define SMM2_PS5_GAME_LAYER 0
 #endif
 #endif
+#if SMM2_PS5_GAME_LAYER && defined(__PROSPERO__)
+#define SMM2_PS5_ONLINE 1
+#else
+#define SMM2_PS5_ONLINE 0
+#endif
 #if SMM2_PS5_GAME_LAYER
 extern "C" {
 void touch_feed(int finger, float x, float y, int kind);                          // runtime/hle/touch.c
 const uint8_t *game_overlay_image(int *w, int *h, int *full, uint64_t *seq);      // runtime/game_hooks.c (a game's)
 uint64_t vk_imgui_texture_stream(const void *rgba, int w, int h);                 // runtime/nvn/vulkan/imgui_glue.cpp
+#if SMM2_PS5_ONLINE
+#include "../game_rows.h"
+#include "../net/netcfg.h"
+#include "../net/nextendo.h"
+int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool secret, char *out, int cap);
+bool ps5_open_url(const char *url);
+void rt_log(const char *fmt, ...);
+void mod_ini_set(const char *key, const char *val);
+#endif
 }
 #endif
 
@@ -93,15 +107,106 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 61 && menu_ps5::data::B_hdr_mode == 53 && menu_ps5::data::B_hdr_keep == 60 && menu_ps5::data::B_crt_scanlines_intensity == 52 && menu_ps5::data::B_crt == 32 && menu_ps5::data::B_crt_restore == 51 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
+static_assert(menu_ps5::data::B_count == 69 && menu_ps5::data::B_online_service == 61 && menu_ps5::data::B_server_token == 68 &&
+                  menu_ps5::data::B_hdr_mode == 53 && menu_ps5::data::B_hdr_keep == 60 && menu_ps5::data::B_crt_scanlines_intensity == 52 && menu_ps5::data::B_crt == 32 && menu_ps5::data::B_crt_restore == 51 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
                   menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
                   menu_ps5::data::B_mods_order == 11 && menu_ps5::data::B_mod_shell_jumps == 12 &&
                   menu_ps5::data::B_mod_smw_goal == 20 && menu_ps5::data::B_output_res == 21 &&
                   menu_ps5::data::B_internal_res == 22,
               "settings.c's settings_bind numbering (and ps5_mods.c's) follows data::Bind");
+#if SMM2_PS5_ONLINE
+char g_online_note[400];
+int g_online_ui_choice = -1;
+bool g_online_first_start_checked;
+bool g_online_first_start_active;
+bool g_online_chose;
+
+bool online_ocw_ready(void) {
+    const GameModRow *rows = nullptr;
+    int n = game_online_setup_rows(0, &rows);
+    return rows && n >= 3 && rows[0].text && rows[0].text[0] && rows[2].text && strlen(rows[2].text) == 22;
+}
+
+bool online_server_ready(void) {
+    const GameModRow *rows = nullptr;
+    int n = game_online_setup_rows(2, &rows);
+    return rows && n >= 1 && rows[0].text && rows[0].text[0];
+}
+
+int online_bind_load(menu_ps5::data::Bind b) {
+    if (b == data::B_online_service) {
+        if (g_online_ui_choice >= 0 && g_online_ui_choice < 3) return g_online_ui_choice;
+        GameOnlineSetup s;
+        if (game_online_setup(&s)) {
+            if (s.current >= 0 && s.current < 3) g_online_ui_choice = s.current;
+            else if (s.pick >= 0 && s.pick < 3) g_online_ui_choice = s.pick;
+            else g_online_ui_choice = 0;
+        } else {
+            g_online_ui_choice = 0;
+        }
+        return g_online_ui_choice;
+    }
+    return settings_bind_get(b);
+}
+
+bool online_field_row(int f, int *choice, int *row_idx) {
+    const data::Bind b = data::kFields[f].bind;
+    if (b == data::B_ocw_domain)           { *choice = 0; *row_idx = 0; return true; }
+    if (b == data::B_ocw_ip)               { *choice = 0; *row_idx = 1; return true; }
+    if (b == data::B_ocw_token)            { *choice = 0; *row_idx = 2; return true; }
+    if (b == data::B_server_address)       { *choice = 2; *row_idx = 0; return true; }
+    if (b == data::B_server_token)         { *choice = 2; *row_idx = 1; return true; }
+    return false;
+}
+
+void online_bind_save(menu_ps5::data::Bind b, int v) {
+    switch (b) {
+    case data::B_online_service:
+        g_online_ui_choice = v;
+        g_online_chose = true;
+        if (v == 0 && !online_ocw_ready()) {
+            mod_ini_set("backend", "ours");
+            mod_ini_set("courses", "local");
+            g_online_note[0] = 0;
+            return;
+        }
+        if (v == 2 && !online_server_ready()) {
+            mod_ini_set("backend", "ours");
+            mod_ini_set("courses", "local");
+            g_online_note[0] = 0;
+            return;
+        }
+        game_online_setup_choose(v, g_online_note, sizeof g_online_note);
+        return;
+    case data::B_nextendo_sign_in: {
+        char url[1024];
+        if (nextendo_begin_sign_in(nullptr, url, sizeof url)) ps5_open_url(url);
+        return;
+    }
+    case data::B_nextendo_sign_out:
+        nextendo_sign_out();
+        return;
+    default:
+        settings_bind_set(b, v);
+        return;
+    }
+}
+#endif
 struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied and written at each save)
-    int load(menu_ps5::data::Bind b) override { return settings_bind_get(b); }
-    void save(menu_ps5::data::Bind b, int v) override { settings_bind_set(b, v); }
+    int load(menu_ps5::data::Bind b) override {
+#if SMM2_PS5_ONLINE
+        return online_bind_load(b);
+#else
+        return settings_bind_get(b);
+#endif
+    }
+    void save(menu_ps5::data::Bind b, int v) override {
+#if SMM2_PS5_ONLINE
+        online_bind_save(b, v);
+#else
+        settings_bind_set(b, v);
+#endif
+    }
 };
 struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders in /app0/mods on the PS5)
     int count() override { return usermods_count(); }
@@ -379,6 +484,8 @@ const char *action_text(int f) {
     if (f == data::F_crt_restore) return tr(data::S_crtRestore);
     if (f == data::F_hdr_restore) return tr(data::S_hdrRestore);
     if (f == data::F_hdr_calibrate) return tr(data::S_hdrCalibrate);
+    if (f == data::F_nextendoSignIn) return tr(data::S_onlineSignIn);
+    if (f == data::F_nextendoSignOut) return tr(data::S_onlineSignOut);
     const menu_ps5::Reader &r = g_model.reader;
     if (f == data::F_surprise_me) return tr(data::S_random);
     if (f == data::F_simulate)
@@ -485,10 +592,77 @@ void draw_card(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
             else L.text(36, x0, cy, kInk, t, right - x0);
             break;
         }
+        if (f == data::F_onlineStatus) {
+            char stbuf[256];
+#if SMM2_PS5_ONLINE
+            const int svc = g_model.val[data::F_onlineService];
+            const bool en = g_model.locale() == 1;
+            if (svc == 0 && !online_ocw_ready()) {
+                snprintf(stbuf, sizeof stbuf, "%s", en ? "Disabled · fill in Domain and Token (22 chars)"
+                                                       : "Desativado · preencha Domínio e Token (22 chars)");
+            } else if (svc == 1 && !nextendo_signed_in()) {
+                snprintf(stbuf, sizeof stbuf, "%s", en ? "Disabled · sign in to Nextendo Network"
+                                                       : "Desativado · entre na conta Nextendo");
+            } else if (svc == 2 && !online_server_ready()) {
+                snprintf(stbuf, sizeof stbuf, "%s", en ? "Disabled · fill in server Address"
+                                                       : "Desativado · preencha o Endereço do servidor");
+            } else {
+                const char *cur = net_backend_key(net_backend());
+                if (net_backend_restart_needed() || g_online_note[0])
+                    snprintf(stbuf, sizeof stbuf, "%s · %s", cur, tr(data::S_onlineSavedRestart));
+                else
+                    snprintf(stbuf, sizeof stbuf, "%s", cur);
+            }
+#else
+            snprintf(stbuf, sizeof stbuf, "%s", g_model.locale() == 1 ? "Disabled" : "Desativado");
+#endif
+            if (L.width(36, stbuf) > right - x0) L.wrapped(28, x0, cy, right - x0, kInk, stbuf);
+            else L.text(36, x0, cy, kInk, stbuf, right - x0);
+            break;
+        }
+        if (f == data::F_nextendoStatus) {
+            char nxbuf[256];
+#if SMM2_PS5_ONLINE
+            NxStatus nx;
+            nextendo_status(&nx);
+            if (nx.state == NX_SIGNED_IN)
+                snprintf(nxbuf, sizeof nxbuf, "%s", nx.username[0] ? nx.username : tr(data::S_onlineSignedIn));
+            else if (nx.state == NX_WAITING_BROWSER)
+                snprintf(nxbuf, sizeof nxbuf, "%s", tr(data::S_onlineWaiting));
+            else if (nx.state == NX_ERROR)
+                snprintf(nxbuf, sizeof nxbuf, "%s%s%s", tr(data::S_onlineFailed), nx.message[0] ? ": " : "", nx.message);
+            else
+                snprintf(nxbuf, sizeof nxbuf, "%s", tr(data::S_onlineSignedOut));
+#else
+            snprintf(nxbuf, sizeof nxbuf, "%s", tr(data::S_onlineSignedOut));
+#endif
+            if (L.width(36, nxbuf) > right - x0) L.wrapped(28, x0, cy, right - x0, kInk, nxbuf);
+            else L.text(36, x0, cy, kInk, nxbuf, right - x0);
+            break;
+        }
         int on = 0, all = 0;
         mods_count(&on, &all, true);
         snprintf(buf, sizeof buf, tr(data::S_modsSummary), on, all);
         L.text(36, x0, cy, kInk, buf, right - x0);
+        break;
+    }
+    case data::Type::Text: case data::Type::Secret: {
+        char valbuf[256] = "";
+#if SMM2_PS5_ONLINE
+        const GameModRow *rows = nullptr;
+        int n = 0, idx = -1;
+        if (d.bind == data::B_ocw_domain)      n = game_online_setup_rows(0, &rows), idx = 0;
+        else if (d.bind == data::B_ocw_ip)     n = game_online_setup_rows(0, &rows), idx = 1;
+        else if (d.bind == data::B_ocw_token)  n = game_online_setup_rows(0, &rows), idx = 2;
+        else if (d.bind == data::B_server_address) n = game_online_setup_rows(2, &rows), idx = 0;
+        else if (d.bind == data::B_server_token)   n = game_online_setup_rows(2, &rows), idx = 1;
+        if (rows && idx >= 0 && idx < n && rows[idx].text && rows[idx].text[0])
+            snprintf(valbuf, sizeof valbuf, "%s", rows[idx].text);
+#endif
+        const bool is_secret = d.type == data::Type::Secret;
+        const char *shown_txt = is_secret ? (valbuf[0] ? tr(data::S_onlineSet) : tr(data::S_onlineNotSet))
+                                          : (valbuf[0] ? valbuf : tr(data::S_onlineNotSet));
+        L.text(34, x0, cy, valbuf[0] ? kInk : kNoteInk, shown_txt, right - x0);
         break;
     }
     case data::Type::ModList: {
@@ -841,12 +1015,69 @@ void draw_calibration(const Layout &L) {
     L.text(22, cg.x + 40, cg.y + cg.h - 26, IM_COL32(0xD5, 0xD1, 0xC5, 255), tr(data::S_hdrCalHelp), cg.w - 80);
 }
 
+void draw_text_osk(const Layout &L, ImDrawList *fg, float w, float h) {
+    using namespace menu_ps5;
+    const int f = g_model.edit_f;
+    if (f < 0) return;
+    const data::Field &d = data::kFields[f];
+    Layout F = L;
+    F.dl = fg;
+    fg->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(14, 19, 53, 180));
+    const TextGeo tg = text_geo(g_model.g);
+    F.nine(Id::Shadow, tg.x, tg.y + 12, tg.w, tg.h, IM_COL32(0, 0, 0, 0), 26);
+    F.nine(Id::Card, tg.x, tg.y, tg.w, tg.h, kPanel, 26);
+    F.rect(tg.x, tg.y, tg.w, 82, kYellow, 26);
+    F.rect(tg.x, tg.y + 56, tg.w, 26, kYellow, 0);
+    F.text(36, tg.x + 40, tg.y + 42, kInk, tr(d.label), tg.w - 220);
+    char cnt[32];
+    snprintf(cnt, sizeof cnt, "%d / %d", (int)strlen(g_model.text_buf), g_model.text_max);
+    F.text_right(26, tg.x + tg.w - 40, tg.y + 42, kLabel, cnt);
+
+    const Rect in = tg.input();
+    F.rect(in, kWhite, 12);
+    fg->AddRect(F.at(in.x, in.y), F.at(in.x + in.w, in.y + in.h), kRule, 12 * F.s, 0, 3 * F.s);
+    char shown[264];
+    snprintf(shown, sizeof shown, "%s_", g_model.text_buf);
+    F.text(32, in.x + 20, in.cy(), kInk, shown, in.w - 40);
+
+    for (int r = 0; r < 4; r++) {
+        const char *row = osk_row_chars(g_model.text_page, r);
+        for (int c = 0; c < 10; c++) {
+            const Rect kr = tg.key(r, c);
+            const bool sel = (!g_model.pointer && g_model.text_row == r && g_model.text_col == c) ||
+                             (g_model.pointer && g_model.hover.kind == Kind::Row && g_model.hover.index == r * 10 + c);
+            F.rect(kr, sel ? kWine : kWhite, 12);
+            if (sel) fg->AddRect(F.at(kr.x - 3, kr.y - 3), F.at(kr.x + kr.w + 3, kr.y + kr.h + 3), kFocus, 14 * F.s, 0, 4 * F.s);
+            char ch[2] = {row[c], 0};
+            F.text_mid(34, kr.cx(), kr.cy(), sel ? kWhite : kInk, ch);
+        }
+    }
+    const bool en = g_model.locale() == 1;
+    const char *btns[5] = {
+        g_model.text_page == 0 ? "ABC" : g_model.text_page == 1 ? "#$%" : "abc",
+        g_model.text_buf[0] == 0 ? "http://" : (en ? "Space" : "Espaço"),
+        en ? "Delete" : "Apagar",
+        tr(data::S_cancel),
+        tr(data::S_ok),
+    };
+    for (int c = 0; c < 5; c++) {
+        const Rect br = tg.action_btn(c);
+        const bool sel = (!g_model.pointer && g_model.text_row == 4 && g_model.text_col == c) ||
+                         (g_model.pointer && g_model.hover.kind == Kind::Row && g_model.hover.index == 40 + c);
+        const ImU32 bg = c == 4 ? (sel ? kFocus : kGreen) : c == 3 ? (sel ? kFocus : kSwitchOff) : (sel ? kWine : kNavy);
+        F.rect(br, bg, 12);
+        if (sel) fg->AddRect(F.at(br.x - 3, br.y - 3), F.at(br.x + br.w + 3, br.y + br.h + 3), kFocus, 14 * F.s, 0, 4 * F.s);
+        F.text_mid(28, br.cx(), br.cy(), kWhite, btns[c], br.w - 16);
+    }
+}
+
 void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
     using namespace menu_ps5;
     if (g_model.edit == Model::Edit::Keep) draw_keep(L, fg, w, h);
     if (L.tex && g_model.edit == Model::Edit::Choice) draw_choice(L, fg, w, h);
     if (L.tex && g_model.edit == Model::Edit::Mods) draw_mods(L, fg, w, h);
     if (g_model.edit == Model::Edit::Slider) draw_slider(L, fg, w, h);
+    if (g_model.edit == Model::Edit::Text) draw_text_osk(L, fg, w, h);
     if (g_model.pointer && L.tex) {  // the pointer last, over everything (Prompt 03)
         Model::Cursor c = g_model.cursor();
         Id id = c == Model::Cursor::Pressed ? Id::CursorPressed : c == Model::Cursor::Blocked ? Id::CursorBlocked
@@ -1230,6 +1461,122 @@ static void game_pointer(const Layout &L, float dt, float w, float h) {
 #endif
 }
 
+// ---- visual notice toast over the game (menu_notice / online_offline_notice) ----
+#if SMM2_PS5_ONLINE
+std::atomic_flag g_notice_lock = ATOMIC_FLAG_INIT;
+char g_notice_text[400];
+double g_notice_left;
+
+extern "C" void menu_notice(const char *message, double seconds) {
+    if (!message || !*message) return;
+    rt_log("[notice] %s\n", message);
+    while (g_notice_lock.test_and_set(std::memory_order_acquire)) {}
+    snprintf(g_notice_text, sizeof g_notice_text, "%s", message);
+    g_notice_left = seconds > 0 ? seconds : 6.0;
+    g_notice_lock.clear(std::memory_order_release);
+}
+
+extern "C" void online_offline_notice(void) {
+    static uint64_t last_ns;
+    extern uint64_t plat_now_ns(void);
+    uint64_t now = plat_now_ns();
+    if (last_ns && now - last_ns < 20000000000ull) return;
+    last_ns = now;
+    const bool en = g_model.locale() == 1;
+    char t[400];
+    if (nextendo_signed_in() && net_backend_setting() != NET_BACKEND_NEXTENDO)
+        snprintf(t, sizeof t, en
+                 ? "You're offline: Online service is not Nextendo. Open the menu (Touchpad+Options), Online, choose Nextendo, then restart."
+                 : "Você está offline: o serviço online não é Nextendo. Abra o menu (Touchpad+Options), Online, escolha Nextendo e reinicie.");
+    else if (nextendo_signed_in())
+        snprintf(t, sizeof t, en
+                 ? "You're signed in to Nextendo. Restart the game to go online."
+                 : "Você entrou na Nextendo. Reinicie o jogo para ficar online.");
+    else
+        snprintf(t, sizeof t, en
+                 ? "You're offline. Open the menu (Touchpad+Options), Online, and choose an online service."
+                 : "Você está offline. Abra o menu (Touchpad+Options), Online, e escolha um serviço online.");
+    menu_notice(t, 8.0);
+}
+
+void draw_notice(const Layout &L, float dt) {
+    char text[400];
+    text[0] = 0;
+    while (g_notice_lock.test_and_set(std::memory_order_acquire)) {}
+    if (g_notice_left > 0) {
+        g_notice_left -= dt;
+        if (g_notice_left > 0) snprintf(text, sizeof text, "%s", g_notice_text);
+        else g_notice_text[0] = 0;
+    }
+    g_notice_lock.clear(std::memory_order_release);
+    if (!text[0]) return;
+    const menu_ps5::Geo &g = g_model.g;
+    const float w = fminf(g.W - 120.f, 1320.f), h = 92.f;
+    const float x = (g.W - w) * 0.5f, y = g.H - h - 44.f;
+    L.rect(x, y, w, h, IM_COL32(0x18, 0x18, 0x2A, 232), 18);
+    L.wrapped(28, x + 28, y + h * 0.5f, w - 56, kWhite, text);
+}
+
+void poll_online(void) {
+    if (g_model.text_load_req >= 0) {
+        const int f = g_model.text_load_req;
+        g_model.text_load_req = -1;
+        int choice = 0, idx = 0;
+        if (online_field_row(f, &choice, &idx)) {
+            const GameModRow *rows = nullptr;
+            int n = game_online_setup_rows(choice, &rows);
+            if (rows && idx < n && rows[idx].text) {
+                snprintf(g_model.text_buf, sizeof g_model.text_buf, "%s", rows[idx].text);
+                g_model.text_max = rows[idx].max_len > 0 ? rows[idx].max_len : (int)rows[idx].cap - 1;
+            }
+        }
+    }
+    if (g_model.text_committed) {
+        const int f = g_model.text_commit_f;
+        g_model.text_committed = false;
+        g_model.text_commit_f = -1;
+        int choice = 0, idx = 0;
+        if (f >= 0 && online_field_row(f, &choice, &idx)) {
+            const GameModRow *rows = nullptr;
+            int n = game_online_setup_rows(choice, &rows);
+            if (rows && idx < n && rows[idx].text && rows[idx].cap > 0) {
+                snprintf(rows[idx].text, rows[idx].cap, "%s", g_model.text_buf);
+                game_online_setup_rows_changed(choice);
+                if (choice == 2) {  // Own server: empty address -> disabled, non-empty -> activate
+                    if (online_server_ready()) {
+                        if (g_model.val[data::F_onlineService] == 2)
+                            game_online_setup_choose(2, g_online_note, sizeof g_online_note);
+                    } else {
+                        mod_ini_set("server", "");
+                        mod_ini_set("courses", "local");
+                        mod_ini_set("backend", "ours");
+                        g_online_note[0] = 0;
+                    }
+                } else if (choice == 0) {  // OCW: activate once domain + 22-char token are filled
+                    if (online_ocw_ready()) {
+                        if (g_model.val[data::F_onlineService] == 0)
+                            game_online_setup_choose(0, g_online_note, sizeof g_online_note);
+                    } else {
+                        mod_ini_set("backend", "ours");
+                        mod_ini_set("courses", "local");
+                        g_online_note[0] = 0;
+                    }
+                }
+            }
+        }
+    }
+    const bool si = nextendo_signed_in();
+    if (si != g_model.nextendo_signed_in) {
+        g_model.nextendo_signed_in = si;
+        if (si) {
+            GameOnlineSetup s;
+            (void)game_online_setup(&s);  // commits pending Nextendo backend switch
+        }
+        g_model.layout();
+    }
+}
+#endif
+
 void ps5_menu_frame(float w, float h) {
     g_out_w = w, g_out_h = h;
     textures();
@@ -1238,13 +1585,28 @@ void ps5_menu_frame(float w, float h) {
     // the input since the last frame, in order: the pad driver's samples (with the opening and closing among them),
     // or on a PC the ImGui gamepad keys (the menu open while this is called); then the stick over this frame's time
     ImGuiIO &io = ImGui::GetIO();
+#if SMM2_PS5_ONLINE
+    if (!g_online_first_start_checked) {
+        g_online_first_start_checked = true;
+        if (game_online_setup_due()) {
+            g_online_first_start_active = true;
+            g_model.tab = data::T_online;
+            menu_toggle();
+        }
+    }
+#endif
     if (g_pad_source.load()) {
         static Entry taken[kQueue];
         int n = queue_take(taken);
         for (int i = 0; i < n; i++) {
             if (taken[i].kind == Entry::Open) g_model.open();
-            else if (taken[i].kind == Entry::Close) g_model.close();
-            else g_model.sample(taken[i].s);
+            else if (taken[i].kind == Entry::Close) {
+                g_model.close();
+#if SMM2_PS5_ONLINE
+                if (g_online_first_start_active && !g_online_chose) game_online_setup_later(false);
+                g_online_first_start_active = false;
+#endif
+            } else g_model.sample(taken[i].s);
         }
     } else {
         if (!g_model.open_) g_model.open(), g_model.synced = true, g_model.prev = 0;  // (a PC: the keys as they come)
@@ -1257,10 +1619,16 @@ void ps5_menu_frame(float w, float h) {
         if (g_model.hud_fps() || g_model.hud_memory()) hud_read(io.DeltaTime);
         else hud_reset();
         draw_hud(L);
+#if SMM2_PS5_ONLINE
+        draw_notice(L, fminf(io.DeltaTime, menu_ps5::kMaxDt));
+#endif
         game_pointer(L, io.DeltaTime, w, h);
         return;
     }
     hud_reset();  // (open: the readings start again when the HUD shows)
+#if SMM2_PS5_ONLINE
+    poll_online();
+#endif
     g_model.advance(io.DeltaTime);
     if (g_model.edit == menu_ps5::Model::Edit::Calibrate) {  // (the patterns, not the panel: no veil either)
         draw_calibration(L);
