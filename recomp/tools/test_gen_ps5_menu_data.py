@@ -52,9 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
                    ("skipIntro", "B_skip_intro"), ("graph", "B_show_memory"), ("fpsCounter", "B_show_fps"),
                    ):
         check(b in field_line(text, fid), "%s bound to %s" % (fid, b))
-    # (nothing in the PS5 title reads them yet - no prompt glyphs, game_in_play's weak default: previews, review 2026-12-15)
-    for fid in ("prompts", "abSwap"):
-        check(", B_none, " in field_line(text, fid), "%s: a preview until the title reads it" % fid)
+    for fid, bind in (("prompts", "B_prompts"), ("abSwap", "B_menu_ab_swap"), ("vibration", "B_vibration"), ("map", "B_controls_map")):
+        check((", %s, " % bind) in field_line(text, fid), "%s: bound to %s" % (fid, bind))
     check(field_line(text, "speakers").endswith("B_none, 1, false},"), "speakers: no bind")
 
     # the Mods tab (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 1)
@@ -176,14 +175,16 @@ with tempfile.TemporaryDirectory() as tmp:
                                                      "f.installed", "priority", "alpha"]:
             check(strings.get(k), "%s: %s" % (lang, k))
 
-    check(len(names) == 70 and names[51:53] == ["B_crt_restore", "B_crt_scanlines_intensity"],
+    check(len(names) == 72 and names[51:53] == ["B_crt_restore", "B_crt_scanlines_intensity"],
           "Restore keeps bind 51 and the Scanlines adjustment uses bind 52")
     check(names[53:61] == ["B_hdr_mode", "B_hdr_peak_nits", "B_hdr_paper_white_nits", "B_hdr_ui_white_nits", "B_hdr_restore",
                            "B_hdr_calibrate", "B_hdr_status", "B_hdr_keep"],
           "the HDR binds are 53..60 (runtime/nvn/hdr.h HDR_BIND_*)")
-    check(names[61:] == ["B_online_service", "B_ocw_domain", "B_ocw_ip", "B_ocw_token",
-                         "B_nextendo_sign_in", "B_nextendo_sign_out", "B_server_address", "B_server_token", "B_count"],
+    check(names[61:69] == ["B_online_service", "B_ocw_domain", "B_ocw_ip", "B_ocw_token",
+                           "B_nextendo_sign_in", "B_nextendo_sign_out", "B_server_address", "B_server_token"],
           "the Online binds are 61..68")
+    check(names[69:] == ["B_vibration", "B_controls_map", "B_count"],
+          "the Controls binds are 69..70")
     check('F_crt, 1u, 3, "", B_crt_lottes_warpX' in field_line(text, "crt_lottes_warpX"),
           "Lottes-only slider has three decimal places")
     check('F_crt, 8u, 0, "%", B_crt_scanlines_intensity' in field_line(text, "crt_scanlines_intensity"),

@@ -120,7 +120,8 @@ BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "s
          "hdr_mode", "hdr_peak_nits", "hdr_paper_white_nits", "hdr_ui_white_nits", "hdr_restore", "hdr_calibrate",
          "hdr_status", "hdr_keep",
          "online_service", "ocw_domain", "ocw_ip", "ocw_token",
-         "nextendo_sign_in", "nextendo_sign_out", "server_address", "server_token"]
+         "nextendo_sign_in", "nextendo_sign_out", "server_address", "server_token",
+         "vibration", "controls_map"]
 
 
 def main():

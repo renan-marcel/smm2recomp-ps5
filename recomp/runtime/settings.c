@@ -50,6 +50,8 @@ Settings g_settings = {
     .hdr_values = {1000, 200, 160},  // (hdr_ranges' initial values)
     .frame_gen = FRAMEGEN_OFF,
     .frame_gen_by = FG_BY_BUILTIN,
+    .vibration = 70,
+    .controls_map = 0,
     .amiibo_emulation = true,
     .amiibo_random_uid = true,
     .amiibo_auto_touch = true,
@@ -210,6 +212,8 @@ void settings_load(void) {
         else if (!strcmp(key, "inv_keys")) g_settings.inv_keys = atoi(val) != 0;
         else if (!strcmp(key, "dpad_move")) g_settings.dpad_move = atoi(val) != 0;
         else if (!strcmp(key, "menu_ab_swap")) g_settings.menu_ab_swap = atoi(val) != 0;
+        else if (!strcmp(key, "vibration")) g_settings.vibration = atoi(val) < 0 ? 0 : atoi(val) > 100 ? 100 : atoi(val);
+        else if (!strcmp(key, "controls_map")) g_settings.controls_map = atoi(val) != 0 ? 1 : 0;
         else if (!strcmp(key, "touch_pointer")) g_settings.touch_pointer = atoi(val) != 0;
         else if (!strcmp(key, "mods_order")) g_settings.mods_order = atoi(val) != 0;
         else if (!strcmp(key, "amiibo_emulation")) g_settings.amiibo_emulation = atoi(val) != 0;
@@ -313,6 +317,8 @@ void settings_save(void) {
     fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
     fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
+    fprintf(f, "vibration = %d\n", g_settings.vibration);
+    fprintf(f, "controls_map = %d\n", g_settings.controls_map);
     fprintf(f, "touch_pointer = %d\n", g_settings.touch_pointer);
     fprintf(f, "mods_order = %d\n", g_settings.mods_order);
     fprintf(f, "amiibo_emulation = %d\n", g_settings.amiibo_emulation);
@@ -487,6 +493,8 @@ int settings_bind_get(int bind) {
         for (int i = 0; i < 5; i++)
             if (k_aniso[i] == s->anisotropy) return i;
         return 0;
+    case 69: return clampi(s->vibration, 0, 100);
+    case 70: return clampi(s->controls_map, 0, 1);
     default: return (bind >= 12 && bind <= 20) || (bind >= 27 && bind <= 29) ? game_mod_bind_get(bind) : 0;
     }
 }
@@ -522,6 +530,13 @@ void settings_bind_set(int bind, int v) {
     case 24: s->frame_gen_by = clampi(v, 0, FG_BY_COUNT - 1); break;
     case 25: s->hud_corner = clampi(v, 0, 3); break;
     case 26: s->touch_pointer = v != 0; break;
+    case 69: {
+        s->vibration = clampi(v, 0, 100);
+        extern void input_vibration_pulse(int percent) __attribute__((weak));
+        if (input_vibration_pulse) input_vibration_pulse(s->vibration);
+        break;
+    }
+    case 70: s->controls_map = clampi(v, 0, 1); break;
     case 30: s->anisotropy = k_aniso[clampi(v, 0, 4)]; break;
     case 31: s->scaling_filter = k_scale_menu[clampi(v, 0, 3)]; break;
     default:

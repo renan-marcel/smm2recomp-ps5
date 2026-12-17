@@ -1194,7 +1194,8 @@
           "id": "other",
           "key": "other"
         }
-      ]
+      ],
+      "bind": "controls_map"
     },
     {
       "page": "controls",
@@ -1206,7 +1207,8 @@
       "options": [],
       "min": 0,
       "max": 100,
-      "step": 1
+      "step": 1,
+      "bind": "vibration"
     },
     {
       "page": "controls",
@@ -1232,7 +1234,8 @@
           "id": "playstation",
           "key": "o.prompts.playstation"
         }
-      ]
+      ],
+      "bind": "prompts"
     },
     {
       "page": "controls",
@@ -1250,7 +1253,8 @@
           "id": "on",
           "key": "on"
         }
-      ]
+      ],
+      "bind": "menu_ab_swap"
     },
     {
       "page": "controls",
