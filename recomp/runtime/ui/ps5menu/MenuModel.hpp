@@ -1017,6 +1017,7 @@ struct Model {
     // while it shows (no samples while hidden)
     bool hud_memory() const { return !open_ && on(data::F_graph); }
     bool hud_fps() const { return !open_ && on(data::F_fpsCounter); }
+    bool hud_frametime() const { return !open_ && on(data::F_framePlot); }
     void hud_advance(float dt) { if (hud_memory()) hud_time += dt; }
     // the memory graph's simulated samples (the preview's formula), one each 500 ms; the newest last
     void hud_samples(float *out, int n) const {

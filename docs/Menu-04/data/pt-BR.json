@@ -318,5 +318,11 @@
   "onlineFailed": "Falha no login",
   "onlineSavedRestart": "Salvo. Vale quando o jogo abrir de novo.",
   "onlineLater": "Depois",
-  "onlineNever": "Não perguntar de novo"
+  "onlineNever": "Não perguntar de novo",
+  "o.s80": "80%",
+  "o.s90": "90%",
+  "o.s100": "100%",
+  "o.s110": "110%",
+  "o.s120": "120%",
+  "hudFrametime": "Quadro"
 }

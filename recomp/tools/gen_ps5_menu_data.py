@@ -121,7 +121,7 @@ BINDS = ["volume", "reverb", "movie_audio", "mute_in_background", "language", "s
          "hdr_status", "hdr_keep",
          "online_service", "ocw_domain", "ocw_ip", "ocw_token",
          "nextendo_sign_in", "nextendo_sign_out", "server_address", "server_token",
-         "vibration", "controls_map"]
+         "vibration", "controls_map", "show_frametime", "menu_size"]
 
 
 def main():

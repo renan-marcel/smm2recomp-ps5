@@ -110,7 +110,8 @@ const ImU32 kMuted = IM_COL32(0xE5, 0xE3, 0xD9, 150);  // (over a locked control
 // The model: made at its first use, on the render thread's first frame (or a test's first call), not among the
 // static constructors before main - nothing of the menu runs before the title's own start. Gráficos at the start;
 // the values, the page and the pointer kept while the game runs. (Never freed: it lives as long as the title.)
-static_assert(menu_ps5::data::B_count == 71 && menu_ps5::data::B_vibration == 69 && menu_ps5::data::B_controls_map == 70 &&
+static_assert(menu_ps5::data::B_count == 73 && menu_ps5::data::B_show_frametime == 71 && menu_ps5::data::B_menu_size == 72 &&
+                  menu_ps5::data::B_vibration == 69 && menu_ps5::data::B_controls_map == 70 &&
                   menu_ps5::data::B_online_service == 61 && menu_ps5::data::B_server_token == 68 &&
                   menu_ps5::data::B_hdr_mode == 53 && menu_ps5::data::B_hdr_keep == 60 && menu_ps5::data::B_crt_scanlines_intensity == 52 && menu_ps5::data::B_crt == 32 && menu_ps5::data::B_crt_restore == 51 && menu_ps5::data::B_scaling_filter == 31 && menu_ps5::data::B_anisotropy == 30 && menu_ps5::data::B_touch_pointer == 26 && menu_ps5::data::B_mod_lanky == 27 &&
                   menu_ps5::data::B_mod_title_letters == 29 && menu_ps5::data::B_hud_corner == 25 && menu_ps5::data::B_frame_gen == 23 && menu_ps5::data::B_frame_gen_by == 24 && menu_ps5::data::B_volume == 1 && menu_ps5::data::B_menu_ab_swap == 10 &&
@@ -1227,17 +1228,20 @@ void draw_overlay(const Layout &L, ImDrawList *fg, float w, float h) {
 // the frame rate over the frames it was shown, the memory the app uses read every 500 ms; "--" until there is a reading.
 // With frame generation on, a second counter: the frames on screen, the game's and the in-between ones shown with them
 // (the HUD is drawn once a game frame, so the first counter never sees those)
-float g_dt[30], g_mem[53], g_mem_t;
+float g_dt[30], g_mem[53], g_mem_t, g_ft[60];
 uint32_t g_gen[30];  // in-between frames shown since the game frame before, for each g_dt
 uint64_t g_gen_last;
-int g_dt_n, g_dt_i, g_mem_n;
+int g_dt_n, g_dt_i, g_mem_n, g_ft_n, g_ft_i;
 bool g_gen_known;
-void hud_reset() { g_dt_n = g_dt_i = g_mem_n = 0, g_mem_t = 0, g_gen_known = false; }
+void hud_reset() { g_dt_n = g_dt_i = g_mem_n = g_ft_n = g_ft_i = 0, g_mem_t = 0, g_gen_known = false; }
 void hud_read(float dt) {
     const uint64_t gen = g_fg_generated;
     const uint32_t dg = g_gen_known ? (uint32_t)(gen - g_gen_last) : 0;
     g_gen_last = gen, g_gen_known = true;
-    if (dt > 0) g_dt[g_dt_i] = dt, g_gen[g_dt_i] = dg, g_dt_i = (g_dt_i + 1) % 30, g_dt_n += g_dt_n < 30;
+    if (dt > 0) {
+        g_dt[g_dt_i] = dt, g_gen[g_dt_i] = dg, g_dt_i = (g_dt_i + 1) % 30, g_dt_n += g_dt_n < 30;
+        g_ft[g_ft_i] = dt * 1000.0f, g_ft_i = (g_ft_i + 1) % 60, g_ft_n += g_ft_n < 60;
+    }
     if (!g_model.hud_memory() || (g_mem_t -= dt) > 0) return;
     g_mem_t = 0.5f;
     if (g_mem_n == 53) memmove(g_mem, g_mem + 1, 52 * sizeof *g_mem), g_mem_n--;
@@ -1265,12 +1269,12 @@ int g_hud_box_n;
 // corner): 64 from the side and 56 from the top or bottom, as the top left always was
 void draw_hud(const Layout &L) {
     g_hud_box_n = 0;
-    const bool fps = g_model.hud_fps(), mem = g_model.hud_memory();
-    if (!fps && !mem) return;
+    const bool fps = g_model.hud_fps(), mem = g_model.hud_memory(), ft = g_model.hud_frametime();
+    if (!fps && !mem && !ft) return;
     const bool fg = fps && settings_bind_get(data::B_frame_gen) != 0;  // (only with the Frame generation option on)
-    char t_fps[24], t_fg[24], value[32];
-    const char *title = tr(data::S_hudMemory);
-    float tw = 0;
+    char t_fps[24], t_fg[24], value[32], ft_val[32];
+    const char *title = tr(data::S_hudMemory), *ft_title = tr(data::S_hudFrametime);
+    float tw = 0, ftw = 0;
     if (fps) {
         const float r = hud_rate();
         if (r > 0) snprintf(t_fps, sizeof t_fps, "%ld FPS", lroundf(r));
@@ -1290,13 +1294,23 @@ void draw_hud(const Layout &L) {
                 if (*c == '.') *c = ',';
         tw = fmaxf(L.width(22, title), L.width(27, value));
     }
+    if (ft) {
+        const float last_ms = g_ft_n ? g_ft[(g_ft_i + 59) % 60] : 0;
+        if (last_ms > 0) snprintf(ft_val, sizeof ft_val, "%.1f ms", last_ms);
+        else snprintf(ft_val, sizeof ft_val, "-- ms");
+        if (g_model.locale() == 0)
+            for (char *c = ft_val; *c; c++)
+                if (*c == '.') *c = ',';
+        ftw = fmaxf(L.width(22, ft_title), L.width(27, ft_val));
+    }
     // what each block is and its size first: the stack is placed against its corner whole
-    enum { K_FPS, K_FG, K_MEM };
-    int kind[3], n = 0;
-    float bw[3], bh[3], total = 0;
+    enum { K_FPS, K_FG, K_MEM, K_FT };
+    int kind[4], n = 0;
+    float bw[4], bh[4], total = 0;
     if (fps) kind[n] = K_FPS, bw[n] = 24 + L.width(27, t_fps) + 18, bh[n++] = 58;
     if (fg) kind[n] = K_FG, bw[n] = 24 + L.width(27, t_fg) + 18, bh[n++] = 58;
     if (mem) kind[n] = K_MEM, bw[n] = 24 + tw + 16 + 312 + 18, bh[n++] = 84;
+    if (ft) kind[n] = K_FT, bw[n] = 24 + ftw + 16 + 312 + 18, bh[n++] = 84;
     for (int i = 0; i < n; i++) total += bh[i] + (i ? 12 : 0);
     const int corner = settings_bind_get(data::B_hud_corner);
     const bool right = corner == 1 || corner == 3, bottom = corner == 2 || corner == 3;
@@ -1306,8 +1320,26 @@ void draw_hud(const Layout &L) {
         L.rect(x, y, bw[i], bh[i], IM_COL32(0x17, 0x18, 0x2E, 0xE8), 11);
         L.rect(x, y, 6, bh[i], IM_COL32(0xFF, 0xCC, 0x06, 255), 3);
         g_hud_box[g_hud_box_n++] = {x, y, bw[i], bh[i]};
-        if (kind[i] != K_MEM) {
+        if (kind[i] == K_FPS || kind[i] == K_FG) {
             L.text(27, tx, y + 29, IM_COL32(0xFF, 0xDB, 0x43, 255), kind[i] == K_FPS ? t_fps : t_fg);
+        } else if (kind[i] == K_FT) {
+            L.text(22, tx, y + 25, IM_COL32(0xD5, 0xD1, 0xC5, 255), ft_title);
+            L.text(27, tx, y + 57, IM_COL32(0xFF, 0xDB, 0x43, 255), ft_val);
+            const float gx = tx + ftw + 16, gy = y + 12, gw = 312, gh = 60;
+            L.rect(gx, gy, gw, gh, IM_COL32(0x0E, 0x10, 0x22, 0xD0), 6);
+            const float ref16 = gy + gh * (1.0f - 16.67f / 35.0f);
+            L.dl->AddLine(L.at(gx + 2, ref16), L.at(gx + gw - 2, ref16), IM_COL32(0xFF, 0xFF, 0xFF, 45), 1.5f * L.s);
+            const int count = g_ft_n;
+            const float barw = (gw - 8) / 60.0f;
+            for (int k = 0; k < count; k++) {
+                const float ms = g_ft[(g_ft_i - count + k + 60) % 60];
+                const float frac = fminf(1.0f, fmaxf(0.05f, ms / 35.0f));
+                const float bh_bar = (gh - 6) * frac;
+                const ImU32 col = ms <= 18.5f ? IM_COL32(0x2E, 0xC8, 0x66, 235)
+                                : ms <= 34.0f ? IM_COL32(0xFF, 0xB8, 0x20, 235)
+                                              : IM_COL32(0xE8, 0x42, 0x38, 245);
+                L.rect(gx + 4 + (60 - count + k) * barw, gy + gh - 3 - bh_bar, fmaxf(2.0f, barw - 1.0f), bh_bar, col, 1);
+            }
         } else {
             L.text(22, tx, y + 24, kWhite, title);
             L.text(27, tx, y + 56, IM_COL32(0xFF, 0xDB, 0x43, 255), value);
@@ -1338,7 +1370,10 @@ Layout layout(float w, float h) {
     g_model.set_view(h > 0 && w / h < 1.25f);
     Layout L;
     L.tex = g_tex;
-    L.s = fminf(w / g_model.g.W, h / g_model.g.H);
+    static const float kZoom[5] = {0.80f, 0.90f, 1.00f, 1.10f, 1.20f};
+    const int si = g_model.val[data::F_size];
+    const float zoom = g_model.open_ && si >= 0 && si < 5 ? kZoom[si] : 1.0f;
+    L.s = fminf(w / g_model.g.W, h / g_model.g.H) * zoom;
     L.o = ImVec2((w - g_model.g.W * L.s) * 0.5f, (h - g_model.g.H * L.s) * 0.5f);
     L.dl = ImGui::GetBackgroundDrawList();
     return L;
@@ -1557,7 +1592,7 @@ bool ps5_menu_hud_box(int i, float *x, float *y, float *w, float *h) {
     *x = g_hud_box[i].x, *y = g_hud_box[i].y, *w = g_hud_box[i].w, *h = g_hud_box[i].h;
     return true;
 }
-bool ps5_menu_hud_active(void) { return SMM2_PS5_GAME_LAYER || g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter); }
+bool ps5_menu_hud_active(void) { return SMM2_PS5_GAME_LAYER || g_model.on(data::F_graph) || g_model.on(data::F_fpsCounter) || g_model.on(data::F_framePlot); }
 menu_ps5::Model &ps5_menu_model(void) { return g_model; }
 
 // ---- the game's layer (SMM2_PS5_GAME_LAYER): a game's host-drawn image (game_overlay_image: SMM1's title letters)
@@ -1753,7 +1788,7 @@ void ps5_menu_frame(float w, float h) {
     game_image(w, h);  // (the game's host-drawn image: asked once a frame, under the menu and the HUD)
     if (!g_model.open_) {  // closed: the HUD alone, over the game, and the touch pointer over both
         g_model.hud_advance(fminf(io.DeltaTime, menu_ps5::kMaxDt));
-        if (g_model.hud_fps() || g_model.hud_memory()) hud_read(io.DeltaTime);
+        if (g_model.hud_fps() || g_model.hud_memory() || g_model.hud_frametime()) hud_read(io.DeltaTime);
         else hud_reset();
         draw_hud(L);
 #if SMM2_PS5_ONLINE
