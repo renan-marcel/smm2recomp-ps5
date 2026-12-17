@@ -19,6 +19,7 @@
 
 #include "imgui.h"
 #include "ps5_pad_shortcut.h"
+#include "ps5menu/AmiiboCatalogue.hpp"
 #include "ps5menu/ChoicePopup.hpp"
 #include "ps5menu/CursorSprites.hpp"
 #include "ps5menu/MenuDraw.hpp"
@@ -71,6 +72,8 @@ uint64_t vk_imgui_texture_stream(const void *rgba, int w, int h);               
 #include "../game_rows.h"
 #include "../net/netcfg.h"
 #include "../net/nextendo.h"
+#include "../services/amiibo_core.h"
+#include "../settings.h"
 int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool secret, char *out, int cap);
 bool ps5_open_url(const char *url);
 void rt_log(const char *fmt, ...);
@@ -221,14 +224,115 @@ struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders i
     void move(int i, int d) override { usermods_move(i, d); }
     void rescan() override { usermods_scan(); }
 };
+#if SMM2_PS5_ONLINE
+std::string g_amiibo_dir;
+std::vector<menu_ps5::amiibo::Entry> g_amiibo_entries;
+std::vector<data::Figure> g_amiibo_figs;
+std::vector<std::string> g_amiibo_series_storage;
+std::vector<const char *> g_amiibo_series_ptrs;
+int g_amiibo_pic_idx = -1;
+ImTextureID g_amiibo_pic_tex = 0;
+int g_amiibo_pic_w = 0, g_amiibo_pic_h = 0;
+
+static int hex_nibble(char c) {
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+struct RealAmiiboHost : menu_ps5::AmiiboHost {
+    void configure(bool emu, bool random_uid, bool auto_touch) override {
+        amiibo_config(emu ? 1 : 0, random_uid ? 1 : 0, auto_touch ? 1 : 0);
+    }
+    void select(const char *id_hex, const char *name) override {
+        if (!id_hex || strlen(id_hex) < 16) { amiibo_select(nullptr); return; }
+        AmiiboFigure f;
+        memset(&f, 0, sizeof f);
+        for (int i = 0; i < 8; i++) {
+            int hi = hex_nibble(id_hex[2 * i]), lo = hex_nibble(id_hex[2 * i + 1]);
+            if (hi < 0 || lo < 0) { amiibo_select(nullptr); return; }
+            f.id[i] = (uint8_t)((hi << 4) | lo);
+        }
+        snprintf(f.name, sizeof f.name, "%s", name ? name : id_hex);
+        amiibo_select(&f);
+    }
+    void touch(bool on) override {
+        if (on) amiibo_touch();
+        else amiibo_remove();
+    }
+    menu_ps5::Reader::State status() override {
+        if (!amiibo_emulation_on()) return menu_ps5::Reader::Inactive;
+        switch (amiibo_device_state()) {
+        case AMIIBO_STATE_SEARCHING_FOR_TAG: return menu_ps5::Reader::Seeking;
+        case AMIIBO_STATE_TAG_FOUND:         return menu_ps5::Reader::Mounted;
+        case AMIIBO_STATE_TAG_MOUNTED:       return menu_ps5::Reader::Read;
+        case AMIIBO_STATE_TAG_REMOVED:       return menu_ps5::Reader::Removed;
+        default:                             return menu_ps5::Reader::Ready;
+        }
+    }
+    void save_prefs(bool emu, bool random_uid, bool auto_touch, const char *series_id, const char *figure_id) override {
+        g_settings.amiibo_emulation = emu;
+        g_settings.amiibo_random_uid = random_uid;
+        g_settings.amiibo_auto_touch = auto_touch;
+        snprintf(g_settings.amiibo_series, sizeof g_settings.amiibo_series, "%s", series_id && *series_id ? series_id : "all");
+        snprintf(g_settings.amiibo_figure_id, sizeof g_settings.amiibo_figure_id, "%s", figure_id ? figure_id : "");
+        settings_save();
+    }
+};
+
+void amiibo_init_real(menu_ps5::Model &m, RealAmiiboHost &host) {
+    amiibo_set_dir("user/amiibo");
+    m.amiibo_host = &host;
+    m.val[data::F_amiibo_emulation] = g_settings.amiibo_emulation ? 1 : 0;
+    m.val[data::F_random_tag_id] = g_settings.amiibo_random_uid ? 1 : 0;
+    m.val[data::F_touch_when_the_game_asks] = g_settings.amiibo_auto_touch ? 1 : 0;
+    const char *dirs[] = {"/app0/amiibo", "amiibo"};
+    bool loaded = false;
+    for (const char *d : dirs) {
+        if (menu_ps5::amiibo::load(d, g_amiibo_entries)) { g_amiibo_dir = d; loaded = true; break; }
+    }
+    g_amiibo_figs.clear();
+    g_amiibo_series_storage.clear();
+    g_amiibo_series_ptrs.clear();
+    g_amiibo_series_storage.push_back("all");
+    if (loaded) {
+        for (const auto &e : g_amiibo_entries) {
+            bool seen = false;
+            for (const auto &s : g_amiibo_series_storage) if (s == e.series) { seen = true; break; }
+            if (!seen && !e.series.empty()) g_amiibo_series_storage.push_back(e.series);
+        }
+        g_amiibo_figs.reserve(g_amiibo_entries.size());
+        for (const auto &e : g_amiibo_entries)
+            g_amiibo_figs.push_back(data::Figure{e.id_str.c_str(), e.name.c_str(), e.series.c_str(), e.pic_size ? (int8_t)0 : (int8_t)-1});
+    }
+    for (const auto &s : g_amiibo_series_storage) g_amiibo_series_ptrs.push_back(s.c_str());
+    m.dyn_series = g_amiibo_series_ptrs.data();
+    m.ndyn_series = (int)g_amiibo_series_ptrs.size();
+    int sidx = 0;
+    for (int i = 0; i < m.ndyn_series; i++)
+        if (!strcmp(m.dyn_series[i], g_settings.amiibo_series)) { sidx = i; break; }
+    m.val[data::F_series] = (int16_t)sidx;
+    m.set_catalog(g_amiibo_figs.data(), (int)g_amiibo_figs.size(), g_settings.amiibo_figure_id);
+    if (m.figure < 0 && !g_amiibo_figs.empty()) {
+        static int vis[1024];
+        if (m.visible_figures(vis, 1024) > 0) m.figure = vis[0], m.apply_reader(false);
+    }
+    rt_log("[amiibo] catalogue %s: %d figures, %d series\n", loaded ? g_amiibo_dir.c_str() : "absent",
+           (int)g_amiibo_figs.size(), m.ndyn_series - 1);
+}
+#endif
 menu_ps5::Model &model() {
     static SettingsStore store;
     static UsermodsList mods;
+#if SMM2_PS5_ONLINE
+    static RealAmiiboHost amiibo_host;
+#endif
     static menu_ps5::Model *m = [] {
         menu_ps5::Model *n = new menu_ps5::Model;
         n->store = &store;
         n->mods = &mods;
         n->sync();
+#if SMM2_PS5_ONLINE
+        amiibo_init_real(*n, amiibo_host);
+#endif
         return n;
     }();
     return *m;
@@ -495,6 +599,8 @@ const char *action_text(int f) {
 const char *option_text(int f, int i) {
     const data::Field &d = data::kFields[f];
     if (d.type == data::Type::Dynamic) return figure_name(i);
+    if (f == data::F_series && g_model.dyn_series && g_model.ndyn_series > 0)
+        return i == 0 ? tr(data::S_all) : (i > 0 && i < g_model.ndyn_series ? g_model.dyn_series[i] : tr(data::S_all));
     return i >= 0 && i < d.count ? tr(d.options[i].key) : tr(data::S_none);
 }
 
@@ -706,7 +812,7 @@ void draw_row(const Layout &L, const menu_ps5::Slot &sl, bool outlined) {
     case data::Type::Choice: case data::Type::Dynamic: {
         end = L.caret(right - 10, cy) - 24;
         const char *t = d.type == data::Type::Dynamic ? figure_name(g_model.figure)
-                      : tr(data::kSeries[g_model.val[data::F_series]].key);
+                      : option_text(data::F_series, g_model.val[data::F_series]);
         end -= L.width(28, t);
         L.text(28, end, cy, kInk, t);
         break;
@@ -732,19 +838,48 @@ void draw_figure(const Layout &L) {
     const menu_ps5::Rect p = g.poster;
     const int fi = g_model.figure;
     const data::Figure *fig = fi >= 0 && fi < g_model.ncatalog ? &g_model.catalog[fi] : nullptr;
-    const bool ghost = !fig || fig->art < 0 || !g_fig;
     const menu_ps5::Reader &rd = g_model.reader;
+    const bool on_reader = rd.state == menu_ps5::Reader::Mounted || rd.state == menu_ps5::Reader::Read;
     L.nine(Id::Shadow, p.x, p.y + 8, p.w, p.h, IM_COL32(0, 0, 0, 0), 22);
     L.nine(Id::Card, p.x, p.y, p.w, p.h, kWhite, 22);
+    if (on_reader)
+        L.dl->AddRect(L.at(p.x - 4, p.y - 4), L.at(p.x + p.w + 4, p.y + p.h + 4), kFocus, 24 * L.s, 0, 6 * L.s);
     // the art: a yellow field (the top, or the left on a narrow output), the picture in it
     const menu_ps5::Rect art = g.thin ? menu_ps5::Rect{p.x, p.y, 215, p.h} : menu_ps5::Rect{p.x, p.y, p.w, 269};
     L.dl->AddRectFilled(L.at(art.x, art.y), L.at(art.x + art.w, art.y + art.h), IM_COL32(0xFF, 0xD9, 0x3B, 255), 22 * L.s,
                         g.thin ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersTop);
     const float side = fminf(art.w, art.h) - 20, ix = art.cx() - side * 0.5f, iy = art.y + (art.h - side) * 0.5f;
-    if (!ghost) {
+    bool ghost = true;
+#if SMM2_PS5_ONLINE
+    if (fig && !g_amiibo_entries.empty() && fi < (int)g_amiibo_entries.size()) {
+        if (g_amiibo_pic_idx != fi) {
+            g_amiibo_pic_idx = fi;
+            g_amiibo_pic_tex = 0;
+            g_amiibo_pic_w = g_amiibo_pic_h = 0;
+            std::vector<uint8_t> rgba;
+            if (menu_ps5::amiibo::picture(g_amiibo_dir, g_amiibo_entries[fi], rgba)) {
+                g_amiibo_pic_w = g_amiibo_entries[fi].w;
+                g_amiibo_pic_h = g_amiibo_entries[fi].h;
+                g_amiibo_pic_tex = (ImTextureID)vk_imgui_texture_stream(rgba.data(), g_amiibo_pic_w, g_amiibo_pic_h);
+            }
+        }
+        if (g_amiibo_pic_tex && g_amiibo_pic_w > 0 && g_amiibo_pic_h > 0) {
+            const float avail_w = art.w - 24, avail_h = art.h - 24;
+            const float sc = fminf(avail_w / g_amiibo_pic_w, avail_h / g_amiibo_pic_h);
+            const float dw = g_amiibo_pic_w * sc, dh = g_amiibo_pic_h * sc;
+            L.dl->AddImage(g_amiibo_pic_tex, L.at(art.cx() - dw * 0.5f, art.cy() - dh * 0.5f),
+                           L.at(art.cx() + dw * 0.5f, art.cy() + dh * 0.5f));
+            ghost = false;
+        }
+    }
+#else
+    if (fig && fig->art >= 0 && g_fig) {
         const float u0 = (float)fig->art / data::kFigureCells, u1 = (float)(fig->art + 1) / data::kFigureCells;
         L.dl->AddImage(g_fig, L.at(ix, iy), L.at(ix + side, iy + side), ImVec2(u0, 0), ImVec2(u1, 1));
-    } else {  // (none: a soft placeholder)
+        ghost = false;
+    }
+#endif
+    if (ghost) {  // (none: a soft placeholder)
         L.dl->AddCircleFilled(L.at(art.cx(), art.cy()), side * 0.3f * L.s, IM_COL32(0xFF, 0xF0, 0xB0, 255), 48);
     }
     const char *tag = tr(ghost ? data::S_noImage : data::S_reader);
@@ -865,12 +1000,12 @@ void draw_footer(const Layout &L) {
 }
 
 // ---- the editors over the menu, on the foreground list: the choice popup (Prompt 02) and the slider's
-menu_ps5::Choice g_choices[16];
+menu_ps5::Choice g_choices[1024];
 void draw_choice(const Layout &L, ImDrawList *fg, float w, float h) {
     using namespace menu_ps5;
     const ChoiceState &p = g_model.popup;
     const int f = g_model.edit_f, n = p.count;
-    if (f < 0 || n > 16) return;
+    if (f < 0 || n > 1024) return;
     const data::Field &d = data::kFields[f];
     for (int i = 0; i < n; i++) {
         const int id = g_model.choice_ids[i];
@@ -1628,6 +1763,7 @@ void ps5_menu_frame(float w, float h) {
     hud_reset();  // (open: the readings start again when the HUD shows)
 #if SMM2_PS5_ONLINE
     poll_online();
+    g_model.poll_amiibo();
 #endif
     g_model.advance(io.DeltaTime);
     if (g_model.edit == menu_ps5::Model::Edit::Calibrate) {  // (the patterns, not the panel: no veil either)
