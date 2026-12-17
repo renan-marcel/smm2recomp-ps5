@@ -50,6 +50,11 @@ Settings g_settings = {
     .hdr_values = {1000, 200, 160},  // (hdr_ranges' initial values)
     .frame_gen = FRAMEGEN_OFF,
     .frame_gen_by = FG_BY_BUILTIN,
+    .amiibo_emulation = true,
+    .amiibo_random_uid = true,
+    .amiibo_auto_touch = true,
+    .amiibo_series = "all",
+    .amiibo_figure_id = "",
 };
 
 const char *const g_theme_names[N_THEMES] = {"Default", "NES"};
@@ -207,6 +212,11 @@ void settings_load(void) {
         else if (!strcmp(key, "menu_ab_swap")) g_settings.menu_ab_swap = atoi(val) != 0;
         else if (!strcmp(key, "touch_pointer")) g_settings.touch_pointer = atoi(val) != 0;
         else if (!strcmp(key, "mods_order")) g_settings.mods_order = atoi(val) != 0;
+        else if (!strcmp(key, "amiibo_emulation")) g_settings.amiibo_emulation = atoi(val) != 0;
+        else if (!strcmp(key, "random_tag_id")) g_settings.amiibo_random_uid = atoi(val) != 0;
+        else if (!strcmp(key, "touch_when_the_game_asks")) g_settings.amiibo_auto_touch = atoi(val) != 0;
+        else if (!strcmp(key, "amiibo_series")) snprintf(g_settings.amiibo_series, sizeof g_settings.amiibo_series, "%s", val);
+        else if (!strcmp(key, "amiibo_figure_id")) snprintf(g_settings.amiibo_figure_id, sizeof g_settings.amiibo_figure_id, "%s", val);
         else if (!strcmp(key, "pads_from_p2")) g_settings.pads_from_p2 = atoi(val) != 0;
         else if (!strcmp(key, "move_360")) g_settings.move_360 = atoi(val) != 0;
         else if (!strcmp(key, "blur_removal")) g_settings.blur_removal = atoi(val) != 0;
@@ -305,6 +315,11 @@ void settings_save(void) {
     fprintf(f, "menu_ab_swap = %d\n", g_settings.menu_ab_swap);
     fprintf(f, "touch_pointer = %d\n", g_settings.touch_pointer);
     fprintf(f, "mods_order = %d\n", g_settings.mods_order);
+    fprintf(f, "amiibo_emulation = %d\n", g_settings.amiibo_emulation);
+    fprintf(f, "random_tag_id = %d\n", g_settings.amiibo_random_uid);
+    fprintf(f, "touch_when_the_game_asks = %d\n", g_settings.amiibo_auto_touch);
+    fprintf(f, "amiibo_series = %s\n", g_settings.amiibo_series[0] ? g_settings.amiibo_series : "all");
+    fprintf(f, "amiibo_figure_id = %s\n", g_settings.amiibo_figure_id);
     fprintf(f, "pads_from_p2 = %d\n", g_settings.pads_from_p2);
     fprintf(f, "stick_deadzone_l = %d\n", g_settings.stick_deadzone_l);
     fprintf(f, "stick_deadzone_r = %d\n", g_settings.stick_deadzone_r);

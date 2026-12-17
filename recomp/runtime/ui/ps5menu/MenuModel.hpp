@@ -239,17 +239,32 @@ struct ModList {
     virtual ~ModList() = default;
 };
 
+// Virtual Amiibo host bridge (ps5-amiibo-criacao-menu.md §5): configure / select / touch / status / save_prefs.
+// Null in the host preview tests (uses the built-in simulated Reader); wired to amiibo_core.c + settings.c on PS5.
+struct AmiiboHost {
+    virtual void configure(bool emu, bool random_uid, bool auto_touch) = 0;
+    virtual void select(const char *id_hex, const char *name) = 0;
+    virtual void touch(bool on) = 0;
+    virtual Reader::State status() = 0;
+    virtual void save_prefs(bool emu, bool random_uid, bool auto_touch, const char *series_id, const char *figure_id) = 0;
+    virtual ~AmiiboHost() = default;
+};
+
 struct Model {
     // ---- the values: a bound field's from the store at each open (sync), the preview's in memory (the defaults
     // again at each start of the process)
     int16_t val[data::F_count];
     Store *store = nullptr;       // (none: nothing read or saved)
     ModList *mods = nullptr;      // (none: the installed-mods card has nothing to open)
+    AmiiboHost *amiibo_host = nullptr;  // (none: simulated Reader)
     int mods_rows[64];            // the list's rows: folder indices in the order shown
     int mods_n = 0;
     int figure = -1;              // the selected figure (catalog index); its id is amiibo_figure_id's value
+    int amiibo_opened_figure = -1;
     const data::Figure *catalog = data::kFigures;
     int ncatalog = (int)(sizeof data::kFigures / sizeof data::kFigures[0]);
+    const char *const *dyn_series = nullptr;  // optional dynamic series list (dyn_series[0] = "all")
+    int ndyn_series = 0;
     Reader reader;
     uint32_t rng = 0x9E3779B9u;   // (Escolher ao acaso)
 
@@ -271,7 +286,7 @@ struct Model {
     Edit edit = Edit::None;
     int edit_f = -1;
     ChoiceState popup;
-    int choice_ids[16];           // the popup's rows: option indices (the figure: catalog indices)
+    int choice_ids[1024];         // the popup's rows: option indices (the figure: catalog indices)
     int slider = 0;               // the slider's copy
     int hdr_status = 0;           // the store's hdr_status (kHdrActive: HDR10 on); its keep countdown (0: none)
     int hdr_keep_s = 0;
@@ -341,9 +356,17 @@ struct Model {
     }
     bool editing() const { return edit != Edit::None; }
     bool amiibo() const { return tab == data::T_amiibo; }
+    int series_count() const {
+        return dyn_series && ndyn_series > 0 ? ndyn_series : (int)(sizeof data::kSeries / sizeof data::kSeries[0]);
+    }
+    const char *series_id_at(int idx) const {
+        if (dyn_series && ndyn_series > 0) return idx >= 0 && idx < ndyn_series ? dyn_series[idx] : "all";
+        constexpr int n = (int)(sizeof data::kSeries / sizeof data::kSeries[0]);
+        return idx >= 0 && idx < n ? data::kSeries[idx].id : "all";
+    }
     int visible_figures(int *out, int max) const {  // the catalog through the series filter
         int n = 0;
-        const char *sid = data::kSeries[val[data::F_series]].id;
+        const char *sid = series_id_at(val[data::F_series]);
         for (int i = 0; i < ncatalog; i++)
             if (!strcmp(sid, "all") || !strcmp(catalog[i].series, sid))
                 if (n < max) out[n++] = i;
@@ -355,7 +378,7 @@ struct Model {
         for (int i = 0; i < ncatalog; i++)
             if (!strcmp(catalog[i].id, id)) figure = i;
         if (figure < 0) return;
-        const char *sid = data::kSeries[val[data::F_series]].id;
+        const char *sid = series_id_at(val[data::F_series]);
         if (strcmp(sid, "all") && strcmp(sid, catalog[figure].series)) val[data::F_series] = 0;
     }
     void set_catalog(const data::Figure *c, int n, const char *restore_id) {
@@ -365,9 +388,25 @@ struct Model {
         apply_reader();
         layout();
     }
-    void apply_reader() {
-        reader.configure(on(data::F_amiibo_emulation), on(data::F_random_tag_id), on(data::F_touch_when_the_game_asks));
+    void apply_reader(bool persist = false) {
+        const bool emu = on(data::F_amiibo_emulation), ruid = on(data::F_random_tag_id), autot = on(data::F_touch_when_the_game_asks);
+        reader.configure(emu, ruid, autot);
         reader.select(figure);
+        if (amiibo_host) {
+            amiibo_host->configure(emu, ruid, autot);
+            if (figure >= 0 && figure < ncatalog) amiibo_host->select(catalog[figure].id, catalog[figure].name);
+            else amiibo_host->select(nullptr, nullptr);
+            reader.state = amiibo_host->status();
+            if (persist) {
+                const char *fid = (figure >= 0 && figure < ncatalog) ? catalog[figure].id : "";
+                amiibo_host->save_prefs(emu, ruid, autot, series_id_at(val[data::F_series]), fid);
+            }
+        }
+    }
+    void poll_amiibo() {
+        if (!amiibo_host) return;
+        const Reader::State st = amiibo_host->status();
+        if (st != reader.state) reader.state = st, layout();
     }
 
     // which fields show: this tab's, and frame generation's own after its mode
@@ -389,9 +428,14 @@ struct Model {
         if (d.type == data::Type::Future || d.type == data::Type::Read || d.type == data::Type::Meter) return true;
         int vis[16];
         bool any = visible_figures(vis, 16) > 0;
-        if (f == data::F_touch_remove)
+        if (f == data::F_touch_remove) {
+            if (amiibo_host) {
+                const bool mounted = reader.state == Reader::Mounted || reader.state == Reader::Read;
+                return !reader.emulation || (!mounted && !(reader.state == Reader::Seeking && figure >= 0));
+            }
             return !reader.emulation || (reader.mounted < 0 && !(reader.state == Reader::Seeking && figure >= 0));
-        if (f == data::F_simulate) return !reader.emulation || ncatalog == 0 || reader.state == Reader::Read;
+        }
+        if (f == data::F_simulate) return amiibo_host != nullptr || !reader.emulation || ncatalog == 0 || reader.state == Reader::Read;
         if (f == data::F_figure || f == data::F_surprise_me) return !any;
         // the HDR adjustments and their patterns: only with HDR10 on (the mode itself never locks: SDR is always there)
         if (f == data::F_hdr_peak_nits || f == data::F_hdr_paper_white_nits || f == data::F_hdr_ui_white_nits ||
@@ -604,6 +648,8 @@ struct Model {
     void open() {
         sync();
         if (mods) mods->rescan();
+        amiibo_opened_figure = figure;
+        poll_amiibo();
         open_ = true;
         cancel_edit();
         gen++;
@@ -626,7 +672,13 @@ struct Model {
         press = Press();
         pointer = false;
         trackpad.ref = false;
-        if (reader.state == Reader::Seeking && reader.auto_touch) reader.touch(true);
+        if (amiibo_host) {
+            if (figure != amiibo_opened_figure && figure >= 0 && reader.state == Reader::Seeking &&
+                reader.emulation && reader.auto_touch)
+                amiibo_host->touch(true);
+        } else if (reader.state == Reader::Seeking && reader.auto_touch) {
+            reader.touch(true);
+        }
     }
     void place_on_focus() {
         const Slot *s = slot_of(focus[tab]);
@@ -639,15 +691,16 @@ struct Model {
         val[f] = (int16_t)v;
         if (store && data::kFields[f].bind != data::B_none) store->save(data::kFields[f].bind, v);
         if (f == data::F_series) {  // (the filter: its first figure)
-            int vis[16];
-            figure = visible_figures(vis, 16) > 0 ? vis[0] : -1;
+            int vis[1024];
+            figure = visible_figures(vis, 1024) > 0 ? vis[0] : -1;
         }
-        apply_reader();
+        const bool amiibo_opt = data::kFields[f].page == data::T_amiibo;
+        apply_reader(amiibo_opt);
         layout();
     }
     void set_figure(int i) {
         figure = i;
-        apply_reader();
+        apply_reader(true);
     }
     void action(int f) {
         if (locked(f)) return;
@@ -657,14 +710,21 @@ struct Model {
                 sync();
             }
         } else if (f == data::F_surprise_me) {  // another of the series, when there is one
-            int vis[16], n = visible_figures(vis, 16), others[16], m = 0;
+            static int vis[1024], others[1024];
+            int n = visible_figures(vis, 1024), m = 0;
             for (int i = 0; i < n; i++)
                 if (vis[i] != figure) others[m++] = vis[i];
             if (m) rng = rng * 1664525u + 1013904223u, set_figure(others[(rng >> 8) % m]);
         } else if (f == data::F_simulate) {
             reader.simulate();
         } else if (f == data::F_touch_remove) {
-            reader.touch(reader.mounted < 0);
+            if (amiibo_host) {
+                const bool mounted = reader.state == Reader::Mounted || reader.state == Reader::Read;
+                amiibo_host->touch(!mounted);
+                reader.state = amiibo_host->status();
+            } else {
+                reader.touch(reader.mounted < 0);
+            }
         }
         layout();
     }
@@ -694,14 +754,18 @@ struct Model {
         case data::Type::Choice: case data::Type::Dynamic: {
             int n = 0, cur = 0;
             if (d.type == data::Type::Dynamic) {
-                int vis[16];
-                n = visible_figures(vis, 16);
+                static int vis[1024];
+                n = visible_figures(vis, 1024);
                 for (int i = 0; i < n; i++) {
                     choice_ids[i] = vis[i];
                     if (vis[i] == figure) cur = i;
                 }
+            } else if (f == data::F_series && dyn_series && ndyn_series > 0) {
+                n = ndyn_series < 1024 ? ndyn_series : 1024;
+                for (int i = 0; i < n; i++) choice_ids[i] = i;
+                cur = val[f] >= 0 && val[f] < n ? val[f] : 0;
             } else {
-                n = d.count < 16 ? d.count : 16;
+                n = d.count;
                 for (int i = 0; i < n; i++) choice_ids[i] = i;
                 cur = val[f];
             }
@@ -1100,9 +1164,12 @@ struct Model {
             int d = (down & pad::Left) ? -1 : 1;
             const data::Field &fd = data::kFields[f];
             if (fd.type == data::Type::Dynamic) {
-                int vis[16], n = visible_figures(vis, 16), at = 0;
+                static int vis[1024];
+                int n = visible_figures(vis, 1024), at = 0;
                 for (int i = 0; i < n; i++) if (vis[i] == figure) at = i;
                 if (n) set_figure(vis[(at + n + d) % n]);
+            } else if (f == data::F_series && dyn_series && ndyn_series > 0) {
+                commit(f, (val[f] + ndyn_series + d) % ndyn_series);
             } else if (fd.type == data::Type::Choice || fd.type == data::Type::Toggle) {
                 commit(f, (val[f] + fd.count + d) % fd.count);
             }

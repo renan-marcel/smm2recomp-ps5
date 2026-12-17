@@ -105,6 +105,12 @@ typedef struct {
     bool skip_intro;     // skip the boot logo presentation animations
     int theme;           // THEME_*: the look of the menu (Video tab > Theme)
     bool ahead_fast;     // prepare shaders at full speed (all cores, no waiting for quiet moments): Video > Shaders
+    // virtual amiibo (runtime/services/amiibo_core.h, runtime/ui/ps5_menu.mm)
+    bool amiibo_emulation;
+    bool amiibo_random_uid;
+    bool amiibo_auto_touch;
+    char amiibo_series[48];
+    char amiibo_figure_id[24];
 } Settings;
 
 enum { N_TUNIC_COLOURS = 13, N_HEART_COLOURS = 9 };
