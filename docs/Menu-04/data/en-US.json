@@ -318,5 +318,11 @@
   "onlineFailed": "Sign-in failed",
   "onlineSavedRestart": "Saved. Takes effect on next launch.",
   "onlineLater": "Later",
-  "onlineNever": "Don't ask again"
+  "onlineNever": "Don't ask again",
+  "o.s80": "80%",
+  "o.s90": "90%",
+  "o.s100": "100%",
+  "o.s110": "110%",
+  "o.s120": "120%",
+  "hudFrametime": "Frame"
 }

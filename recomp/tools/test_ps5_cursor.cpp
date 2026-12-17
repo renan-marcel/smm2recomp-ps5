@@ -120,7 +120,7 @@ int main() {
               "Native 100%%: 1280 x 720");
         CHECK(m->val[data::F_micGain] == 45, "gain %d", m->val[data::F_micGain]);
         CHECK(!m->on(data::F_mic) && !m->on(data::F_graph) && !m->on(data::F_fpsCounter), "mic, graph, FPS off");
-        CHECK(m->locked(data::F_size) && data::kFields[data::F_size].type == data::Type::Future, "Tamanho do menu: Em breve, locked");
+        CHECK(!m->locked(data::F_size) && data::kFields[data::F_size].type == data::Type::Choice && data::kFields[data::F_size].count == 5, "Tamanho do menu: 5 choices, unlocked");
         CHECK(data::kFields[data::F_multiple].count == 7 && !strcmp(data::kFields[data::F_multiple].options[0].id, "2x"), "2x..8x");
         CHECK(m->figure == 0 && !strcmp(m->catalog[0].id, "0000000000000001"), "figure: Nico");
         delete m;
@@ -352,10 +352,10 @@ int main() {
     // ---- the pointer over a locked control: the blocked cursor, no click; the tabs and the shoulder keys click
     {
         Model *m = fresh();
-        m->set_tab(data::T_game);
-        Rect c = card_of(*m, data::F_size);
+        m->set_tab(data::T_amiibo);
+        Rect c = card_of(*m, data::F_touch_remove);
         point(*m, c.cx(), c.cy());
-        CHECK(m->cursor() == Model::Cursor::Blocked, "Em breve: blocked");
+        CHECK(m->cursor() == Model::Cursor::Blocked, "locked control: blocked");
         click(*m);
         CHECK(!m->editing(), "nothing opens");
         point(*m, m->tab_x[4] + 50, m->g.tab_y + 30);

@@ -36,6 +36,8 @@ Settings g_settings = {
     .show_fps = false,
     .touch_pointer = true,
     .show_memory = false,
+    .show_frametime = false,
+    .menu_size = 0,
     .inv_keys = true,
     .tracker = true,
     .chaos_letters = CHAOS_LETTERS_MAP,
@@ -183,6 +185,11 @@ void settings_load(void) {
                 if (atoi(val) == k_aniso[i]) g_settings.anisotropy = k_aniso[i];
         }
         else if (!strcmp(key, "show_memory")) g_settings.show_memory = atoi(val) != 0;
+        else if (!strcmp(key, "show_frametime")) g_settings.show_frametime = atoi(val) != 0;
+        else if (!strcmp(key, "menu_size")) {
+            int p = atoi(val);
+            g_settings.menu_size = p <= 80 ? 0 : p <= 90 ? 1 : p <= 100 ? 2 : p <= 110 ? 3 : 4;
+        }
         else if (!strcmp(key, "ahead_fast")) g_settings.ahead_fast = atoi(val) != 0;
         else if (!strcmp(key, "theme")) {  // (a name from g_theme_names; anything else: the default)
             g_settings.theme = THEME_DEFAULT;
@@ -286,6 +293,9 @@ void settings_save(void) {
     if (g_settings.anisotropy) fprintf(f, "anisotropy = %d\n", g_settings.anisotropy);
     else fprintf(f, "anisotropy = off\n");
     fprintf(f, "show_memory = %d\n", g_settings.show_memory);
+    fprintf(f, "show_frametime = %d\n", g_settings.show_frametime);
+    static const int k_menu_pct[5] = {80, 90, 100, 110, 120};
+    fprintf(f, "menu_size = %d\n", k_menu_pct[g_settings.menu_size >= 0 && g_settings.menu_size < 5 ? g_settings.menu_size : 0]);
     fprintf(f, "ahead_fast = %d\n", g_settings.ahead_fast);
     fprintf(f, "theme = %s\n", g_theme_names[g_settings.theme >= 0 && g_settings.theme < N_THEMES ? g_settings.theme : THEME_DEFAULT]);
     fprintf(f, "hdr_mode = %s\n", hdr_mode_key((HdrMode)g_settings.hdr_mode));
@@ -495,6 +505,8 @@ int settings_bind_get(int bind) {
         return 0;
     case 69: return clampi(s->vibration, 0, 100);
     case 70: return clampi(s->controls_map, 0, 1);
+    case 71: return s->show_frametime;
+    case 72: return clampi(s->menu_size, 0, 4);
     default: return (bind >= 12 && bind <= 20) || (bind >= 27 && bind <= 29) ? game_mod_bind_get(bind) : 0;
     }
 }
@@ -537,6 +549,8 @@ void settings_bind_set(int bind, int v) {
         break;
     }
     case 70: s->controls_map = clampi(v, 0, 1); break;
+    case 71: s->show_frametime = v != 0; break;
+    case 72: s->menu_size = clampi(v, 0, 4); break;
     case 30: s->anisotropy = k_aniso[clampi(v, 0, 4)]; break;
     case 31: s->scaling_filter = k_scale_menu[clampi(v, 0, 3)]; break;
     default:

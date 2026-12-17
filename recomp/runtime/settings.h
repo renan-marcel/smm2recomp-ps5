@@ -57,6 +57,8 @@ typedef struct {
                               // background (Audio tab, #76): runtime/services/audio.c, bg_mute.h
     bool show_fps;
     bool show_memory;  // the app's memory use in the corner (menu.mm, platform.h plat_memory_used)
+    bool show_frametime;  // per-frame time graph in the HUD (Debug > Tempo por quadro)
+    int menu_size;        // PS5 menu scale index: 0=80%, 1=90%, 2=100%, 3=110%, 4=120%
     bool touch_pointer;  // the PS5 touch pointer (right stick, touchpad; R3 or its click touch): runtime/ui/ps5_menu.mm
     int hud_corner;    // the PS5 HUD's corner (FPS, memory): 0 top left, 1 top right, 2 bottom left, 3 bottom right
     CrtProfile crt;
@@ -141,7 +143,8 @@ int settings_bind_get(int bind);  // (21 output_res, 22 internal_res: the PS5 me
                                   //  32..52 CRT profile, adjustments and restore (nvn/crt_params.h);
                                   //  53..60 HDR: mode, nits, restore, calibration, status, confirmation (nvn/hdr.h);
                                   //  61..68 Online: service, OCW (domain/ip/token), Nextendo (sign in/out), own server (address/token);
-                                  //  69 vibration (0..100), 70 controls_map (0 Standard, 1 Alternate))
+                                  //  69 vibration (0..100), 70 controls_map (0 Standard, 1 Alternate);
+                                  //  71 show_frametime, 72 menu_size (0..4 = 80%..120%))
 void settings_bind_set(int bind, int value);
 int settings_internal_mode(int index);
 // HDR10 (runtime/nvn/hdr.h; the renderer's side, nvn/vulkan/device.c): the mode the output follows now (a change from

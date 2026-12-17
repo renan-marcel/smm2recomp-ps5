@@ -1174,9 +1174,31 @@
       "id": "size",
       "label": "f.size",
       "icon": "Upscale",
-      "type": "future",
-      "initial": 100,
-      "options": []
+      "type": "choice",
+      "initial": "s80",
+      "options": [
+        {
+          "id": "s80",
+          "key": "o.s80"
+        },
+        {
+          "id": "s90",
+          "key": "o.s90"
+        },
+        {
+          "id": "s100",
+          "key": "o.s100"
+        },
+        {
+          "id": "s110",
+          "key": "o.s110"
+        },
+        {
+          "id": "s120",
+          "key": "o.s120"
+        }
+      ],
+      "bind": "menu_size"
     },
     {
       "page": "controls",
@@ -1745,7 +1767,8 @@
           "id": "on",
           "key": "on"
         }
-      ]
+      ],
+      "bind": "show_frametime"
     },
     {
       "page": "online",
