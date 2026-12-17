@@ -26,6 +26,7 @@ typedef int hsocklen_t;
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 typedef int hsock_t;
@@ -36,7 +37,12 @@ static inline int hsock_poll(hpollfd *f, unsigned n, int ms) { return poll(f, (n
 static inline int hsock_errno(void) { return errno; }
 static inline void hsock_startup(void) {}
 static inline void hsock_nonblock(hsock_t s) {
-    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+    int fl = fcntl(s, F_GETFL, 0);
+    if (fl >= 0) fcntl(s, F_SETFL, fl | O_NONBLOCK);
+#ifdef FIONBIO
+    int nb = 1;
+    ioctl(s, FIONBIO, &nb);
+#endif
 #ifdef SO_NOSIGPIPE
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);

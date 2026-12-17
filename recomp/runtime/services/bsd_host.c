@@ -198,7 +198,11 @@ static int wait_events(BsdSock *s, short events, int64_t ms, bool guest) {
 int bsd_sock_wait(BsdSock *s, bool write, int timeout_ms) { return wait_events(s, write ? POLLOUT : POLLIN, timeout_ms, false); }
 
 int bsd_sock_send(BsdSock *s, const void *data, size_t len) {
-    long n = send(s->h, (const char *)data, HSOCK_IOLEN(len), MSG_NOSIGNAL);
+    int flags = MSG_NOSIGNAL;
+#ifdef MSG_DONTWAIT
+    flags |= MSG_DONTWAIT;
+#endif
+    long n = send(s->h, (const char *)data, HSOCK_IOLEN(len), flags);
     if (n >= 0) s->bytes_out += (uint64_t)n;
     if (n >= 0 && !s->t_conn) s->t_conn = plat_now_ns();
     if (n >= 0) return (int)n;
@@ -206,7 +210,11 @@ int bsd_sock_send(BsdSock *s, const void *data, size_t len) {
 }
 
 int bsd_sock_recv(BsdSock *s, void *data, size_t len) {
-    long n = recv(s->h, (char *)data, HSOCK_IOLEN(len), 0);
+    int flags = 0;
+#ifdef MSG_DONTWAIT
+    flags |= MSG_DONTWAIT;
+#endif
+    long n = recv(s->h, (char *)data, HSOCK_IOLEN(len), flags);
     s->recvs++;
     if (n > 0 && !s->t_first_in) s->t_first_in = plat_now_ns();
     if (n >= 0) s->bytes_in += (uint64_t)n;

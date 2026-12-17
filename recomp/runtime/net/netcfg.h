@@ -83,6 +83,10 @@ void net_log_redact(const char *in, char *out, size_t cap);
 void net_log_secret(const char *s);
 #define NLOG(...) do { if (net_log_on()) LOG(__VA_ARGS__); } while (0)
 
+// Resolve an allowed host name to IPv4 addresses (host byte order). Falls back to UDP DNS on PS5 where libc
+// getaddrinfo() lacks /etc/resolv.conf inside the title sandbox. Returns the number of addresses written (0 on error).
+int net_dns_resolve_v4(const char *host, uint32_t *ips, int max_ips);
+
 // For a settings page: the backends, which can be chosen now, and choosing one (saved; takes effect at the next
 // start). Nextendo is available while a Nextendo account is signed in.
 typedef struct { NetBackend id; const char *key, *label, *desc; bool available; } NetBackendOption;

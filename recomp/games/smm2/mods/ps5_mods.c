@@ -27,10 +27,12 @@ void lanky_toggles_changed(void);
 bool costumes_setting(void);  // costume.c (a setting, no list: at the next start)
 void costumes_set_setting(bool on);
 
-#define PS5_MOD_INI "/app0/smm2mods.ini"  // (the title's working directory isn't /app0)
+#define PS5_MOD_INI "/app0/smm2mods.ini"       // (the title's working directory isn't /app0)
+#define PS5_OCW_CONFIG "/app0/ocw-config.json"
 
 __attribute__((constructor)) static void ps5_mods_env(void) {
-    setenv("RECOMP_MOD_INI", PS5_MOD_INI, 0);  // (the mods read their keys from it: smm1_extras.c, smw_goal.c ...)
+    setenv("RECOMP_MOD_INI", PS5_MOD_INI, 0);        // (the mods read their keys from it: smm1_extras.c, smw_goal.c ...)
+    setenv("RECOMP_OCW_CONFIG", PS5_OCW_CONFIG, 0);  // (ocw.c reads and writes the OpenCourse World config here)
 }
 
 // ---- the menu's binds: settings.h's numbering (12..20, 27..29: the generator's BINDS order), each a label's start in

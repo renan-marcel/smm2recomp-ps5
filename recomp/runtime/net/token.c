@@ -43,7 +43,13 @@
 #include "netcfg.h"
 #include "nextendo.h"
 
+#ifdef __PROSPERO__
+#define NET_DIR      "/app0/net"
+#define ACCOUNT_FILE "/app0/net/account.txt"
+#else
+#define NET_DIR      "net"
 #define ACCOUNT_FILE "net/account.txt"
+#endif
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static uint64_t nsa_id;
@@ -88,7 +94,7 @@ static void load(void) {
     random_bytes((uint8_t *)&nsa_id, sizeof nsa_id);
     random_bytes(key, sizeof key);
     have_key = true;
-    mkdir("net", 0700);  // (Windows: the runtime's compat header takes the mode too)
+    mkdir(NET_DIR, 0700);  // (Windows: the runtime's compat header takes the mode too)
     if ((f = fopen(ACCOUNT_FILE, "w"))) {
         fprintf(f, "# The local network service account for the game's own online code (runtime/net/token.h). "
                    "Private: the key signs this account's ID tokens.\nnsa_id %016llx\nkey ", (unsigned long long)nsa_id);
@@ -131,7 +137,11 @@ static size_t from_file(const char *path, char *out, size_t cap) {
 
 // ---- backend nextendo: the RS256 token ----
 
+#ifdef __PROSPERO__
+#define JWT_KEY_FILE "/app0/net/nextendo-jwt-key.pem"
+#else
 #define JWT_KEY_FILE "net/nextendo-jwt-key.pem"
+#endif
 #define BAAS_ISS "https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com"
 
 static pthread_once_t jwt_once = PTHREAD_ONCE_INIT;
@@ -171,7 +181,7 @@ static bool jwt_key_make(void) {
     static unsigned char pem[4096];
     if (mbedtls_pk_write_key_pem(&jwt_key, pem, sizeof pem)) return false;
     const char *tmp = JWT_KEY_FILE ".tmp";
-    mkdir("net", 0700);  // (Windows: the runtime's compat header takes the mode too)
+    mkdir(NET_DIR, 0700);  // (Windows: the runtime's compat header takes the mode too)
 #ifdef _WIN32
     FILE *f = fopen(tmp, "w");
 #else

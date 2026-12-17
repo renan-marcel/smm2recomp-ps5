@@ -479,6 +479,29 @@ int main() {
         CHECK(m->slider == 95, "100 - a step: %d", m->slider);
         m->confirm_edit();
         CHECK(st.v[data::B_volume] == 95, "the slider confirmed: saved %d", st.v[data::B_volume]);
+        // runtime mode (store != nullptr): previewOnly fields are hidden across every tab
+        m->set_tab(data::T_graphics);
+        m->commit(data::F_generation, option_index(data::F_generation, "to120"));
+        CHECK(!shows(*m, data::F_profile) && !shows(*m, data::F_multiple) && !shows(*m, data::F_limit),
+              "runtime graphics: preview-only fields hidden");
+        m->set_tab(data::T_audio);
+        CHECK(!shows(*m, data::F_speakers) && !shows(*m, data::F_mic) && !shows(*m, data::F_micGain) && !shows(*m, data::F_level),
+              "runtime audio: preview-only fields hidden");
+        m->set_tab(data::T_amiibo);
+        CHECK(!shows(*m, data::F_simulate), "runtime amiibo: preview-only simulate hidden");
+        int stray_preview = 0;
+        for (int t = 0; t < data::T_count; t++) {
+            m->set_tab(t);
+            for (int i = 0; i < m->nslots; i++) {
+                int f = m->slots[i].f;
+                if (f < 0) continue;
+                const data::Field &d = data::kFields[f];
+                bool ctrl = d.type == data::Type::Choice || d.type == data::Type::Toggle || d.type == data::Type::Slider;
+                if (d.preview_only || (ctrl && d.bind == data::B_none && f != data::F_locale && d.page != data::T_amiibo))
+                    stray_preview++;
+            }
+        }
+        CHECK(stray_preview == 0, "runtime mode has 0 preview-only or unbound controls: %d", stray_preview);
         delete m;
     }
     // ---- the installed mods' list (plan docs/superpowers/plans/2026-12-15-ps5-menu-mods.md, task 3)

@@ -130,7 +130,8 @@
           "id": "handheld",
           "key": "o.handheld"
         }
-      ]
+      ],
+      "previewOnly": true
     },
     {
       "page": "graphics",
@@ -224,7 +225,8 @@
           "key": "o.8x"
         }
       ],
-      "when": "fixed"
+      "when": "fixed",
+      "previewOnly": true
     },
     {
       "page": "graphics",
@@ -267,7 +269,8 @@
           "key": "o.unlimited"
         }
       ],
-      "when": "enabled"
+      "when": "enabled",
+      "previewOnly": true
     },
     {
       "page": "graphics",
@@ -1009,7 +1012,8 @@
           "id": "Mono",
           "key": "o.Mono"
         }
-      ]
+      ],
+      "previewOnly": true
     },
     {
       "page": "audio",
@@ -1028,7 +1032,8 @@
           "key": "on"
         }
       ],
-      "group": "audioIn"
+      "group": "audioIn",
+      "previewOnly": true
     },
     {
       "page": "audio",
@@ -1040,7 +1045,8 @@
       "options": [],
       "min": 0,
       "max": 100,
-      "step": 1
+      "step": 1,
+      "previewOnly": true
     },
     {
       "page": "audio",
@@ -1050,7 +1056,8 @@
       "type": "meter",
       "initial": 0,
       "options": [],
-      "segments": 12
+      "segments": 12,
+      "previewOnly": true
     },
     {
       "page": "game",
@@ -1199,6 +1206,14 @@
         }
       ],
       "bind": "menu_size"
+    },
+    {
+      "page": "game",
+      "id": "version",
+      "label": "f.version",
+      "icon": "Text",
+      "type": "read",
+      "options": []
     },
     {
       "page": "controls",

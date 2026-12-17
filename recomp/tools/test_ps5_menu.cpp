@@ -431,9 +431,9 @@ int main(int argc, char **argv) {
     CHECK(ps5_menu_choice(data::F_volume) == 120 && ps5_menu_choice(data::F_reverb) == 1,
           "the settings read: volume %d reverb %d", ps5_menu_choice(data::F_volume), ps5_menu_choice(data::F_reverb));
     frame(1920, 1080);
-    CHECK(ps5_menu_drew("Prévia") && !ps5_menu_drew("Valores simulados"), "Gráficos: the preview stamped, no footer note");
+    CHECK(!ps5_menu_drew("Prévia") && !ps5_menu_drew("Valores simulados"), "Gráficos: no preview stamps, no footer note");
     frame(1920, 1080, false, true), frame(1920, 1080);
-    CHECK(ps5_menu_section() == 1 && ps5_menu_drew("120%") && ps5_menu_drew("Prévia"), "Áudio: 120%%, speakers a preview");
+    CHECK(ps5_menu_section() == 1 && ps5_menu_drew("120%") && !ps5_menu_drew("Prévia"), "Áudio: 120%%, preview-only fields hidden");
     frame(1920, 1080, false, true), frame(1920, 1080);
     CHECK(ps5_menu_section() == 2 && ps5_menu_drew("Reinicia"), "Jogo: the language restarts");
     CHECK(!ps5_menu_drew("Prévia"), "Jogo: Idioma do menu is real (the menu's own language), no Prévia stamp");
@@ -548,15 +548,15 @@ int main(int argc, char **argv) {
     m.focus[0] = data::F_generation, m.reveal();
     shot(dir, "ps5_menu_1080p_1_generation_to120", 1920, 1080);
     mode("off");
-    // the slider editor (Ganho do microfone, on Áudio), an eight-row list (Resolução interna)
+    // the slider editor (Volume, on Áudio), an eight-row list (Resolução interna)
     m.set_tab(data::T_audio);
-    m.focus[data::T_audio] = data::F_micGain, m.reveal();
+    m.focus[data::T_audio] = data::F_volume, m.reveal();
     key(ImGuiKey_GamepadFaceDown);
-    CHECK(ps5_menu_choosing() == data::F_micGain, "cross: Ganho do microfone's editor");
+    CHECK(ps5_menu_choosing() == data::F_volume, "cross: Volume's editor");
     key(ImGuiKey_GamepadDpadLeft);
     shot(dir, "ps5_menu_1080p_slider", 1920, 1080);
     key(ImGuiKey_GamepadFaceRight);
-    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_micGain) == 45, "circle: 45%% kept");
+    CHECK(ps5_menu_choosing() < 0 && ps5_menu_choice(data::F_volume) == 120, "circle: 120%% kept");
     m.set_tab(data::T_graphics);
     m.focus[0] = data::F_internal, m.reveal();
     key(ImGuiKey_GamepadFaceDown);
