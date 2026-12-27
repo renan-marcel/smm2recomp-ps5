@@ -95,5 +95,6 @@ No PS5 (firmware 13.60, saída 4K a 60 Hz), pelo log e por uma gravação da tel
 
 - O WAV original começa já com volume (não parte do silêncio); foi mantido assim.
 - O centro é o da parte visível. O machado avança mais que o pirulito, então a caveira fica 13 px à direita em 1080p.
-- **Em aberto:** no Story Mode a cena 3D apareceu sem o azul abaixo de cerca de 49 % da altura (interface normal). Foi vista numa
-  versão com esta splash e com o SDK e o RADV novos; não há captura 3D anterior para comparar. Falta o teste A/B sem o `logo.png` e com o driver anterior.
+- **Visto uma vez:** numa sessão, a cena 3D do Story Mode apareceu sem o azul abaixo de cerca de 49 % da altura (interface normal). Em outra sessão,
+  com o mesmo executável e a splash ativa, a mesma cena saiu certa. A causa não é conhecida. Na sessão com defeito os pipelines da cena ainda estavam sendo
+  compilados pela primeira vez com o driver novo; na boa, a maior parte já vinha do cache. É só uma pista, não testada.
