@@ -7,7 +7,7 @@ folders on the way are made (MKD). eboot.bin has its own script (deploy_eboot.py
 Confirm first that no title is in the foreground (ps5debug's ps5_foreground_app: PID 0).
 
   python -I deploy_files.py LOCAL=REMOTE [LOCAL=REMOTE ...] [--host 192.168.1.177] [--port 2121]
-  e.g. python -I deploy_files.py C:/.../dist/PPSA99015/framegen/network.fgw=framegen/network.fgw
+  e.g. python -I deploy_files.py C:/.../dist/SMMP20001/framegen/network.fgw=framegen/network.fgw
 A LOCAL folder sends every file under it, to the same places under REMOTE (LOCAL_DIR=REMOTE_DIR), each checked:
   e.g. python -I deploy_files.py C:/.../mods-generated=mods-generated
 """
@@ -58,7 +58,7 @@ def main():
     ap.add_argument("files", nargs="+", type=pair, help="LOCAL=REMOTE, REMOTE relative to the title folder")
     ap.add_argument("--host", default=os.environ.get("PS5_HOST", "192.168.1.177"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("FTP_PORT", "2121")))
-    ap.add_argument("--title", default="PPSA99015")
+    ap.add_argument("--title", default="SMMP20001")
     a = ap.parse_args()
 
     root = f"/data/homebrew/{a.title}"

@@ -27,8 +27,11 @@ void lanky_toggles_changed(void);
 bool costumes_setting(void);  // costume.c (a setting, no list: at the next start)
 void costumes_set_setting(bool on);
 
-#define PS5_MOD_INI "/app0/smm2mods.ini"       // (the title's working directory isn't /app0)
-#define PS5_OCW_CONFIG "/app0/ocw-config.json"
+#ifndef PS5_CONFIG_PATH  // (the host test: platform/ps5/files.h is the title's)
+#define PS5_CONFIG_PATH(name) "/app0/" name
+#endif
+#define PS5_MOD_INI PS5_CONFIG_PATH("smm2mods.ini")       // (the title's working directory isn't /app0)
+#define PS5_OCW_CONFIG PS5_CONFIG_PATH("ocw-config.json")
 
 __attribute__((constructor)) static void ps5_mods_env(void) {
     setenv("RECOMP_MOD_INI", PS5_MOD_INI, 0);        // (the mods read their keys from it: smm1_extras.c, smw_goal.c ...)

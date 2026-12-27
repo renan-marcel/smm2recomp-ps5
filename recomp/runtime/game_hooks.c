@@ -22,7 +22,12 @@ WEAK const char *game_romfs_overlay(void) { return NULL; }
 WEAK int game_gamebanana_id(void) { return 0; }  // (runtime/gamebanana.h: none, no GameBanana list)
 // The game is showing an error (runtime/services/am.c): a game's mod may say what it means for the player instead
 // (msg, true), e.g. that an online backend's login failed and what still works. None by default.
-WEAK bool game_online_error(char *msg, size_t cap) { (void)msg, (void)cap; return false; }
+// module, desc: the code as the dialog shows it (2306, 116), 0 for an error without one.
+WEAK bool game_online_error(uint32_t module, uint32_t desc, char *msg, size_t cap) {
+    (void)module, (void)desc, (void)msg, (void)cap;
+    return false;
+}
+WEAK bool menu_portuguese(void) { return false; }  // the menu's language (runtime/ui/ps5_menu.mm), for a game's notices
 
 // ---- a game's mod settings (the overlay menu's Mods tab, runtime/ui/menu.mm): on/off toggles; none by default. An
 // entry with value NULL starts a section titled by its label ({"Online", NULL, NULL, false}); the rest are switches.

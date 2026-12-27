@@ -68,6 +68,7 @@ static int ocw_nips, ocw_oldest;           // connected to one must keep sending
                                            // while. A ring: full, the oldest goes, so a new one always gets in
 static uint32_t ocw_cur;                   // the newest the name answered with: what net_resolve hands out
 static time_t ocw_when;
+static char hex_file[256];
 static bool trust_set;  // tls_trust was given explicitly (the ocw backend defaults to "roots" without it)
 
 static bool cfg(const char *env, const char *key, char *out, size_t cap) {
@@ -124,6 +125,7 @@ static void load(void) {
     char v[1024];
     if (cfg("RECOMP_NET_LOG", "net_log", v, sizeof v)) log_on = atoi(v) != 0;
     if (cfg("RECOMP_NET_LOG_DATA", "net_log_data", v, sizeof v)) log_data_on = atoi(v) != 0;
+    if (cfg("RECOMP_NET_HEX", "net_hex", v, sizeof v)) snprintf(hex_file, sizeof hex_file, "%s", v);
     if (cfg("RECOMP_NET_BACKEND", "backend", v, sizeof v)) {
         for (int i = 0; i < NET_BACKEND_COUNT; i++)
             if (!strcmp(v, backend_keys[i])) backend_set = (NetBackend)i;
@@ -272,6 +274,7 @@ bool net_real_sockets(void) {
 }
 bool net_log_on(void) { init(); return log_on; }
 bool net_log_data(void) { init(); return log_data_on; }
+const char *net_hex_file(void) { init(); return hex_file[0] ? hex_file : NULL; }
 
 // ---- what must never be read out of a log. The PID is the player's account id, which the TLS plaintext dump would
 // show in every NEX station URL; a registered secret is an account token (net_log_secret, e.g. OCW's). A log file is

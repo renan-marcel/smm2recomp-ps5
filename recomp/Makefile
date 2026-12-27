@@ -169,6 +169,9 @@ RT_HDRS  := $(wildcard runtime/*.h) $(wildcard runtime/platform/*.h) $(wildcard 
             $(wildcard runtime/nvn/maxwell/*.h) $(wildcard runtime/nvn/vulkan/*.h) $(wildcard runtime/ui/*.h) \
             $(wildcard runtime/net/*.h) \
             $(GAMEDIR)/game.mk
+ifeq ($(PLATFORM),ps5)
+RT_HDRS  += $(wildcard runtime/platform/ps5/*.h)
+endif
 UI_SRC   := $(filter-out runtime/ui/nextendo_ios.mm,$(wildcard runtime/ui/*.mm))
 UI_OBJ   := $(patsubst runtime/%.mm,$(B)/rt/%.o,$(UI_SRC))
 IMGUI_OBJ := $(B)/imgui/imgui.o $(B)/imgui/imgui_draw.o $(B)/imgui/imgui_tables.o $(B)/imgui/imgui_widgets.o \
@@ -237,6 +240,7 @@ DEPINC   := -I$(DEPS)/include -I.local/deps/volk -I.local/deps/VulkanMemoryAlloc
             -I.local/deps/shaderc/third_party/glslang -I.local/deps/shaderc/third_party/spirv-tools/include \
             -I.local/deps/shaderc/third_party/spirv-headers/include -I.local/ps5-build-20261208/radv-release/include
 OSFLAGS  := -D__PROSPERO__ -DVK_NO_PROTOTYPES -DGAMELIB_STATIC -DIMGUI_IMPL_VULKAN_USE_VOLK -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS  # (ImGui's Vulkan backend on volk's entry points, as the renderer; no fork/exec "open in shell": a title has no fork)
+OSFLAGS  += -include runtime/platform/ps5/files.h  # (mkdir: folders the player can write too)
 CXXFLAGS += -D__PROSPERO__
 BACKEND_SRC := $(wildcard runtime/nvn/vulkan/*.c) $(wildcard runtime/nvn/vulkan/*.cpp)
 BACKEND_OBJ := $(patsubst runtime/%.cpp,$(B)/rt/%.o,$(patsubst runtime/%.c,$(B)/rt/%.o,$(BACKEND_SRC)))

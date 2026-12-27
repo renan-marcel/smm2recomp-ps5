@@ -24,10 +24,12 @@
 #include "ps5menu/CursorSprites.hpp"
 #include "ps5menu/MenuDraw.hpp"
 #include "ps5menu/GamePointer.hpp"
+#include "ps5menu/GuideModel.hpp"
 #include "ps5menu/MenuModel.hpp"
 #include "../platform/ps5/pad_sample.h"
 
 extern "C" {
+#include "../guide.h"
 #include "../zstd_lib.h"
 extern const unsigned char g_ps5_menu_font_ttf[];  // runtime/ps5_menu_assets.c
 extern const unsigned int g_ps5_menu_font_ttf_len;
@@ -214,7 +216,7 @@ struct SettingsStore : menu_ps5::Store {  // (the runtime's settings: applied an
 #endif
     }
 };
-struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders in /app0/mods on the PS5)
+struct UsermodsList : menu_ps5::ModList {  // (runtime/usermods.c: the folders in /data/smm2/mods on the PS5, or /app0/mods)
     int count() override { return usermods_count(); }
     bool get(int i, char *name, size_t cap, bool *on) override {
         UserMod m;
@@ -538,39 +540,47 @@ void draw_header(const Layout &L) {
         }
 }
 
-void draw_tabs(const Layout &L) {
+// a tab row between the shoulder keys, each tab as wide as its text plus an equal share of what is left; xs, ws: the
+// tabs as drawn (the pointer's targets)
+void tab_row(const Layout &L, const char *const *names, int n, int current, int hover, float *xs, float *ws) {
     const menu_ps5::Geo &g = g_model.g;
     L.rect(g.nav.x, g.nav.y, g.nav.w, g.nav.h, kNav);
     L.rect(g.nav.x, g.nav.y + g.nav.h - 4, g.nav.w, 4, kNavEdge);
-    for (int k = 0; k < 2; k++) {  // the shoulder keys (clickable: one tab back, one on)
-        const menu_ps5::Rect &r = k ? g.keyR1 : g.keyL1;
-        const bool lit = g_model.hover.kind == (k ? menu_ps5::Kind::NextTab : menu_ps5::Kind::PrevTab);
-        L.sprite(k ? Id::R1 : Id::L1, r.x, r.y, r.w, r.h);
-        if (lit) L.dl->AddRect(L.at(r.x - 3, r.y - 3), L.at(r.x + r.w + 3, r.y + r.h + 3), kFocus, 14 * L.s, 0, 4 * L.s);
-    }
-    // the tabs between the shoulder keys, each as wide as its text plus an equal share of what is left
-    const float px = g.tab_font, y = g.tab_y, h = g.tab_h;
-    float widths[data::T_count], sum = 0;
-    for (int i = 0; i < data::T_count; i++) sum += widths[i] = L.width(px, tr(data::kTabNames[i]));
-    float extra = (g.tabs_x1 - g.tabs_x0 - g.gap_tabs * (data::T_count - 1) - sum) / data::T_count;
-    float fit = 1;
-    if (extra < 0) fit = (g.tabs_x1 - g.tabs_x0 - g.gap_tabs * (data::T_count - 1) - 8 * data::T_count) / sum, extra = 8;
+    L.sprite(Id::L1, g.keyL1.x, g.keyL1.y, g.keyL1.w, g.keyL1.h);
+    L.sprite(Id::R1, g.keyR1.x, g.keyR1.y, g.keyR1.w, g.keyR1.h);
+    const float px = g.tab_font, y = g.tab_y, h = g.tab_h, room = g.tabs_x1 - g.tabs_x0 - g.gap_tabs * (n - 1);
+    float sum = 0;
+    for (int i = 0; i < n; i++) sum += ws[i] = L.width(px, names[i]);
+    float extra = (room - sum) / n, fit = 1;
+    if (extra < 0) fit = (room - 8 * n) / sum, extra = 8;
     float x = g.tabs_x0;
-    for (int i = 0; i < data::T_count; i++) {
-        float w = widths[i] * fit + extra;
-        bool on = i == g_model.tab;
-        g_model.tab_x[i] = x, g_model.tab_w[i] = w;  // (the pointer's targets: the tabs as drawn)
+    for (int i = 0; i < n; i++) {
+        const float w = ws[i] * fit + extra;
+        const bool on = i == current;
+        xs[i] = x, ws[i] = w;
         L.rect(x, y + 6, w, h, on ? kTabOnShade : kTabShade, 13);
         L.nine(on ? Id::TabOn : Id::Tab, x, y, w, h, on ? kWine : kWhite, 13);
-        if (i == g_model.tab_hover() && !on)  // (under the pointer: lit while it stays)
+        if (i == hover && !on)  // (under the pointer: lit while it stays)
             L.dl->AddRect(L.at(x - 3, y - 3), L.at(x + w + 3, y + h + 3), kFocus, 15 * L.s, 0, 5 * L.s);
-        L.text_mid(px * fit, x + w * 0.5f, y + h * 0.5f, on ? kWhite : kInk, tr(data::kTabNames[i]));
+        L.text_mid(px * fit, x + w * 0.5f, y + h * 0.5f, on ? kWhite : kInk, names[i]);
         if (on) {
             if (L.tex) L.sprite(Id::Caret, x + w * 0.5f - 13, y + h + 7, 26, 15);
             else L.dl->AddTriangleFilled(L.at(x + w * 0.5f - 13, y + h + 7), L.at(x + w * 0.5f + 13, y + h + 7),
                                          L.at(x + w * 0.5f, y + h + 22), kWine);
         }
         x += w + g.gap_tabs;
+    }
+}
+
+void draw_tabs(const Layout &L) {
+    const menu_ps5::Geo &g = g_model.g;
+    const char *names[data::T_count];
+    for (int i = 0; i < data::T_count; i++) names[i] = tr(data::kTabNames[i]);
+    tab_row(L, names, data::T_count, g_model.tab, g_model.tab_hover(), g_model.tab_x, g_model.tab_w);
+    for (int k = 0; k < 2; k++) {  // the shoulder keys (clickable: one tab back, one on)
+        const menu_ps5::Rect &r = k ? g.keyR1 : g.keyL1;
+        if (g_model.hover.kind == (k ? menu_ps5::Kind::NextTab : menu_ps5::Kind::PrevTab))
+            L.dl->AddRect(L.at(r.x - 3, r.y - 3), L.at(r.x + r.w + 3, r.y + r.h + 3), kFocus, 14 * L.s, 0, 4 * L.s);
     }
 }
 
@@ -1374,13 +1384,14 @@ void draw_hud(const Layout &L) {
 }
 
 // the frame's scale and origin: the reference (wide, or narrow below 5:4) fitted into w x h, centred
+bool g_guide_on;  // (the guide is drawn: at the menu's size too)
 Layout layout(float w, float h) {
     g_model.set_view(h > 0 && w / h < 1.25f);
     Layout L;
     L.tex = g_tex;
     static const float kZoom[5] = {0.80f, 0.90f, 1.00f, 1.10f, 1.20f};
     const int si = g_model.val[data::F_size];
-    const float zoom = g_model.open_ && si >= 0 && si < 5 ? kZoom[si] : 1.0f;
+    const float zoom = (g_model.open_ || g_guide_on) && si >= 0 && si < 5 ? kZoom[si] : 1.0f;
     L.s = fminf(w / g_model.g.W, h / g_model.g.H) * zoom;
     L.o = ImVec2((w - g_model.g.W * L.s) * 0.5f, (h - g_model.g.H * L.s) * 0.5f);
     L.dl = ImGui::GetBackgroundDrawList();
@@ -1556,10 +1567,65 @@ int ps5_menu_missing_glyphs(void) {
         for (const data::Field &d : data::kFields)
             for (int i = 0; i < d.count; i++) check(f, d.options[i].badge);
         for (const data::Figure &fig : data::kFigures) check(f, fig.name), check(f, fig.id);
+        for (const auto &sec : menu_ps5::guide::kSections) {
+            check(f, sec.name.pt), check(f, sec.name.en);
+            for (int i = 0; i < sec.count; i++) {
+                check(f, sec.topics[i].name.pt), check(f, sec.topics[i].name.en);
+                for (int j = 0; j < sec.topics[i].count; j++) check(f, sec.topics[i].rows[j].text.pt), check(f, sec.topics[i].rows[j].text.en);
+            }
+        }
         check(f, "Mover cursor Move pointer 60 FPS GiB 0123456789,.%");
     }
     return missing;
 }
+
+#if SMM2_PS5_GAME_LAYER
+// The guide (runtime/guide.h): its model is moved on the pads' thread and drawn on the render thread, under one lock
+static std::atomic_flag g_guide_lock = ATOMIC_FLAG_INIT;
+static menu_ps5::guide::Model g_guide;
+static bool g_guide_seen;     // this opening is known
+static unsigned g_guide_gen;  // the openings so far
+struct GuideLock {
+    GuideLock() { while (g_guide_lock.test_and_set(std::memory_order_acquire)) {} }
+    ~GuideLock() { g_guide_lock.clear(std::memory_order_release); }
+};
+static bool guide_sync(void) {  // (locked) whether it is open; a new opening starts at the list
+    const bool on = guide_is_open();
+    if (on && !g_guide_seen) g_guide.open(), g_guide_gen++;
+    g_guide_seen = on;
+    return on;
+}
+// Every pad is the guide's while it is open. What a pad holds when it opens or closes counts for neither side until
+// let go. Returns whether *out is what the game gets.
+bool ps5_menu_guide_pad(int slot, const Smm2PS5PadSample *s, uint64_t now_ns, uint32_t *out) {
+    static uint32_t latch[4];
+    static unsigned gen[4];
+    static int owner;  // (one pad at a time: the last to press or push something)
+    if (slot < 0 || slot >= 4) return false;
+    bool leave = false;
+    {
+        GuideLock lock;
+        if (!guide_sync()) {
+            latch[slot] &= s->buttons;
+            *out = s->buttons & ~latch[slot];
+            return latch[slot] != 0;
+        }
+        if (gen[slot] != g_guide_gen) gen[slot] = g_guide_gen, latch[slot] = s->buttons;
+        latch[slot] &= s->buttons;
+        *out = 0;
+        const menu_ps5::guide::Input in = {s->buttons & ~latch[slot], s->lx, s->ly, s->ry};
+        auto off = [](uint8_t v) { return v < 64 || v > 192; };
+        if (owner != slot) {
+            if (!in.buttons && !off(in.lx) && !off(in.ly) && !off(in.ry)) return true;
+            owner = slot, g_guide.prev = 0;
+        }
+        leave = g_guide.input(in, now_ns);
+        if (leave) latch[slot] = s->buttons;
+    }
+    if (leave) guide_close();  // (it wakes the game: not under the lock)
+    return true;
+}
+#endif
 
 #ifdef __PROSPERO__
 // The DualSense's own samples (runtime/platform/ps5/gamepad.c calls this for each new one, on the thread that pumps
@@ -1567,7 +1633,14 @@ int ps5_menu_missing_glyphs(void) {
 // is held at that moment, stay from the game until let go (ps5_pad_shortcut.h) - and while it is open the samples of
 // the pad that opened it move its focus and pointer (ps5_menu_pad_route).
 extern "C" void menu_toggle(void);  // runtime/ui/ps5_presenter.mm (runtime/ui/menu.mm on a PC)
+#if SMM2_PS5_ONLINE
+extern "C" uint64_t plat_now_ns(void);
+#endif
 extern "C" uint32_t Smm2PS5_PadInput(int slot, const Smm2PS5PadSample *sample) {
+#if SMM2_PS5_ONLINE
+    uint32_t mine;
+    if (ps5_menu_guide_pad(slot, sample, plat_now_ns(), &mine)) return mine;
+#endif
     bool toggled;
     uint32_t out = ps5_menu_pad_route(slot, sample, &toggled);
     if (toggled) menu_toggle();
@@ -1623,6 +1696,176 @@ static void game_image(float w, float h) {
     (void)w, (void)h;
 #endif
 }
+#if SMM2_PS5_GAME_LAYER
+namespace guide = menu_ps5::guide;
+static const char *gt(const guide::Text &t) { return g_model.locale() == 1 ? t.en : t.pt; }
+
+// a button's picture, its left edge at x; returns its width. h: the sprites' height
+static float guide_button(const Layout &L, guide::Btn b, float x, float cy, float h) {
+    using guide::Btn;
+    const float r = h * 0.5f, k = r * 0.46f, line = r * 0.2f * L.s;
+    auto sprite = [&](Id id) {
+        const auto g = menu_ps5::region(id);
+        const float w = h * g.w / g.h;
+        L.sprite(id, x, cy - r, w, h);
+        return w;
+    };
+    switch (b) {
+    case Btn::Cross: L.cross(x + r, cy, r); return h;
+    case Btn::Circle: case Btn::Square: case Btn::Triangle: {
+        L.dl->AddCircleFilled(L.at(x + r, cy), r * L.s, kNavy, 32);
+        if (b == Btn::Circle) L.dl->AddCircle(L.at(x + r, cy), k * L.s, kWhite, 32, line);
+        else if (b == Btn::Square) L.dl->AddRect(L.at(x + r - k * .85f, cy - k * .85f), L.at(x + r + k * .85f, cy + k * .85f), kWhite, 0, 0, line);
+        else L.dl->AddTriangle(L.at(x + r, cy - k * 1.05f), L.at(x + r + k, cy + k * .65f), L.at(x + r - k, cy + k * .65f), kWhite, line);
+        return h;
+    }
+    case Btn::Dpad: {  // (a plus, its arms apart from the disc)
+        const float a = r * 0.9f, t = r * 0.34f;
+        L.rect(x + r - a, cy - t, 2 * a, 2 * t, kNavy, 4), L.rect(x + r - t, cy - a, 2 * t, 2 * a, kNavy, 4);
+        return h;
+    }
+    case Btn::LeftStick: {
+        L.dl->AddCircle(L.at(x + r, cy), r * 0.92f * L.s, kNavy, 32, line);
+        L.dl->AddCircleFilled(L.at(x + r, cy), r * 0.66f * L.s, kNavy, 32);
+        L.text_mid(h * 0.44f, x + r, cy, kWhite, "L");
+        return h;
+    }
+    case Btn::RightStick: {
+        L.dl->AddCircle(L.at(x + r, cy), r * 0.92f * L.s, kNavy, 32, line);
+        L.dl->AddCircleFilled(L.at(x + r, cy), r * 0.66f * L.s, kNavy, 32);
+        L.text_mid(h * 0.44f, x + r, cy, kWhite, "R");
+        return h;
+    }
+    case Btn::L1R1: { float w = sprite(Id::L1) + 8; x += w; return w + sprite(Id::R1); }
+    case Btn::Options: return sprite(Id::Options);
+    case Btn::Touchpad: return sprite(Id::Touchpad);
+    case Btn::TouchOptions: {
+        const float x0 = x;
+        x += sprite(Id::Touchpad) + 10;
+        L.sprite(Id::Plus, x, cy - h * .25f, h * .5f, h * .5f), x += h * .5f + 10;
+        return x + sprite(Id::Options) - x0;
+    }
+    default: return 0;
+    }
+}
+
+// a topic's lines from y down, in w; returns the y below them
+static float guide_lines(const Layout &L, const guide::Topic &t, float x, float y, float w) {
+    const float px = 30, gap = 20;
+    auto height = [&](const char *s, float ww) { return L.font(px)->CalcTextSizeA(px * kEm * L.s, FLT_MAX, ww * L.s, s).y / L.s; };
+    int step = 0;
+    for (int i = 0; i < t.count; i++) {
+        const guide::Row &r = t.rows[i];
+        const char *s = gt(r.text);
+        if (r.kind == guide::Line::Step) {
+            const float h = fmaxf(height(s, w - 66), 46);
+            char n[8];
+            snprintf(n, sizeof n, "%d", ++step);
+            L.dl->AddCircleFilled(L.at(x + 23, y + 23), 23 * L.s, kWine, 32);
+            L.text_mid(27, x + 23, y + 23, kWhite, n);
+            L.wrapped(px, x + 66, y + h * 0.5f, w - 66, kInk, s);
+            y += h + gap;
+        } else if (r.kind == guide::Line::Tip) {
+            const float h = height(s, w - 60) + 36;
+            L.rect(x, y, w, h, IM_COL32(0xFF, 0xE9, 0x9A, 255), 14);
+            L.rect(x, y, 10, h, kNavEdge, 5);
+            L.wrapped(px, x + 32, y + h * 0.5f, w - 60, kInk, s);
+            y += h + gap;
+        } else if (r.kind == guide::Line::Button) {
+            const float bw = guide_button(L, r.btn, x, y + 24, 46);
+            const float tx = fmaxf(bw, 92) + 24, h = fmaxf(height(s, w - tx), 48);
+            L.wrapped(px, x + tx, y + h * 0.5f, w - tx, kInk, s);
+            y += h + 14;
+        } else {
+            const float h = height(s, w);
+            L.wrapped(px, x, y + h * 0.5f, w, kLabel, s);
+            y += h + gap + 4;
+        }
+    }
+    return y - gap;
+}
+
+// The guide in the menu's panel, over the dimmed game. False: closed.
+static bool draw_guide(const Layout &L, float w, float h) {
+    guide::Model m;
+    {
+        GuideLock lock;
+        if (!guide_sync()) return false;
+        m = g_guide;
+    }
+    const menu_ps5::Geo &g = g_model.g;
+    const menu_ps5::Rect &p = g.panel, &hd = g.header;
+    L.dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), kVeil);
+    L.rect(p.x, p.y + 17, p.w, p.h, kPanelShade, 32);
+    L.nine(Id::Panel, p.x, p.y, p.w, p.h, kPanel, 32);
+    // the header and the sections
+    const float k = g.thin ? 0.8f : 1.f, disc = hd.x + 91 * k;
+    L.nine(Id::Header, hd.x, hd.y, hd.w, hd.h, IM_COL32(0xFF, 0xCC, 0x06, 255), 32);
+    checker(L, hd, 32);
+    L.dl->AddCircleFilled(L.at(disc, hd.cy() + 4), 40 * k * L.s, kToolShade, 48);
+    L.dl->AddCircleFilled(L.at(disc, hd.cy()), 40 * k * L.s, kWhite, 48);
+    L.text_mid(56 * k, disc, hd.cy(), kWine, "?");
+    L.text(50 * k, hd.x + 157 * k, hd.cy(), kHeadInk, gt(guide::kTitle));
+    const char *names[guide::kSectionCount];
+    float xs[guide::kSectionCount], ws[guide::kSectionCount];
+    for (int i = 0; i < guide::kSectionCount; i++) names[i] = gt(guide::kSections[i].name);
+    tab_row(L, names, guide::kSectionCount, m.section, -1, xs, ws);
+    // the topics
+    const float top = g.content_top + 6, lw = g.thin ? 300 : 440, row = 82;
+    for (int i = 0; i < m.sec().count; i++) {
+        const float y = top + i * row, rh = row - 14;
+        const bool on = i == m.topic[m.section];
+        L.rect(g.content_x, y + 4, lw, rh, IM_COL32(0xC2, 0xBD, 0xAE, 255), 14);
+        L.rect(g.content_x, y, lw, rh, on ? kWine : kWhite, 14);
+        if (on && !m.reading) L.dl->AddRect(L.at(g.content_x - 4, y - 4), L.at(g.content_x + lw + 4, y + rh + 4), kFocus, 17 * L.s, 0, 5 * L.s);
+        L.text(g.thin ? 27 : 32, g.content_x + 24, y + rh * 0.5f, on ? kWhite : kInk, gt(m.sec().topics[i].name), lw - 48);
+    }
+    // the text, on its own card, scrolled
+    const float cx = g.content_x + lw + 28;
+    const menu_ps5::Rect card = {cx, top - 6, g.content_x + g.content_w - cx + 20, g.body.bottom() - top + 6};
+    L.rect(card, IM_COL32(0xF7, 0xF5, 0xEE, 255), 18);
+    if (m.reading) L.dl->AddRect(L.at(card.x, card.y), L.at(card.x + card.w, card.y + card.h), kFocus, 18 * L.s, 0, 5 * L.s);
+    const float px0 = card.x + 34, room = card.h - 24;
+    const menu_ps5::Rect clip = {card.x + 6, card.y + 12, card.w - 12, room};
+    L.clip(clip);
+    const float y0 = clip.y + 16 - m.scroll;
+    L.text(42, px0, y0 + 24, kWine, gt(m.top().name), card.w - 90);
+    const float end = guide_lines(L, m.top(), px0, y0 + 70, card.w - 90) + 16;
+    L.unclip();
+    const float full = end - (clip.y - m.scroll), max_scroll = fmaxf(0, full - room);
+    if (max_scroll > 0) {
+        const menu_ps5::Rect bar = {card.x + card.w - 24, clip.y + 8, 12, room - 16};
+        const float th = fmaxf(60, bar.h * room / full);
+        L.rect(bar, IM_COL32(0xD5, 0xD1, 0xC5, 255), 6);
+        L.rect(bar.x, bar.y + (bar.h - th) * fminf(1, m.scroll / max_scroll), bar.w, th, IM_COL32(0x9C, 0x6E, 0x58, 255), 6);
+    }
+    {
+        GuideLock lock;
+        if (g_guide.section == m.section && g_guide.topic[m.section] == m.topic[m.section]) g_guide.set_max_scroll(max_scroll);
+    }
+    // the footer: the sections on the left, what the buttons do now on the right
+    const float left = g.foot.x, right = g.foot.x + g.foot.w, cy = g.foot.y + 50, fp = 28 * k, bh = 46 * k;
+    L.rect(left, g.foot.y, right - left, 3, kRule);
+    L.text(fp, left + guide_button(L, guide::Btn::L1R1, left, cy, bh) + 14, cy, kInk, gt(guide::kSectionsHint));
+    struct { guide::Btn b; const char *t; bool strong; } hints[4];
+    int n = 0;
+    if (!m.reading) hints[n++] = {guide::Btn::Dpad, gt(guide::kChoose), false}, hints[n++] = {guide::Btn::Cross, gt(guide::kRead), false};
+    if (max_scroll > 0) hints[n++] = {guide::Btn::RightStick, gt(guide::kScroll), false};
+    const bool sure = !m.reading && m.leave_until;
+    hints[n++] = {guide::Btn::Circle, gt(m.reading ? guide::kBack : sure ? guide::kLeaveSure : guide::kLeave), sure};
+    float x = right;
+    for (int i = n; i-- > 0;) {
+        const float tw = L.width(fp, hints[i].t);
+        x -= tw;
+        if (hints[i].strong) L.rect(x - bh - 26, cy - 32 * k, tw + bh + 42, 64 * k, IM_COL32(0xFF, 0xDD, 0x66, 255), 14);
+        L.text(fp, x, cy, hints[i].strong ? kWine : kInk, hints[i].t);
+        x -= bh + 12;
+        guide_button(L, hints[i].b, x, cy, bh);
+        x -= 36 * k;
+    }
+    return true;
+}
+#endif
 static void game_pointer(const Layout &L, float dt, float w, float h) {
 #if SMM2_PS5_GAME_LAYER
     menu_ps5::TouchEv ev[64];
@@ -1655,6 +1898,8 @@ extern "C" void menu_notice(const char *message, double seconds) {
     g_notice_left = seconds > 0 ? seconds : 6.0;
     g_notice_lock.clear(std::memory_order_release);
 }
+
+extern "C" bool menu_portuguese(void) { return g_model.locale() != 1; }  // (runtime/game_hooks.c)
 
 extern "C" void online_offline_notice(void) {
     static uint64_t last_ns;
@@ -1794,6 +2039,15 @@ void ps5_menu_frame(float w, float h) {
         if (io.MouseWheel != 0) g_model.scroll_by(-io.MouseWheel * 90);
     }
     game_image(w, h);  // (the game's host-drawn image: asked once a frame, under the menu and the HUD)
+#if SMM2_PS5_GAME_LAYER
+    if (g_guide_on = draw_guide(L, w, h); g_guide_on) {
+        hud_reset();
+#if SMM2_PS5_ONLINE
+        draw_notice(L, fminf(io.DeltaTime, menu_ps5::kMaxDt));
+#endif
+        return;
+    }
+#endif
     if (!g_model.open_) {  // closed: the HUD alone, over the game, and the touch pointer over both
         g_model.hud_advance(fminf(io.DeltaTime, menu_ps5::kMaxDt));
         if (g_model.hud_fps() || g_model.hud_memory() || g_model.hud_frametime()) hud_read(io.DeltaTime);

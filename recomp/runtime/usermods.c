@@ -18,7 +18,8 @@
 #include "rt.h"
 
 #define MAX_MODS 128
-#define INI USERMODS_DIR "/mods.ini"
+#define INI USERMODS_PATH("/mods.ini")
+#define INI_TMP USERMODS_PATH("/mods.ini.tmp")
 
 typedef struct {
     UserMod m;
@@ -53,7 +54,7 @@ static void unescape(char *s) {
 }
 static void read_info(const char *id, UserMod *m) {
     char path[512], line[2048];
-    snprintf(path, sizeof path, USERMODS_DIR "/%s/mod.info", id);
+    snprintf(path, sizeof path, USERMODS_PATH("/%s/mod.info"), id);
     snprintf(m->name, sizeof m->name, "%s", id);
     FILE *f = fopen(path, "r");
     if (!f) return;
@@ -121,7 +122,7 @@ static void read_files(Entry *e) {
     if (e->files_read) return;
     e->files_read = true;
     char root[512];
-    snprintf(root, sizeof root, USERMODS_DIR "/%s/romfs", e->m.id);
+    snprintf(root, sizeof root, USERMODS_PATH("/%s/romfs"), e->m.id);
     int cap = 0;
     e->nf = 0;
     walk_files(root, "", &e->files, &e->nf, &cap, NULL);
@@ -152,31 +153,31 @@ static int find_id(const char *id) {
 static void add_entry(const char *id, bool enabled) {
     if (g_n >= MAX_MODS || find_id(id) >= 0) return;
     char p[512];
-    snprintf(p, sizeof p, USERMODS_DIR "/%s", id);
+    snprintf(p, sizeof p, USERMODS_PATH("/%s"), id);
     if (!is_dir(p)) return;
     Entry *e = &g_e[g_n++];
     memset(e, 0, sizeof *e);
     snprintf(e->m.id, sizeof e->m.id, "%s", id);
     e->m.enabled = enabled;
     read_info(id, &e->m);
-    snprintf(p, sizeof p, USERMODS_DIR "/%s/romfs", id);
+    snprintf(p, sizeof p, USERMODS_PATH("/%s/romfs"), id);
     e->m.has_romfs = is_dir(p);
     if (e->m.has_romfs) {
         int cap = 0;
         walk_files(p, "", NULL, &e->m.nfiles, &cap, &e->m.bytes);
     }
-    snprintf(p, sizeof p, USERMODS_DIR "/%s/exefs", id);
+    snprintf(p, sizeof p, USERMODS_PATH("/%s/exefs"), id);
     e->m.has_exefs = is_dir(p);
 }
 static void save_ini(void) {
     mkdir(USERMODS_DIR, 0755);
-    FILE *f = fopen(INI ".tmp", "w");
+    FILE *f = fopen(INI_TMP, "w");
     if (!f) return;
     fputs("# The installed mods, in order (a later one's files win); 1 = on. The Mods tab writes this.\n", f);
     for (int i = 0; i < g_n; i++) fprintf(f, "%s=%d\n", g_e[i].m.id, g_e[i].m.enabled);
     fclose(f);
     remove(INI);
-    rename(INI ".tmp", INI);
+    rename(INI_TMP, INI);
 }
 static void scan_locked(void) {
     for (int i = 0; i < g_n; i++) free_entry(&g_e[i]);
@@ -199,7 +200,7 @@ static void scan_locked(void) {
     while (d && (de = readdir(d)) && nn < MAX_MODS) {
         if (de->d_name[0] == '.' || find_id(de->d_name) >= 0) continue;
         char p[512];
-        snprintf(p, sizeof p, USERMODS_DIR "/%s", de->d_name);
+        snprintf(p, sizeof p, USERMODS_PATH("/%s"), de->d_name);
         if (is_dir(p)) names[nn++] = strdup(de->d_name);
     }
     if (d) closedir(d);
@@ -213,7 +214,7 @@ static void scan_locked(void) {
 // Mods tab says so (usermods_crash_note), and the player can turn them back on.
 static char g_crash_note[600];
 static void crash_recovery_locked(void) {
-    FILE *f = fopen(USERMODS_DIR "/.crashed", "r");
+    FILE *f = fopen(USERMODS_PATH("/.crashed"), "r");
     if (!f) return;
     char line[256];
     bool any = false;
@@ -225,7 +226,7 @@ static void crash_recovery_locked(void) {
         append_name(g_crash_note, sizeof g_crash_note, g_e[i].m.name);
     }
     fclose(f);
-    remove(USERMODS_DIR "/.crashed");
+    remove(USERMODS_PATH("/.crashed"));
     if (any) save_ini(), LOG("[usermods] the last run stopped with an error while mods were on: turned off: %s\n", g_crash_note);
 }
 static void ensure_scanned(void) {
@@ -234,7 +235,7 @@ static void ensure_scanned(void) {
 const char *usermods_crash_note(void) { return g_crash_note; }
 void usermods_note_crash(void) {
     if (!g_started_set || !g_started[0] || pthread_mutex_trylock(&g_lock)) return;  // (no mods in this run, or busy)
-    FILE *f = fopen(USERMODS_DIR "/.crashed", "w");
+    FILE *f = fopen(USERMODS_PATH("/.crashed"), "w");
     for (int i = 0; f && i < g_n; i++)
         if (g_e[i].m.enabled && g_e[i].m.has_romfs) fprintf(f, "%s\n", g_e[i].m.id);
     if (f) fclose(f);
@@ -299,7 +300,7 @@ bool usermods_remove(int i) {
     bool ok = i >= 0 && i < g_n;
     if (ok) {
         char p[512];
-        snprintf(p, sizeof p, USERMODS_DIR "/%s", g_e[i].m.id);
+        snprintf(p, sizeof p, USERMODS_PATH("/%s"), g_e[i].m.id);
         LOG("[usermods] %s removed\n", g_e[i].m.id);
         ok = plat_remove_tree(p);
         free_entry(&g_e[i]);
@@ -344,7 +345,7 @@ size_t usermods_overlay(char *buf, size_t cap) {
     buf[0] = 0;
     for (int i = 0; i < g_n && !mods_dir(); i++) {  // (RECOMP_MOD_DIR: that folder in their place, runtime/mods.c)
         if (!g_e[i].m.enabled || !g_e[i].m.has_romfs) continue;
-        int w = snprintf(buf + l, cap - l, USERMODS_DIR "/%s/romfs\n", g_e[i].m.id);
+        int w = snprintf(buf + l, cap - l, USERMODS_PATH("/%s/romfs\n"), g_e[i].m.id);
         if (w < 0 || (size_t)w >= cap - l) break;
         l += (size_t)w;
         LOG("[usermods] on: %s (%s, %d files)\n", g_e[i].m.name, g_e[i].m.id, g_e[i].m.nfiles);
@@ -369,7 +370,7 @@ bool usermods_find(const char *rel, char *out, size_t cap) {
     for (int i = g_n - 1; i >= 0 && !found && !mods_dir(); i--) {
         if (!g_e[i].m.enabled || !g_e[i].m.has_romfs) continue;
         struct stat st;
-        found = (size_t)snprintf(out, cap, USERMODS_DIR "/%s/romfs/%s", g_e[i].m.id, rel) < cap && !stat(out, &st) &&
+        found = (size_t)snprintf(out, cap, USERMODS_PATH("/%s/romfs/%s"), g_e[i].m.id, rel) < cap && !stat(out, &st) &&
                 S_ISREG(st.st_mode);
     }
     pthread_mutex_unlock(&g_lock);
@@ -467,7 +468,7 @@ int usermods_install_dir(const char *src, const UserModInfo *info, bool enable, 
         if (info->gb_id) snprintf(id, sizeof id, "gb%d-%.40s%s%.30s", info->gb_id, s1, *s2 ? "-" : "", s2);
         else snprintf(id, sizeof id, "%.50s%s%.30s", *s1 ? s1 : "mod", *s2 ? "-" : "", s2);
         char dir[512], dst[600];
-        snprintf(dir, sizeof dir, USERMODS_DIR "/%s", id);
+        snprintf(dir, sizeof dir, USERMODS_PATH("/%s"), id);
         plat_remove_tree(dir);  // (installed before: replaced)
         mkdir(dir, 0755);
         snprintf(dst, sizeof dst, "%s/romfs", dir);

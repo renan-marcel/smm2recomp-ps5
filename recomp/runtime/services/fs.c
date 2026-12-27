@@ -904,7 +904,7 @@ static void filesystem(Service *s, IpcReq *req, IpcResp *resp) {
     host_path(fs, in_path(req, 0), p, sizeof p);
     switch (req->cmd) {
     case 0: {  // CreateFile(option, size)
-        int fd = open(p, O_CREAT | O_EXCL | O_RDWR, 0644);
+        int fd = open(p, O_CREAT | O_EXCL | O_RDWR, 0666);
         if (fd < 0) { resp->result = errno_result(); break; }
         if (ftruncate(fd, IN(int64_t, 8))) resp->result = errno_result();
         close(fd);
@@ -962,7 +962,14 @@ static Service *open_host_fs(const char *sub) {
         g_save_dir = seed_save;
     }
     char save_buf[1024];  // (relative to the data root: g_data_dir where the host refuses chdir, rt.h)
-    snprintf(fs->root, sizeof fs->root, "%s/%s", rt_data_file(save_buf, sizeof save_buf, g_save_dir), sub);
+    const char *save = rt_data_file(save_buf, sizeof save_buf, g_save_dir);
+#ifdef __PROSPERO__
+    if (!strcmp(g_save_dir, "save")) {  // (the player's own saves: platform/ps5/files.h)
+        save = PS5_USER_PATH("save");
+        if (!ps5_user_data()) LOG("[fs] " PS5_USER_DATA " can't be written: the saves and settings are in /app0\n");
+    }
+#endif
+    snprintf(fs->root, sizeof fs->root, "%s/%s", save, sub);
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "%s", fs->root);
     for (char *q = cmd + 1; *q; q++)

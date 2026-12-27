@@ -19,6 +19,7 @@
 
 #include "imgui.h"
 #include "imgui_impl_vulkan.h"
+#include "../guide.h"
 #include "ps5_menu.h"
 
 extern "C" {
@@ -54,7 +55,7 @@ void init(uint32_t target_h) {
 }  // namespace
 
 extern "C" bool menu_is_open(void) { return g_open.load(); }
-extern "C" bool menu_input_captured(void) { return g_open.load(); }
+extern "C" bool menu_input_captured(void) { return g_open.load() || guide_is_open(); }
 
 // (the event thread, from the pad driver's update: as menu_handle_event)
 extern "C" void menu_toggle(void) {
@@ -74,12 +75,17 @@ extern "C" bool menu_handle_event(const SDL_Event *e) {
 // (render thread) inside the window image's rendering, after the game's image: nothing while closed, unless the
 // preview's HUD is on (Jogo > Gráfico de memória, Depuração > Contador de FPS: drawn over the game then).
 extern "C" void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
+    static bool viewer;
+    if (!viewer) guide_set_viewer(viewer = true);
     g_drew = false;
     if (!g_open.load() && !ps5_menu_hud_active()) return;  // (the HUD saved on: drawn from the first frame, review 2026-12-15)
     if (!g_ctx) init(target_h);
     ImGui::SetCurrentContext(g_ctx);
     ImGuiIO &io = ImGui::GetIO();
-    if (!io.BackendRendererUserData) return;  // (the backend did not start: logged by imgui_glue)
+    if (!io.BackendRendererUserData) {  // (the backend did not start: logged by imgui_glue)
+        guide_set_viewer(false), guide_close();  // (never open and unseen: the game waits for it)
+        return;
+    }
     io.DisplaySize = ImVec2((float)target_w, (float)target_h);
     io.DisplayFramebufferScale = ImVec2(1, 1);
     static uint64_t last;

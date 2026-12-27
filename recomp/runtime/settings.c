@@ -18,8 +18,8 @@
 static const char *settings_file(void) {
     const char *e = getenv("LARECOMP_SETTINGS");
 #ifdef __PROSPERO__
-    // (the PS5 title's working directory isn't its folder: the file beside the runtime's log, in /app0)
-    return e && *e ? e : "/app0/" GAME_SETTINGS;
+    // (the PS5 title's working directory isn't its folder: platform/ps5/files.h has the folder)
+    return e && *e ? e : PS5_CONFIG_PATH(GAME_SETTINGS);
 #else
     return e && *e ? e : GAME_SETTINGS;
 #endif

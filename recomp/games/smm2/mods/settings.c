@@ -321,7 +321,7 @@ void mod_ini_set(const char *key, const char *val) {  // replace or add one key=
     if ((f = fopen(path, "w"))) {
         for (int i = 0; i < n; i++) fputs(lines[i], f);
         fclose(f);
-    }
+    } else LOG("[mod] cannot write %s: %s kept until the game closes\n", path, key);  // (never the value: a token)
 }
 
 void mod_remember_mode(bool endless) {

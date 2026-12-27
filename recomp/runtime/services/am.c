@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../guide.h"
 #include "../hle.h"
 #include "../ipc.h"
 #include "../net/netcfg.h"
@@ -153,7 +154,53 @@ static Service *new_am_storage(const void *data, uint64_t size) {
 // type 2 (ApplicationErrorArg) error number u32 @8, the dialog message (UTF-8, 0x800) @0x14.
 #define APPLET_ERROR 0x0E
 
-typedef struct { uint32_t id; bool started; } AmApplet;
+// The offline web applet (0x17: the pages of the game's own manual, SMM2's Play Guide). The PS5 shows its own
+// guide in their place (runtime/guide.h); elsewhere it is closed at once. When it ends, nn::web aborts the game unless the output is one storage of exactly 0x1010 bytes [obs: sdk
+// CommonApi::JoinAndFinishLibraryApplet]: exit reason u32 @0 (0: the exit button), last URL @8, its size u64 @0x1008.
+#define APPLET_OFFLINE_WEB 0x17
+#define WEB_RETURN_SIZE 0x1010
+#define WEB_TLV_DOCUMENT_PATH 6
+
+typedef struct {
+    uint32_t id;
+    bool started, popped;
+    bool open;            // (the guide is shown: the applet ends when the player leaves it)
+    KEvent *ended;        // GetAppletStateChangedEvent's, of an applet that may stay open
+    uint32_t ended_r;
+    char page[0x200];
+} AmApplet;
+
+static void web_closed(void *arg) {  // (the pads' thread)
+    AmApplet *ap = arg;
+    pthread_mutex_lock(&g_klock);
+    ap->open = false;
+    if (ap->ended) kernel_signal(ap->ended);
+    pthread_mutex_unlock(&g_klock);
+}
+
+static void web_start(AmApplet *ap) {
+    extern void menu_notice(const char *text, double seconds);
+    ap->open = true;  // (before: the player may leave it from another thread)
+    if (guide_open(web_closed, ap)) return;
+    menu_notice("The Play Guide isn't available here.", 6);
+    web_closed(ap);
+}
+
+// The page asked for: a header (entry count u16, shim kind u32 @4), then entries of type u16, size u16, 4 bytes, data
+static void web_page(AmApplet *ap, const uint8_t *a, uint64_t n) {
+    uint32_t count = *(const uint16_t *)a;
+    for (uint64_t off = 8; count && off + 8 <= n; count--) {
+        uint32_t type = *(const uint16_t *)(a + off), size = *(const uint16_t *)(a + off + 2);
+        off += 8;
+        if (size > n - off) return;
+        if (type == WEB_TLV_DOCUMENT_PATH) {
+            snprintf(ap->page, sizeof ap->page, "%.*s", (int)size, (const char *)a + off);
+            LOG("[am] offline web page \"%s\"\n", ap->page);
+            return;
+        }
+        off += size;
+    }
+}
 
 // The notice, with Nextendo's reason when the backend is Nextendo and it refuses this account (its own thread: the
 // question goes over the network)
@@ -189,8 +236,10 @@ static void *explain_thread(void *arg) {
 
 static void error_notice(const uint8_t *a, uint64_t n) {
     char t[600] = "";
+    uint32_t module = 0, desc = 0;
     if (n >= 20 && a[0] == 0) {
-        uint32_t module = *(const uint32_t *)(a + 8), desc = *(const uint32_t *)(a + 12), res = *(const uint32_t *)(a + 16);
+        uint32_t res = *(const uint32_t *)(a + 16);
+        module = *(const uint32_t *)(a + 8), desc = *(const uint32_t *)(a + 12);
         if (!a[6]) module = (res & 0x1FF) + 2000, desc = (res >> 9) & 0x3FFF;
         snprintf(t, sizeof t, "The game reports error %04u-%04u.", module, desc);
     } else if (n >= 0x14 + 1 && a[0] == 2) {
@@ -202,9 +251,9 @@ static void error_notice(const uint8_t *a, uint64_t n) {
     }
     LOG("[am] error applet: %s\n", t);
     extern void menu_notice(const char *text, double seconds);
-    extern bool game_online_error(char *msg, size_t cap);  // runtime/game_hooks.c
+    extern bool game_online_error(uint32_t module, uint32_t desc, char *msg, size_t cap);  // runtime/game_hooks.c
     char own[400];
-    if (game_online_error(own, sizeof own)) { menu_notice(own, 15); return; }
+    if (game_online_error(module, desc, own, sizeof own)) { menu_notice(own, 15); return; }
     pthread_t th;
     char *copy = strdup(t);
     if (pthread_create(&th, NULL, explain_thread, copy) == 0) pthread_detach(th);
@@ -214,9 +263,23 @@ static void error_notice(const uint8_t *a, uint64_t n) {
 static void applet_accessor(Service *s, IpcReq *req, IpcResp *resp) {
     AmApplet *ap = s->state;
     switch (req->cmd) {
-    case 0: resp->copy_handles[resp->ncopy++] = new_signaled_event(); break;  // GetAppletStateChangedEvent: ended
-    case 1: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;                     // IsCompleted
-    case 10: ap->started = true; break;                                         // Start
+    case 0:  // GetAppletStateChangedEvent: ended
+        if (ap->id == APPLET_OFFLINE_WEB) {
+            if (!ap->ended) {
+                uint32_t w;
+                ap->ended = kernel_create_event_pair(&w, &ap->ended_r);
+                if (ap->started && !ap->open) web_closed(ap);
+            }
+            resp->copy_handles[resp->ncopy++] = ap->ended_r;
+            break;
+        }
+        resp->copy_handles[resp->ncopy++] = new_signaled_event();
+        break;
+    case 1: OUT(uint8_t, 0) = !ap->open; resp_size(resp, 1); break;             // IsCompleted
+    case 10:                                                                    // Start
+        ap->started = true;
+        if (ap->id == APPLET_OFFLINE_WEB) web_start(ap);
+        break;
     case 20: case 25: break;                                                    // RequestExit, Terminate
     case 30: break;                                                             // GetResult: success
     case 100: case 103: {  // PushInData / PushInteractiveInData(IStorage)
@@ -225,9 +288,21 @@ static void applet_accessor(Service *s, IpcReq *req, IpcResp *resp) {
             AmStorage *d = st->state;
             if (d->size >= 8 && d->data[0] <= 8 && d->size != 0x20) error_notice(d->data, d->size);  // (0x20: the common arguments)
         }
+        if (st && st->handler == am_storage && ap->id == APPLET_OFFLINE_WEB) {
+            AmStorage *d = st->state;
+            if (d->size > 0x20) web_page(ap, d->data, d->size);
+        }
         break;
     }
-    case 101: case 104: resp->result = AM_NO_DATA; break;                      // PopOutData / PopInteractiveOutData
+    case 101:  // PopOutData
+        if (ap->id == APPLET_OFFLINE_WEB && !ap->popped) {
+            ap->popped = true;
+            ipc_return_object(resp, new_am_storage(NULL, WEB_RETURN_SIZE));
+            break;
+        }
+        resp->result = AM_NO_DATA;
+        break;
+    case 104: resp->result = AM_NO_DATA; break;                                 // PopInteractiveOutData
     case 105: case 106: resp->copy_handles[resp->ncopy++] = new_event(); break; // Get(Interactive)OutDataEvent
     default: LOG("[am] ILibraryAppletAccessor (applet %#x) cmd %u (ok)\n", ap->id, req->cmd);
     }

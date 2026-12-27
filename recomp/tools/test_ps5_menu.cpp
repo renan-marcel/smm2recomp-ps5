@@ -9,9 +9,10 @@
 //   clang -O2 -c runtime/ps5_menu_assets.c -o build/ps5_menu_assets.o
 //   clang -O2 -c runtime/zstd_lib.c -o build/zstd_lib.o
 //   clang -O2 -c runtime/nvn/crt_params.c -o build/crt_params_host.o
+//   clang -O2 -c runtime/guide.c -o build/guide.o
 //   clang++ -std=c++17 -O2 -Ithird_party/imgui -DSMM2_PS5_GAME_LAYER=1 tools/test_ps5_menu.cpp -x c++ runtime/ui/ps5_menu.mm -x none \
 //       third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp \
-//       third_party/imgui/imgui_widgets.cpp build/crt_params_host.o build/ps5_menu_assets.o build/zstd_lib.o -o build/test_ps5_menu
+//       third_party/imgui/imgui_widgets.cpp build/crt_params_host.o build/ps5_menu_assets.o build/zstd_lib.o build/guide.o -o build/test_ps5_menu
 //   build/test_ps5_menu [output folder]
 #include <math.h>
 #include <stdint.h>
@@ -26,6 +27,8 @@
 #include "../runtime/platform/ps5/pad_sample.h"
 #include "../runtime/ui/ps5menu/MenuModel.hpp"
 #include "../runtime/nvn/crt_params.h"
+#include "../runtime/ui/ps5menu/GuideText.hpp"
+#include "../runtime/guide.h"
 
 extern "C" const unsigned int g_ps5_menu_figures_bytes;  // (runtime/ps5_menu_assets.c)
 static std::vector<unsigned char> g_atlas, g_figures;  // (what the preview gave the "renderer")
@@ -853,6 +856,71 @@ int main(int argc, char **argv) {
         frame(1920, 1080);
         CHECK(g_fed_n == 2 && !ps5_menu_game_pointer(nullptr, nullptr) && !ps5_menu_takes_right_stick(0),
               "off: no touch, no pointer, the stick the game's");
+    }
+    {  // the guide, over the game: every topic in both languages, at the output sizes; then its buttons to the end
+        namespace guide = menu_ps5::guide;
+        static int closed;
+        uint64_t now = 1000000000;
+        uint32_t out = 0;
+        auto pad_at = [&](int slot, uint32_t b, uint8_t ry = 128) {
+            Smm2PS5PadSample s = {};
+            s.buttons = b, s.rx = s.lx = s.ly = 128, s.ry = ry, s.connected = 1;
+            return ps5_menu_guide_pad(slot, &s, now += 16000000, &out);
+        };
+        auto tap = [&](uint32_t b) { pad_at(0, b), pad_at(0, 0); };
+        auto leave = [](void *arg) { ++*(int *)arg; };
+        menu_ps5::Model &gm = ps5_menu_model();
+        CHECK(!guide_open(leave, &closed), "nothing draws it: not opened");
+        guide_set_viewer(true);
+        CHECK(!pad_at(0, 0), "closed: the pad is the game's");
+        static const char *const sec[] = {"create", "world", "controls", "mods", "help"};
+        const int size0 = gm.val[data::F_size], lang0 = gm.val[data::F_locale];
+        for (int lang = 0; lang < 2; lang++) {
+            gm.val[data::F_locale] = lang, gm.val[data::F_size] = 2;
+            CHECK(guide_open(leave, &closed), "it opens");
+            pad_at(0, 0);
+            for (int s = 0; s < guide::kSectionCount; s++) {
+                for (int t = 0; t < guide::kSections[s].count; t++) {
+                    if (t) tap(pad::Down);
+                    frame(1920, 1080);
+                    const guide::Topic &tp = guide::kSections[s].topics[t];
+                    for (int r = 0; r < tp.count; r++)
+                        CHECK(ps5_menu_drew(lang ? tp.rows[r].text.en : tp.rows[r].text.pt), "drawn: %s", tp.rows[r].text.en);
+                    char name[80];
+                    snprintf(name, sizeof name, "guide_%s_%s%d", lang ? "en" : "pt", sec[s], t);
+                    shot(dir, name, 1920, 1080);
+                }
+                for (int t = 1; t < guide::kSections[s].count; t++) tap(pad::Up);
+                tap(pad::R1);
+            }
+            gm.val[data::F_size] = size0;
+            frame(1280, 720);
+            shot(dir, lang ? "guide_en_720" : "guide_pt_720", 1280, 720);
+            shot(dir, lang ? "guide_en_narrow" : "guide_pt_narrow", 1040, 1350);
+            closed = 0;
+            tap(pad::Circle);
+            frame(1920, 1080);
+            CHECK(guide_is_open() && !closed && ps5_menu_drew(lang ? "Again to leave" : "De novo para sair"), "Circle once: asks again");
+            if (!lang) shot(dir, "guide_pt_leave", 1920, 1080);
+            CHECK(pad_at(0, pad::Circle) && !out && !guide_is_open() && closed == 1, "twice: left, told once (%d)", closed);
+            CHECK(pad_at(0, pad::Circle) && !out, "the Circle still held is not the game's");
+            CHECK(!pad_at(0, 0) && !pad_at(0, pad::Circle) && closed == 1, "let go and pressed again: the game's");
+            pad_at(0, 0);
+        }
+        gm.val[data::F_size] = size0, gm.val[data::F_locale] = lang0;
+        // a second pad: it takes over when it presses; at rest it lets go of nothing the first holds
+        CHECK(guide_open(leave, &closed), "it opens again");
+        pad_at(1, pad::Circle), pad_at(0, 0);  // (the Circle that chose Play Guide, on player 2's pad)
+        pad_at(1, pad::Circle), pad_at(1, 0), pad_at(0, 0);
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("De novo para sair") && !ps5_menu_drew("Again to leave"), "the button that opened it does nothing");
+        pad_at(1, pad::Circle), pad_at(0, 0), pad_at(1, pad::Circle), pad_at(0, 0), pad_at(1, 0);
+        CHECK(guide_is_open(), "held across the other pad's samples: one press");
+        pad_at(1, pad::Circle);
+        CHECK(!guide_is_open() && closed == 2, "player 2 leaves it (%d)", closed);
+        pad_at(1, 0);
+        frame(1920, 1080);
+        CHECK(!ps5_menu_drew("Course World"), "closed: not drawn");
     }
     ImGui::DestroyContext();
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);

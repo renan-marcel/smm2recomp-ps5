@@ -55,6 +55,9 @@ bool ps5_menu_hud_active(void);
 // touchpad's click touch the game at it (hle/touch.c touch_feed, from ps5_menu_frame). Returns the buttons to pass on:
 // without R3 and the touchpad's click while the pointer is on and the menu closed. Other pads: out.
 uint32_t ps5_menu_game_input(int slot, const struct Smm2PS5PadSample *sample, uint32_t out);
+// The guide (runtime/guide.h, SMM2_PS5_GAME_LAYER): a sample of pad slot before anything else has it. True: it is the
+// guide's, or holds a button from before it closed, and *out is all the game gets of its buttons.
+bool ps5_menu_guide_pad(int slot, const struct Smm2PS5PadSample *sample, uint64_t now_ns, uint32_t *out);
 // The right stick of pad slot is the pointer's (the game reads it centred): player 1's while the option is on.
 bool ps5_menu_takes_right_stick(int slot);
 // For tests: the game's pointer is shown (its tip in reference units).

@@ -52,6 +52,8 @@
 //   RECOMP_NET_LOG_DATA       net_log_data=1     ... and the TLS plaintext itself (the first 160 bytes of each read
 //                                                and write): noisy, and off even with net_log=1. Registered secrets
 //                                                are hidden from it (net_log_secret)
+//   RECOMP_NET_HEX            net_hex=<file>     every TLS payload in full, as hex, appended to that file: it holds the
+//                                                session's tokens, so it is never shared (services/ssl.c)
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -73,6 +75,7 @@ const char *net_backend_fallback_why(void);  // why it does though another backe
 const char *net_backend_key(NetBackend b);  // "ours", "local-nex", "nextendo"
 bool net_real_sockets(void);           // the game's sockets reach the host's network stack (local-nex, nextendo)
 bool net_log_on(void);
+const char *net_hex_file(void);  // NULL: none
 bool net_log_data(void);  // ... and the TLS plaintext (net_log_data=1; off even with net_log=1)
 // A log line with what must not be read from it taken out: every "PID=<digits>" (any case; NEX station URLs carry
 // it) becomes "PID=<hidden>", and so does any string registered with net_log_secret (an account token). Always
