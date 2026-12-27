@@ -516,7 +516,7 @@ static VkPresentModeKHR present_mode(void) {
 }
 
 // HDR10 on the PS5 (runtime/nvn/hdr.h): PS5_Mesa 1c38fdd's wsi_videoout_set_hdr10 (src/vulkan/wsi/wsi_common_videoout.c),
-// weak and hidden - the pinned driver (1ba9874) has none, and the title links and runs without it: the link resolves
+// weak and hidden - a driver older than that has none, and the title links and runs without it: the link resolves
 // it to the static driver's definition or to null, never to a dynamic import (the SELF writer needs a stub for those).
 // Given VideoOut's HDR10 pixel format (only from smm2.ini's hdr_videoout_pixel_format: it is in no header and is never
 // guessed) and the Vulkan format laid out as it, the surface then also offers that format in HDR10_ST2084.
