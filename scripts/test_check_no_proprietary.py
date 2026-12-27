@@ -43,6 +43,17 @@ class CheckFileTests(unittest.TestCase):
         self.assertEqual(check_file(icon), [])
         self.assertTrue(check_file(self.write("icon.icns", b"icns" + b"\x00" * 16)))
 
+    def test_only_the_startup_logo_allowed(self):
+        s = self.dir / "docs" / "Splashscreen"
+        s.mkdir(parents=True)
+        logo, other = s / "logo.png", s / "title.png"
+        for p in (logo, other):
+            p.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+        self.assertEqual(check_file(logo), [])
+        self.assertTrue(check_file(other))
+        logo.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * (5 * 1024 * 1024))
+        self.assertTrue(check_file(logo))
+
     def test_clean_source_file_passes(self):
         self.assertEqual(check_file(self.write("main.rs", b"fn main() {}\n")), [])
 

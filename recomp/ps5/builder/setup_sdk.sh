@@ -3,7 +3,7 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-revision=27d76d74f3c83b65092b4d2ed3b2374a95af5c3b
+revision=30617ca3d93fc132acaa87ab093b3603c09b4c32
 fork="$root/.local/projects/PS5_PayloadSDK"
 cache="$root/.local/ps5-deps"
 sdk="$cache/ps5-payload-sdk"

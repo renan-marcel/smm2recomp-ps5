@@ -63,6 +63,10 @@ for item in fonts sysdata; do
     if [[ -d $data/sysroot/$item ]]; then cp -a "$data/sysroot/$item" "$app/"
     else echo "warning: no $item in the package (the game stops without them): run games/smm2/sysdata.py --data $data/sysroot" >&2; fi
 done
+# The startup splash (runtime/splash.h: assets/splash under the data root), from the originals, unchanged
+mkdir -p "$app/assets/splash"
+cp "$root/../docs/Splashscreen/logo.png" "$app/assets/splash/logo.png"
+cp "$root/../docs/Splashscreen/splash.wav.wav" "$app/assets/splash/splash.wav"
 # MihawkGen's network (runtime/nvn/vulkan/fg_mihawkgen.cpp reads /app0/framegen/network.fgw)
 network="$root/.local/deps/framegen/PS5_MihawkGen/framegen/models/network.fgw"
 if [[ -f $network ]]; then mkdir -p "$app/framegen"; cp "$network" "$app/framegen/"; fi

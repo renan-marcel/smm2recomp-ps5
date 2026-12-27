@@ -20,6 +20,7 @@
 #include "../../settings.h"
 #include "../../ui/menu.h"
 #include "vk.h"
+#include "splash_screen.h"
 #include "pipeline_catalog.h"
 #include "../output_scale.h"
 #include "../framegen.h"
@@ -515,7 +516,7 @@ static VkPresentModeKHR present_mode(void) {
 }
 
 // HDR10 on the PS5 (runtime/nvn/hdr.h): PS5_Mesa 1c38fdd's wsi_videoout_set_hdr10 (src/vulkan/wsi/wsi_common_videoout.c),
-// weak and hidden - the pinned driver (1ba9874) has none, and the title links and runs without it: the link resolves
+// weak and hidden - a driver older than that has none, and the title links and runs without it: the link resolves
 // it to the static driver's definition or to null, never to a dynamic import (the SELF writer needs a stub for those).
 // Given VideoOut's HDR10 pixel format (only from smm2.ini's hdr_videoout_pixel_format: it is in no header and is never
 // guessed) and the Vulkan format laid out as it, the surface then also offers that format in HDR10_ST2084.
@@ -1594,19 +1595,19 @@ void ui_prepare_ps5_startup(void) {
     ui_window_init();
     atomic_store(&startup_view, getenv("SMM2_PS5_PIPELINE_CACHE_TEST") ? START_PIPELINES * 1024 + 1023 : 1023);
     pthread_t thread;
-    if (pthread_create(&thread, NULL, startup_worker, NULL)) {
-        startup_worker(NULL);
-        startup_draw(atomic_load(&startup_view));
-        return;
-    }
-    do {
+    bool threaded = !pthread_create(&thread, NULL, startup_worker, NULL);
+    if (!threaded) startup_worker(NULL);
+    // The splash shows while the worker prepares the game; what is left of that goes on behind the progress screen.
+    const SplashConfig splash = splash_config_default();
+    if (!getenv("SMM2_PS5_PIPELINE_CACHE_TEST") && !splash_screen_run(&splash)) _exit(0);
+    while (!atomic_load(&startup_finished)) {
         SDL_Event e;
         while (SDL_PollEvent(&e))
             if (e.type == SDL_EVENT_QUIT) _exit(0);
         startup_draw(atomic_load(&startup_view));
         SDL_Delay(66);
-    } while (!atomic_load(&startup_finished));
-    pthread_join(thread, NULL);
+    }
+    if (threaded) pthread_join(thread, NULL);
     startup_draw(atomic_load(&startup_view));
 }
 #endif
