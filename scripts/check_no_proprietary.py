@@ -15,10 +15,11 @@ Usage:
   check_no_proprietary.py --staged   # check files staged for commit (pre-commit hook)
   check_no_proprietary.py FILE...    # check specific files
 
-Images (game art, captures) are blocked everywhere except three places: assets/placeholder/
+Images (game art, captures) are blocked everywhere except four places: assets/placeholder/
 (original placeholder art), docs/screenshots/ (a few captures of our own builds for the
 README, owner's call 2026-10-19: PNG or JPEG, at most 1 MiB each and 12 files) and docs/branding/
-(the owner's own app icon and the sizes made from it: PNG / ICNS / ICO, at most 3 MiB each).
+(the owner's own app icon and the sizes made from it: PNG / ICNS / ICO, at most 3 MiB each), and
+docs/Splashscreen/logo.png (the owner's own startup logo, that one file, at most 5 MiB).
 """
 
 from __future__ import annotations
@@ -135,6 +136,7 @@ SCREENSHOT_MAX_FILES = 12
 BRANDING_DIR = "/docs/branding/"
 BRANDING_TYPES = {".png", ".icns", ".ico"}
 BRANDING_MAX_BYTES = 3 * 1024 * 1024
+SPLASH_LOGO = "/docs/Splashscreen/logo.png"  # (its size: MAX_BYTES, as every file)
 ALLOW_LARGE_PREFIXES = ()  # nothing in the repo should be this large
 
 
@@ -168,7 +170,7 @@ def check_file(path: Path) -> list[str]:
                 problems.append(f"branding files must be PNG, ICNS or ICO, not '{suffix}'")
             elif path.is_file() and path.stat().st_size > BRANDING_MAX_BYTES:
                 problems.append(f"branding file is over {BRANDING_MAX_BYTES // 1024} KiB")
-        elif "/assets/placeholder/" not in posix:
+        elif "/assets/placeholder/" not in posix and not posix.endswith(SPLASH_LOGO):
             problems.append("images are only allowed in docs/screenshots/, docs/branding/ and assets/placeholder/")
     if not path.is_file():
         return problems
