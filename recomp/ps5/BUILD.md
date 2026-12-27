@@ -28,6 +28,9 @@ Em `/data/smm2`: `save/`, `config/` (`smm2.ini`, `smm2mods.ini`, `ocw-config.jso
 conseguir gravar em `/data`, usa a própria pasta (`/app0`, ou `/data/homebrew/SMMP20001` por FTP) e avisa no
 `smm2-runtime.log`. Cache, fontes e dados do jogo ficam sempre na pasta do título.
 
+A splash de abertura vem de `docs/Splashscreen/` e vai para `assets/splash/` no pacote. Trocar, desligar e validar:
+`docs/superpowers/specs/2026-12-27-startup-splash-design.md`.
+
 ## Gerar o EBOOT do SMM2
 
 Abra PowerShell na raiz do checkout e execute:
