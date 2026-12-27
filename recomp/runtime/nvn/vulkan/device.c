@@ -20,6 +20,7 @@
 #include "../../settings.h"
 #include "../../ui/menu.h"
 #include "vk.h"
+#include "splash_screen.h"
 #include "pipeline_catalog.h"
 #include "../output_scale.h"
 #include "../framegen.h"
@@ -1594,19 +1595,19 @@ void ui_prepare_ps5_startup(void) {
     ui_window_init();
     atomic_store(&startup_view, getenv("SMM2_PS5_PIPELINE_CACHE_TEST") ? START_PIPELINES * 1024 + 1023 : 1023);
     pthread_t thread;
-    if (pthread_create(&thread, NULL, startup_worker, NULL)) {
-        startup_worker(NULL);
-        startup_draw(atomic_load(&startup_view));
-        return;
-    }
-    do {
+    bool threaded = !pthread_create(&thread, NULL, startup_worker, NULL);
+    if (!threaded) startup_worker(NULL);
+    // The splash shows while the worker prepares the game; what is left of that goes on behind the progress screen.
+    const SplashConfig splash = splash_config_default();
+    if (!getenv("SMM2_PS5_PIPELINE_CACHE_TEST") && !splash_screen_run(&splash)) _exit(0);
+    while (!atomic_load(&startup_finished)) {
         SDL_Event e;
         while (SDL_PollEvent(&e))
             if (e.type == SDL_EVENT_QUIT) _exit(0);
         startup_draw(atomic_load(&startup_view));
         SDL_Delay(66);
-    } while (!atomic_load(&startup_finished));
-    pthread_join(thread, NULL);
+    }
+    if (threaded) pthread_join(thread, NULL);
     startup_draw(atomic_load(&startup_view));
 }
 #endif

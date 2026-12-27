@@ -166,6 +166,9 @@ void vk_save_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h);
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
 void vk_present_flush(void);                                           // wait until a deferred present was issued
+bool vk_frame_begin(const float clear[4]);                              // acquire the next window image, begin drawing into it
+void vk_frame_end(const char *shot_path);                              // present it (shot_path: and save it as PNG)
+void *vk_frame_cmd(void);                                              // (its VkCommandBuffer)
 void vk_frame_end_at(const char *shot_path, uint64_t present_at_ns);   // vk_frame_end, presented at that time
 VkFormat vk_frame_format(void);                                        // the format being rendered into
 void vk_offscreen_begin(TexBackend *img, const float clear[4]);        // render into img (GENERAL) like a window image
