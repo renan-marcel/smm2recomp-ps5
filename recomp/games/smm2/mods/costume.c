@@ -56,6 +56,12 @@
 
 #include "mod.h"
 
+#ifdef __PROSPERO__
+#define OWNED_FILE PS5_CONFIG_PATH("costumes-owned.txt")  // (the PS5 title's working directory isn't its folder)
+#else
+#define OWNED_FILE "costumes-owned.txt"
+#endif
+
 int costume_count(void);
 const char *costume_res(int i);
 int costume_rare(const char *res);
@@ -200,7 +206,7 @@ static void load_owned(void) {
     for (int i = 0; i < n; i++)  // category 0: always owned (Goomba, ? Block, Trampoline); on the PS5 (no 100 Mario to
         if (costume_rare(costume_res(i)) == 0 || COSTUMES_ALL_OWNED)  // win them in) all of them
             snprintf(g_owned[g_nowned++], 48, "%s", costume_res(i));
-    FILE *f = fopen("costumes-owned.txt", "r");
+    FILE *f = fopen(OWNED_FILE, "r");
     char line[96];
     while (f && fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0;
@@ -250,7 +256,7 @@ const char *costume_reward_pick(int difficulty) {
     if (!nc) { LOG("[costume] reward: none left at this difficulty\n"); return NULL; }
     const char *res = costume_res(cand[rnd() % (unsigned)nc]);
     snprintf(g_owned[g_nowned++], 48, "%s", res);
-    FILE *f = fopen("costumes-owned.txt", "a");
+    FILE *f = fopen(OWNED_FILE, "a");
     if (f) fprintf(f, "%s\n", res), fclose(f);
     LOG("[costume] reward: %s (%d left)\n", res, nc - 1);
     return res;

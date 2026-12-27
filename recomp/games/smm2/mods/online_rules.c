@@ -142,3 +142,21 @@ int os_card_writes(int pick, int initial, bool ini_found, const char *setup, boo
     if (answered(setup) || (!ini_found && other_writes)) return put(out, 0, "online_setup", "later");
     return 0;
 }
+
+// ---- Network Play with a service of courses only (online_rules.h)
+void os_netplay_text(unsigned module, unsigned desc, bool portuguese, char *out, size_t cap) {
+    char code[32] = "";
+    if (module) snprintf(code, sizeof code, " (%04u-%04u)", module, desc);
+    snprintf(out, cap, "%s%s", portuguese
+             ? "O multijogador online (Network Play) não está disponível: este serviço só tem cursos. "
+               "O Course World e o coop local funcionam."
+             : "Online multiplayer (Network Play) isn't available: this service only has courses. "
+               "Course World and local co-op work.", code);
+}
+
+bool os_netplay_notice(unsigned module, unsigned desc, bool netplay, int backend, bool portuguese, char *out, size_t cap) {
+    if (backend != 0 && backend != 3) return false;  // (local-nex, nextendo: they do matchmaking)
+    if (module != 2306 || !(netplay || desc == 116)) return false;
+    os_netplay_text(module, desc, portuguese, out, cap);
+    return true;
+}

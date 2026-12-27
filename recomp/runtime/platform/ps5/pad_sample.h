@@ -19,4 +19,5 @@ typedef struct Smm2PS5PadSample {
     // give it (then the preview does not move its pointer by touch)
     uint16_t touch_w, touch_h;
     uint64_t timestamp;  // the sample's own
+    uint8_t lx, ly;      // the left stick, as the right one (the guide's)
 } Smm2PS5PadSample;

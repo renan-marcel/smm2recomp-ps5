@@ -44,8 +44,8 @@
 #include "nextendo.h"
 
 #ifdef __PROSPERO__
-#define NET_DIR      "/app0/net"
-#define ACCOUNT_FILE "/app0/net/account.txt"
+#define NET_DIR      PS5_USER_PATH("net")
+#define ACCOUNT_FILE PS5_USER_PATH("net/account.txt")
 #else
 #define NET_DIR      "net"
 #define ACCOUNT_FILE "net/account.txt"
@@ -104,7 +104,7 @@ static void load(void) {
 #ifndef _WIN32
         chmod(ACCOUNT_FILE, 0600);
 #endif
-        LOG("[token] new local account %016llx (" ACCOUNT_FILE ")\n", (unsigned long long)nsa_id);
+        LOG("[token] new local account %016llx (%s)\n", (unsigned long long)nsa_id, ACCOUNT_FILE);
     }
 }
 
@@ -138,9 +138,11 @@ static size_t from_file(const char *path, char *out, size_t cap) {
 // ---- backend nextendo: the RS256 token ----
 
 #ifdef __PROSPERO__
-#define JWT_KEY_FILE "/app0/net/nextendo-jwt-key.pem"
+#define JWT_KEY_FILE PS5_USER_PATH("net/nextendo-jwt-key.pem")
+#define JWT_KEY_TMP PS5_USER_PATH("net/nextendo-jwt-key.pem.tmp")
 #else
 #define JWT_KEY_FILE "net/nextendo-jwt-key.pem"
+#define JWT_KEY_TMP JWT_KEY_FILE ".tmp"
 #endif
 #define BAAS_ISS "https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com"
 
@@ -180,7 +182,7 @@ static bool jwt_key_make(void) {
     for (int i = 0; i < 8; i++) snprintf(device_id + 2 * i, 3, "%02x", d[i]);
     static unsigned char pem[4096];
     if (mbedtls_pk_write_key_pem(&jwt_key, pem, sizeof pem)) return false;
-    const char *tmp = JWT_KEY_FILE ".tmp";
+    const char *tmp = JWT_KEY_TMP;
     mkdir(NET_DIR, 0700);  // (Windows: the runtime's compat header takes the mode too)
 #ifdef _WIN32
     FILE *f = fopen(tmp, "w");
@@ -202,7 +204,7 @@ static bool jwt_key_make(void) {
 #else
     if (ok) ok = rename(tmp, JWT_KEY_FILE) == 0;
 #endif
-    if (!ok) remove(tmp), LOG("[token] could not save " JWT_KEY_FILE " (the key is used for this run only)\n");
+    if (!ok) remove(tmp), LOG("[token] could not save %s (the key is used for this run only)\n", JWT_KEY_FILE);
     return true;
 }
 

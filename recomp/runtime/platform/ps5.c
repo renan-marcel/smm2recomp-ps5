@@ -16,7 +16,9 @@
 #include <wchar.h>
 
 #include <ps5platform/kernel.h>
+#include "platform/ps5/keyboard.h"
 #include "platform/ps5/ps5_abi.h"
+#include "platform/ps5/user_data.h"
 
 #define PS5_DM_UNIT ((uint64_t)0x10000)
 #define PS5_GUEST_UNITS ((GUEST_HI - GUEST_LO) / PS5_DM_UNIT)
@@ -34,19 +36,6 @@ static int g_guest_commit_stage;  // 1: direct-memory allocation, 2: virtual map
 static void ps5_startup_trace(const char *message)
 {
     (void)sceKernelDebugOutText(0, message);
-}
-
-static bool writable_dir(const char *path)
-{
-    if (mkdir(path, 0777) != 0 && errno != EEXIST) return false;
-    char probe[256];
-    snprintf(probe, sizeof probe, "%s/.smm2-write-test", path);
-    int fd = open(probe, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd < 0) return false;
-    bool ok = write(fd, "ok", 2) == 2;
-    close(fd);
-    unlink(probe);
-    return ok;
 }
 
 static void load_title_env(void)
@@ -223,7 +212,7 @@ void plat_init(void)
     const char *data = getenv("LARECOMP_DATA_ROOT");
     if (!data || !*data) {
         static char root[256];
-        snprintf(root, sizeof root, "/data/homebrew/PPSA99015");
+        snprintf(root, sizeof root, "/data/homebrew/SMMP20001");
         if (!writable_dir(root)) {
             snprintf(root, sizeof root, "/download0/SMM2Recomp");
             (void)writable_dir(root);
@@ -347,34 +336,10 @@ size_t wcslcat(wchar_t *dst, const wchar_t *src, size_t size)
 
 // ---- PS5 system keyboard (libSceImeDialog) and web browser (libSceSystemService) ----
 #define PS5_SYSMODULE_IME_DIALOG 0x0096u
-#define PS5_IME_TYPE_DEFAULT     0u
-#define PS5_IME_TYPE_BASIC_LATIN 1u
-#define PS5_IME_OPTION_PASSWORD             0x0002u
-#define PS5_IME_OPTION_NO_AUTO_CAP          0x0004u
-#define PS5_IME_OPTION_NO_AUTO_COMPLETION   0x0008u
 #define PS5_IME_STATUS_NONE     0
 #define PS5_IME_STATUS_RUNNING  1
 #define PS5_IME_STATUS_FINISHED 2
 #define PS5_IME_END_OK          0
-
-typedef struct {
-    int32_t  userId;
-    uint32_t type;
-    uint64_t supportedLanguages;
-    uint32_t enterLabel;
-    uint32_t inputMethod;
-    void    *filter;
-    uint32_t option;
-    uint32_t maxTextLength;
-    uint16_t *inputTextBuffer;
-    float    posx;
-    float    posy;
-    uint32_t horizontalAlignment;
-    uint32_t verticalAlignment;
-    const uint16_t *placeholder;
-    const uint16_t *title;
-    int8_t   reserved[16];
-} Ps5ImeDialogParam;
 
 typedef struct {
     int32_t endstatus;
@@ -450,11 +415,11 @@ int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool s
     static bool ime_loaded;
     if (!ime_loaded) {
         int rc = sceSysmoduleLoadModule(PS5_SYSMODULE_IME_DIALOG);
-        fprintf(stderr, "[ps5] sceSysmoduleLoadModule(IME_DIALOG) -> 0x%x\n", (unsigned)rc);
+        LOG("[ps5] sceSysmoduleLoadModule(IME_DIALOG) -> 0x%x\n", (unsigned)rc);
         ime_loaded = true;
     }
-    int32_t uid = 0xff;
-    (void)sceUserServiceGetInitialUser(&uid);
+    int32_t uid = -1;
+    if (sceUserServiceGetInitialUser(&uid) < 0) uid = -1;
 
     if (max_len <= 0 || max_len > 512) max_len = 512;
     if (max_len >= cap) max_len = cap - 1;
@@ -467,20 +432,11 @@ int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool s
     ps5_utf8_to_utf16(title && *title ? title : g_kbd_title, title16, sizeof title16 / sizeof title16[0]);
 
     Ps5ImeDialogParam param;
-    memset(&param, 0, sizeof param);
-    param.userId = uid;
-    param.type = secret ? PS5_IME_TYPE_BASIC_LATIN : PS5_IME_TYPE_DEFAULT;
-    param.option = PS5_IME_OPTION_NO_AUTO_CAP | PS5_IME_OPTION_NO_AUTO_COMPLETION |
-                   (secret ? PS5_IME_OPTION_PASSWORD : 0u);
-    param.maxTextLength = (uint32_t)max_len;
-    param.inputTextBuffer = buf;
-    param.horizontalAlignment = 1;
-    param.verticalAlignment = 1;
-    param.title = title16[0] ? title16 : NULL;
+    ps5_keyboard_param(&param, uid, max_len, secret, buf, title16);
 
     int rc = sceImeDialogInit(&param, NULL);
     if (rc < 0) {
-        fprintf(stderr, "[ps5] sceImeDialogInit failed: 0x%x\n", (unsigned)rc);
+        LOG("[ps5] the system keyboard did not open: sceImeDialogInit 0x%x\n", (unsigned)rc);
         return 0;
     }
     for (;;) {
@@ -491,10 +447,11 @@ int ps5_keyboard_run(const char *title, const char *initial, int max_len, bool s
     }
     Ps5ImeDialogResult res;
     memset(&res, 0, sizeof res);
-    (void)sceImeDialogGetResult(&res);
+    int got = sceImeDialogGetResult(&res);
     (void)sceImeDialogTerm();
+    LOG("[ps5] system keyboard: result 0x%x, ended %d\n", (unsigned)got, (int)res.endstatus);
 
-    if (res.endstatus != PS5_IME_END_OK) return 0;
+    if (got < 0 || res.endstatus != PS5_IME_END_OK) return 0;
     ps5_utf16_to_utf8(buf, out, (size_t)cap);
     return 1;
 }
@@ -510,6 +467,6 @@ bool ps5_open_url(const char *url)
 {
     if (!url || !*url) return false;
     int rc = sceSystemServiceLaunchWebBrowser(url, NULL);
-    fprintf(stderr, "[ps5] sceSystemServiceLaunchWebBrowser -> 0x%x\n", (unsigned)rc);
+    LOG("[ps5] sceSystemServiceLaunchWebBrowser -> 0x%x\n", (unsigned)rc);
     return rc >= 0;
 }

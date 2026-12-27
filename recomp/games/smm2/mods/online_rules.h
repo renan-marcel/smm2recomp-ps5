@@ -120,3 +120,14 @@ int os_card_pick(bool ini_found, const char *setup, int current);
 //     nothing for a player from before the page (the page shows, with "Keep what I have", as before)
 int os_card_writes(int pick, int initial, bool ini_found, const char *setup, bool ready, bool nx_signed_in,
                    bool other_writes, OsWrite out[OS_MAX_WRITES]);
+
+// ---- Network Play (Co-op, Versus, Play with Friends) with a service that has courses only: OpenCourse World or our
+// server (upstream's #159). OpenCourse World answers the search with DataStore::NotFound and the game shows a bare
+// 2306-0116. The notice says what it means instead.
+// module, desc: the error's code as the dialog shows it, 0 for one without; netplay: a match was asked for since the
+// last error (online.c); backend: the NetBackend in effect (0 ours, 1 local-nex, 2 nextendo, 3 ocw).
+// True (and the notice in out) for a NEX error (2306) while Network Play looks for players, and for 2306-0116 itself,
+// with ours or ocw only. False (out untouched) otherwise.
+bool os_netplay_notice(unsigned module, unsigned desc, bool netplay, int backend, bool portuguese, char *out, size_t cap);
+// The notice's text, short enough for the PS5's two lines; with a code (module not 0) it ends with it.
+void os_netplay_text(unsigned module, unsigned desc, bool portuguese, char *out, size_t cap);

@@ -16,11 +16,16 @@
 #endif
 
 #ifdef __PROSPERO__
-#define STORE_DIR  "/app0/net"
-#define STORE_FILE "/app0/net/nextendo.txt"
+#define STORE_DIR  PS5_USER_PATH("net")
+#define STORE_FILE PS5_USER_PATH("net/nextendo.txt")
 #else
 #define STORE_DIR  "net"
 #define STORE_FILE "net/nextendo.txt"
+#endif
+#ifdef __PROSPERO__
+#define STORE_TMP PS5_USER_PATH("net/nextendo.txt.tmp")
+#else
+#define STORE_TMP STORE_FILE ".tmp"
 #endif
 #define MAX_ENTRIES 8
 #define VAL_MAX 2048
@@ -46,7 +51,7 @@ static int read_all(Entry *e) {
 }
 
 static bool write_all(const Entry *e, int n) {
-    const char *tmp = STORE_FILE ".tmp";
+    const char *tmp = STORE_TMP;
 #ifdef _WIN32
     _mkdir(STORE_DIR);
     FILE *f = fopen(tmp, "w");

@@ -64,16 +64,16 @@ echo 'Linking, signing, and packaging the PS5 homebrew...'
 BUILD_JOBS="$jobs" PS5_PAYLOAD_SDK="$sdk" PS5_VULKAN="$vulkan" \
     bash "$root/ps5/link_title.sh"
 
-source_eboot=$root/work/ps5/dist/PPSA99015/eboot.bin
-source_package=$root/work/ps5/dist/PPSA99015
+source_eboot=$root/work/ps5/dist/SMMP20001/eboot.bin
+source_package=$root/work/ps5/dist/SMMP20001
 solution_root=$(realpath -m "$root/../dist")
 expected_solution_root=$(realpath -m "$root/..")/dist
 [[ $solution_root == "$expected_solution_root" ]] || {
     echo "refusing unexpected solution dist path: $solution_root" >&2
     exit 2
 }
-local_package=$solution_root/PPSA99015
-stage=$solution_root/.PPSA99015.staging
+local_package=$solution_root/SMMP20001
+stage=$solution_root/.SMMP20001.staging
 [[ -s $source_eboot ]] || { echo "signed EBOOT was not produced: $source_eboot" >&2; exit 2; }
 mkdir -p "$solution_root"
 rm -rf -- "$stage"
@@ -86,4 +86,4 @@ cmp -s -- "$source_eboot" "$local_package/eboot.bin" || {
 }
 echo "EBOOT ready: $local_package/eboot.bin ($(stat -c %s "$local_package/eboot.bin") bytes)"
 echo "Complete package copied to: $local_package"
-echo "Full title package: $root/work/ps5/dist/PPSA99015"
+echo "Full title package: $root/work/ps5/dist/SMMP20001"

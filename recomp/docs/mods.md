@@ -1536,6 +1536,7 @@ no built-in server, no harvest); the Mods tab's switch turns it on at once. DECI
 | `nex_token_file=` | `RECOMP_NET_NEX_TOKEN_FILE` | local-nex: a backend's NEX login token, carried in the local ID token's `nnex` claim; a secret: never logged (nextendo: the signed-in account's own) |
 | `net_log=1` | `RECOMP_NET_LOG=1` | log every socket, name, TLS and token call |
 | `net_log_data=1` | `RECOMP_NET_LOG_DATA=1` | ... and the TLS plaintext itself, the first 160 bytes of each read and write. Noisy, so it is off even with `net_log=1`. The player id and any registered secret (`net_log_secret`: the OCW token) are taken out before the line is logged, since a log file is what a player attaches to a bug report |
+| `net_hex=<file>` | `RECOMP_NET_HEX=<file>` | every TLS payload in full, as hex, appended to that file (to study what a server answers). It holds the session's tokens: never share it, and take the setting out again afterwards |
 
 ### Pieces
 

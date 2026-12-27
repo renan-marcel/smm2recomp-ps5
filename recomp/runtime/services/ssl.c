@@ -114,13 +114,13 @@ static const char *errstr(int e) {
 // A few bytes of plaintext for the log (the WebSocket upgrade, then binary frames). The plaintext has its own
 // setting, off even with net_log=1: it is noisy, and the upgrade carries whatever the backend authenticates with.
 // net_log_redact takes the player id and any registered secret out of the line first.
-// RECOMP_NET_HEX=<file>: every TLS payload in full, as hex, appended to that file (protocol study: NEX's RMC). It holds
-// the session's tokens and the player's id: a private file, never shared.
+// net_hex=<file> (RECOMP_NET_HEX): every TLS payload in full, as hex, appended to that file (protocol study: NEX's
+// RMC). It holds the session's tokens and the player's id: a private file, never shared.
 static void hex_dump(const char *dir, const SslConn *c, const uint8_t *p, size_t n) {
     static FILE *f;
     static int init;
     static pthread_mutex_t hl = PTHREAD_MUTEX_INITIALIZER;
-    if (!init) { init = 1; const char *e = getenv("RECOMP_NET_HEX"); if (e && *e) f = fopen(e, "a"); }
+    if (!init) { init = 1; const char *e = net_hex_file(); if (e) f = fopen(e, "a"); }
     if (!f) return;
     pthread_mutex_lock(&hl);
     fprintf(f, "%.3f %s %s %zu ", plat_now_ns() / 1e9, c->sni[0] ? c->sni : "?", dir, n);

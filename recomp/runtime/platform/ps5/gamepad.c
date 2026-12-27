@@ -80,6 +80,8 @@ static void update(void *userdata)
         sample.buttons = connected ? state.buttons : 0;
         sample.rx = connected ? state.rightStick.x : 128;
         sample.ry = connected ? state.rightStick.y : 128;
+        sample.lx = connected ? state.leftStick.x : 128;
+        sample.ly = connected ? state.leftStick.y : 128;
         sample.connected = connected;
         sample.fingers = connected ? (state.touch.fingers > 2 ? 2 : state.touch.fingers) : 0;
         for (int i = 0; i < sample.fingers; ++i) {

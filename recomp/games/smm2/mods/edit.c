@@ -99,7 +99,11 @@ static void request_edit(Cpu *c, int32_t slot) {
 #define LATER_RECORDS 0xc010               // save buffer: downloaded-course records (0x2a8): +0x08 data id, +0x38 name,
 #define LATER_RECORD 0x2a8                 // +0x144 course ID, +0x16c maker name (UTF-16) [obs]
 #define COURSE_BODY 0x5bfc0
+#ifdef __PROSPERO__
+#define EDIT_ORIGINS PS5_CONFIG_PATH("smm2edit.txt")  // (the PS5 title's working directory isn't its folder)
+#else
 #define EDIT_ORIGINS "smm2edit.txt"
+#endif
 
 static uint32_t crc32_of(const uint8_t *p, size_t n) {
     uint32_t c = 0xffffffffu;

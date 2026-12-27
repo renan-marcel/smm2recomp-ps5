@@ -26,7 +26,7 @@ def main():
     ap.add_argument("--label", required=True, help="suffix for the replaced eboot.bin (eboot.bin.<label>)")
     ap.add_argument("--host", default=os.environ.get("PS5_HOST", "192.168.1.177"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("FTP_PORT", "2121")))
-    ap.add_argument("--title", default="PPSA99015")
+    ap.add_argument("--title", default="SMMP20001")
     a = ap.parse_args()
 
     d = f"/data/homebrew/{a.title}/"

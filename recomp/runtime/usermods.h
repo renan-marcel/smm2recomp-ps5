@@ -10,10 +10,11 @@
 #include <stdint.h>
 
 #ifdef __PROSPERO__
-#define USERMODS_DIR "/app0/mods"  // (the PS5 title's working directory isn't its folder: the player copies them there by FTP)
+#define USERMODS_PATH(rest) PS5_USER_PATH("mods" rest)  // (platform/ps5/files.h; the player copies them there by FTP)
 #else
-#define USERMODS_DIR "mods"
+#define USERMODS_PATH(rest) "mods" rest
 #endif
+#define USERMODS_DIR USERMODS_PATH("")
 
 typedef struct {
     char id[96];             // its folder name

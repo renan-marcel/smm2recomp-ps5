@@ -51,7 +51,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $solutionRoot = Split-Path -Parent $PSScriptRoot
-$eboot = Join-Path $solutionRoot 'dist\PPSA99015\eboot.bin'
+$eboot = Join-Path $solutionRoot 'dist\SMMP20001\eboot.bin'
 if (-not (Test-Path -LiteralPath $eboot -PathType Leaf)) {
     throw "O build terminou, mas o EBOOT esperado não foi encontrado: $eboot"
 }

@@ -9,7 +9,7 @@ Format (PS5_Longshot_Plus LSAMIIBO v1):
 
 Usage:
   python recomp/tools/amiibo_catalogue.py
-  python recomp/tools/amiibo_catalogue.py --app dist/PPSA99015 --cache recomp/work/amiibo-cache
+  python recomp/tools/amiibo_catalogue.py --app dist/SMMP20001 --cache recomp/work/amiibo-cache
   python recomp/tools/amiibo_catalogue.py --ps5-host 192.168.1.177
 """
 import argparse
@@ -184,14 +184,14 @@ def upload_to_ps5(out_dir: Path, host: str, port: int, title: str):
 def main():
     repo_root = Path(__file__).resolve().parents[2]
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--app", type=Path, default=repo_root / "dist" / "PPSA99015",
+    p.add_argument("--app", type=Path, default=repo_root / "dist" / "SMMP20001",
                    help="title folder (writes <app>/amiibo/amiibo.idx and figures.pak)")
     p.add_argument("--cache", type=Path, default=repo_root / "recomp" / "work" / "amiibo-cache",
                    help="download/unpack cache directory")
     p.add_argument("--first-series", default="Super Mario", help="series sorted first (default: Super Mario)")
     p.add_argument("--ps5-host", default="", help="optional PS5 IP to upload amiibo/ over FTP (e.g. 192.168.1.177)")
     p.add_argument("--ps5-port", type=int, default=2121, help="PS5 FTP port (default: 2121)")
-    p.add_argument("--title", default="PPSA99015", help="PS5 title ID (default: PPSA99015)")
+    p.add_argument("--title", default="SMMP20001", help="PS5 title ID (default: SMMP20001)")
     args = p.parse_args()
     try:
         import PIL  # noqa: F401

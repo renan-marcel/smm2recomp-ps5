@@ -18,7 +18,8 @@
 
 #define API "https://gamebanana.com/apiv11"
 #define MAX_LIST 100
-#define TMP USERMODS_DIR "/.download"  // (dot folders: not mods)
+#define TMP_PATH(rest) USERMODS_PATH("/.download" rest)  // (dot folders: not mods)
+#define TMP TMP_PATH("")
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_wake = PTHREAD_COND_INITIALIZER;
@@ -228,8 +229,8 @@ static void do_install(int id, int fi, bool enable) {
     char url[200], arc[600], dir[300];
     snprintf(url, sizeof url, "https://gamebanana.com/dl/%d", m.file_id[fi]);
     const char *ext = strrchr(m.file_name[fi], '.');
-    snprintf(arc, sizeof arc, TMP "/download%s", ext && strlen(ext) < 8 ? ext : "");
-    snprintf(dir, sizeof dir, TMP "/unpacked");
+    snprintf(arc, sizeof arc, TMP_PATH("/download%s"), ext && strlen(ext) < 8 ? ext : "");
+    snprintf(dir, sizeof dir, TMP_PATH("/unpacked"));
     LOG("[gamebanana] installing %s (%d) file %s (%llu bytes)\n", m.name, id, m.file_name[fi], (unsigned long long)m.file_size[fi]);
     HttpResponse r;
     int st = http_download(url, arc, NULL, 30000, on_progress, NULL, &g_cancel, &r);
