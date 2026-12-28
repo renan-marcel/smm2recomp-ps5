@@ -65,6 +65,12 @@ const SCENES: &[Scene] = &[
     ("19-125", vec2(1100., 780.), 1.25, |a| (a.view, a.tab) = (View::Edit, 0)),
     ("20-150", vec2(1000., 640.), 1.5, |a| a.tab = 2),
     ("21-200", vec2(900., 500.), 2., |a| a.tab = 0),
+    ("22-online", FULL, 1., |a| {
+        (a.view, a.tab) = (View::Edit, 3);
+        a.online = crate::online::Online::sample(0, true);
+    }),
+    ("23-online-nextendo", FULL, 1., |a| a.online = crate::online::Online::sample(1, false)),
+    ("24-pequena-online", SMALL, 1., |a| a.online = crate::online::Online::sample(2, false)),
 ];
 
 pub struct Capture {

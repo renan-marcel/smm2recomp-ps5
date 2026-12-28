@@ -136,7 +136,7 @@ pub fn tab(ui: &mut Ui, label: &str, width: f32, selected: bool) -> bool {
         let c = rect.center_bottom();
         p.add(PathShape::convex_polygon(vec![c + vec2(-11., -1.), c + vec2(11., -1.), c + vec2(0., 11.)], WINE, Stroke::NONE));
     }
-    p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(if width < 150. { 15. } else { 18. }), ink);
+    p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(if width < 120. { 13.5 } else if width < 150. { 15. } else { 18. }), ink);
     ring(ui, &r, 12.);
     r.clicked()
 }
@@ -292,6 +292,44 @@ pub fn switch(ui: &mut Ui, on: &mut bool, enabled: bool, label: &str, more: &str
         }
     });
     changed
+}
+
+/// One of several: true when it was picked.
+pub fn choice(ui: &mut Ui, on: bool, label: &str, more: &str) -> bool {
+    let enabled = ui.is_enabled();
+    let r = egui::Frame::none().fill(if on { Color32::from_rgb(255, 246, 209) } else { FIELD }).rounding(10.).inner_margin(egui::Margin { left: 46., right: 12., top: 9., bottom: 9. }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.;
+            ui.add(egui::Label::new(text(label, 16.5, INK)).selectable(false).wrap());
+            ui.add(egui::Label::new(text(more, 14., SOFT)).selectable(false).wrap());
+        });
+    });
+    let rect = r.response.rect;
+    let r = ui.interact(rect, ui.id().with(label), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, on, label));
+    let c = pos2(rect.left() + 24., rect.center().y);
+    ui.painter().circle(c, 10., WHITE, Stroke::new(2_f32, if on { WINE } else { SOFT }));
+    if on {
+        ui.painter().circle_filled(c, 5.5, WINE);
+    }
+    ring(ui, &r, 10.);
+    r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// A line to type in, under its name; a secret one shows dots.
+pub fn input(ui: &mut Ui, label: &str, value: &mut String, hint: &str, secret: bool) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 3.;
+        let name = ui.label(text(label, 15., INK));
+        ui.scope(|ui| {
+            ui.visuals_mut().extreme_bg_color = FIELD;
+            ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1_f32, Color32::from_rgb(190, 183, 172));
+            ui.visuals_mut().selection.stroke = Stroke::new(3_f32, FOCUS);
+            let edit = egui::TextEdit::singleline(value).id_salt(label).password(secret).char_limit(120).hint_text(text(hint, 14.5, SOFT)).font(FontId::proportional(14.5)).margin(egui::Margin::symmetric(11., 8.)).desired_width(ui.available_width().min(520.));
+            ui.add(edit).labelled_by(name.id);
+        });
+    });
 }
 
 /// How far: the part done, or a band that goes by when nobody can tell.

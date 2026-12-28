@@ -77,6 +77,23 @@ impl Project {
         (out.status.success() && code.len() <= 24 && code.chars().all(|c| c.is_ascii_uppercase() || c == '_' || c.is_ascii_digit()) && !code.is_empty()).then_some(code)
     }
 
+    /// Runs the Online tab's script (online.py), the request on its input: a token never goes on a command line.
+    pub fn online(&self, request: &str, mut line: impl FnMut(&str)) -> std::io::Result<()> {
+        let mut c = Command::new(&self.python);
+        c.args(["-I", "-X", "utf8", "-B"]).arg(self.script.with_file_name("online.py"));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+        // (closed after it: that is the request's end)
+        let asked = child.stdin.take().unwrap().write_all(request.as_bytes());
+        BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok).for_each(|l| line(&l));
+        child.wait()?;
+        asked
+    }
+
     pub fn start(&self, p: &Paths, options: &[bool; 5], clean: bool, wake: impl Fn() + Send + 'static) -> std::io::Result<Build> {
         let mut c = Command::new(&self.python);
         c.args(self.arguments(p, options, clean)).current_dir(&self.root);
@@ -261,6 +278,15 @@ mod tests {
         b.cancel();
         assert_eq!(b.events.recv_timeout(Duration::from_secs(20)), Ok(Event::Exit(false)));
         assert!(b.job.running() == 0 && since.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn the_online_script_answers() {
+        // (the project's own Python and script, when they are here; a request it refuses before any connection)
+        let Some(p) = Project::at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")) else { return };
+        let mut said = vec![];
+        p.online("{\"action\":\"test\",\"service\":\"ocw\",\"token\":\"curto-ã\"}", |l| said.push(l.to_string())).unwrap();
+        assert!(said.len() == 1 && said[0].contains("\"error\"") && said[0].contains("22 caracteres") && !said[0].contains("curto"), "{said:?}");
     }
 
     #[test]
