@@ -465,7 +465,12 @@ static __attribute__((unused)) bool same_identity(const char *path, const char *
 // the stamp's lines for the mods' state and the generators (what a generation depends on, less the player's mods)
 static void state_lines(char *id, size_t cap) {
     extern bool costumes_on(void), lanky_on(void);  // (mods/costume.c, lanky.c: their models only with the mod on)
-    snprintf(id, cap, "hundred offered:%d\ncostumes on:%d\n", mod_hundred_offered(), costumes_on());  // (Challenge Modes: only then)
+#ifdef ROV_SERVE_ONLY  // (100 Mario changes only relabel.c's texts, which nobody makes for the PS5: the PC's stamps say 0)
+    bool hundred = false;
+#else
+    bool hundred = mod_hundred_offered();
+#endif
+    snprintf(id, cap, "hundred offered:%d\ncostumes on:%d\n", hundred, costumes_on());  // (Challenge Modes: only then)
     if (lanky_on()) snprintf(id + strlen(id), cap - strlen(id), "lanky on:1\n");  // (absent when off: no new id)
     extern int costume_item_form(void);  // (mods/costume.c: the Mystery Mushroom's model is the Super Mushroom's)
     if (costumes_on() && costume_item_form() == 1) snprintf(id + strlen(id), cap - strlen(id), "costume item:super\n");
@@ -525,6 +530,9 @@ const char *rov_variant(void) {
     return c && l ? "costumes-lanky" : c ? "costumes" : l ? "lanky" : NULL;
 }
 
+static char g_not_served[300];
+const char *rov_not_served(void) { return g_not_served; }
+
 #ifdef ROV_SERVE_ONLY
 // Only serving (the PS5): the variant the PC made for the mods as they are, if its stamp still fits; else the game's
 // own files, and the reason in the log. Nothing generated.
@@ -543,7 +551,7 @@ static void generate_all(void) {
     else if (rov_identity_serves(have ? (const char *)b.d : NULL, why, sizeof why)) snprintf(gen_dir, sizeof gen_dir, "%s", dir);
     free(b.d);
     if (gen_dir[0]) LOG("[mod] overlay: serving %s\n", gen_dir);
-    else LOG("[mod] overlay: not served: %s\n", why);
+    else snprintf(g_not_served, sizeof g_not_served, "%s", why), LOG("[mod] overlay: not served: %s\n", why);
 }
 #else
 static void generate_all(void) {

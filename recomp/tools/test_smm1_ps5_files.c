@@ -3,7 +3,8 @@
 // (games/smm2/mods/romfs_overlay.c with ROV_SERVE_ONLY), and the costume list read from costumes.txt
 // (games/smm2/mods/smm1/costume_index.c). No game files. Built and run in WSL (it forks):
 //   clang -std=gnu11 -w -DROV_SERVE_ONLY -Iruntime -Igames/smm2/mods tools/test_smm1_ps5_files.c \
-//       games/smm2/mods/romfs_overlay.c games/smm2/mods/smm1/costume_index.c -o /tmp/t && /tmp/t
+//       games/smm2/mods/romfs_overlay.c games/smm2/mods/relabel.c games/smm2/mods/smm1/costume_index.c -o /tmp/t && /tmp/t
+// (relabel.c: the title links it, and gen_smm1_mods does not: its generator must not count in the stamp)
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,6 +20,7 @@
 bool rov_identity_serves(const char *text, char *why, size_t cap);
 const char *rov_variant(void);
 const char *game_romfs_overlay(void);
+const char *rov_not_served(void);
 int costume_count(void);
 const char *costume_res(int i);
 int costume_list_from_index(const char *path);
@@ -29,8 +31,9 @@ static int f_item = 6;
 bool costumes_on(void) { return f_costumes; }
 bool lanky_on(void) { return f_lanky; }
 int costume_item_form(void) { return f_item; }
-bool mod_hundred_offered(void) { return false; }
-int mod_challenge(void) { return 0; }
+static bool f_hundred;
+bool mod_hundred_offered(void) { return f_hundred; }
+int mod_challenge(void) { return f_hundred; }
 bool usermods_find(const char *rel, char *out, size_t cap) { (void)rel, (void)out, (void)cap; return false; }
 size_t usermods_overlay(char *buf, size_t cap) { if (cap) buf[0] = 0; return 0; }
 void usermods_identity(char *buf, size_t cap) { if (cap) buf[0] = 0; }
@@ -62,7 +65,9 @@ static int overlay_has_in_child(const char *want) {
     if (pid == 0) {
         const char *o = game_romfs_overlay();
         printf("%s", g_log);
-        _exit(o && strstr(o, want) ? 1 : 0);
+        bool served = o && strstr(o, want);
+        if (served == (rov_not_served()[0] != 0)) _exit(9);  // (the reason, and only when it is not served)
+        _exit(served ? 1 : 0);
     }
     int st = 0;
     waitpid(pid, &st, 0);
@@ -87,6 +92,9 @@ int main(void) {
           "costumes:40 is no costumes:4 (whole lines)");
     CHECK(!rov_identity_serves("", why, sizeof why) && !rov_identity_serves(NULL, why, sizeof why) && why[0],
           "no stamp: not served (%s)", why);
+    f_hundred = true;  // (100 Mario changes only texts, which nothing makes for the title: the same models serve)
+    CHECK(rov_identity_serves(kBoth, why, sizeof why), "100 Mario offered: still served (%s)", why);
+    f_hundred = false;
     f_lanky = false;
     CHECK(!rov_identity_serves(kBoth, why, sizeof why), "lanky off: the both variant is not this state");
     CHECK(rov_identity_serves("hundred offered:0\ncostumes on:1\ncostumes:4\nlanky:1\n", why, sizeof why),
@@ -117,6 +125,9 @@ int main(void) {
     CHECK(overlay_has_in_child("mods-generated") == 0, "a stale stamp: no overlay");
     write_text("mods-generated/romfs-costumes-lanky.id", kBoth);
     CHECK(overlay_has_in_child("mods-generated/romfs-costumes-lanky\n") == 1, "a matching stamp: the folder served");
+    f_hundred = true;
+    CHECK(overlay_has_in_child("mods-generated/romfs-costumes-lanky\n") == 1, "100 Mario offered: the folder served");
+    f_hundred = false;
     f_lanky = false;
     CHECK(overlay_has_in_child("mods-generated") == 0, "costumes alone, only the both variant there: no overlay");
     CHECK(g_gen_runs == 0, "nothing generated (%d)", g_gen_runs);

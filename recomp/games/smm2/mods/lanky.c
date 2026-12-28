@@ -176,7 +176,7 @@ static bool model_ready(bool look) {
         for (int i = 0; s && rov_sarc_name(s, i); i++) r |= !strcmp(rov_sarc_name(s, i), "Model/M1_Player_SlimMarioMdl.Nin_NX_NVN.zs");
         rov_sarc_store(s, NULL);
         g_ready = r;
-        LOG("[lanky] Slim Mario model %s\n", r ? "ready" : "MISSING (no SMM1 dump?): Lanky Mario stays off");
+        LOG("[lanky] Slim Mario model %s %s\n", r ? "ready" : "MISSING (no SMM1 dump?): Lanky Mario stays off", rov_not_served());
     }
     return g_ready > 0;
 }
