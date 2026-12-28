@@ -9,6 +9,7 @@ mod capture;
 mod check;
 mod config;
 mod events;
+mod online;
 mod sim;
 mod ui;
 
@@ -24,7 +25,7 @@ use std::{
 };
 use ui::*;
 
-const TABS: [&str; 3] = ["Arquivos", "Opções do jogo", "Destino"];
+const TABS: [&str; 4] = ["Arquivos", "Opções do jogo", "Destino", "Online"];
 const CARDS: [&str; 5] = ["Super Mario Maker 2", "Chaves do Switch", "Firmware do Switch", "Super Mario Maker 1 · Wii U", "Salvar em"];
 const OPTIONS: [(&str, &str); 5] = [
     ("Desafio 100 Mario (SMM1)", "100 vidas, com as regras e telas do SMM1. Desligado: só o Desafio Infinito do SMM2."),
@@ -60,6 +61,7 @@ struct App {
     project: Option<Project>,
     paths: Paths,
     options: [bool; 5],
+    online: online::Online,
     clean: bool,
     fail: bool, // (the simulation's)
     reports: Option<Reports>,
@@ -105,7 +107,7 @@ impl App {
         let project = Project::find();
         let config = config::folder();
         // What was chosen last time comes first, then the project's own folders fill what is missing
-        let (mut paths, options) = config.as_deref().map(config::load).unwrap_or((Paths::default(), config::DEFAULT_OPTIONS));
+        let (mut paths, options, online) = config.as_deref().map(config::load).unwrap_or((Paths::default(), config::DEFAULT_OPTIONS, Default::default()));
         let first = !config.as_deref().is_some_and(|c| c.join("config.json").is_file());
         if let Some(p) = &project {
             let own = check::discover(&p.root);
@@ -125,6 +127,7 @@ impl App {
             project,
             paths,
             options,
+            online: online::Online::load(&online),
             clean: false,
             fail: false,
             reports: None,
@@ -189,7 +192,7 @@ impl App {
 
     fn keep(&self) {
         if let Some(folder) = &self.config {
-            config::save(folder, &self.paths, &self.options);
+            config::save(folder, &self.paths, &self.options, &self.online.save());
         }
     }
 
@@ -498,6 +501,11 @@ impl App {
             }),
             0 => (0..4).for_each(|id| _ = ui.push_id(id, |ui| self.card(ui, id, frame))),
             1 => self.game_options(ui),
+            3 => {
+                if self.online.show(ui, self.project.as_ref(), frame) {
+                    self.keep();
+                }
+            }
             _ => self.destination(ui, frame),
         }
     }
@@ -647,7 +655,7 @@ impl App {
         ui.add_space(8.);
         ui.horizontal(|ui| {
             let busy = self.pending.is_some();
-            let width = (ui.available_width() - button_width(ui, "Verificar", 16.) - 3. * 10.) / 3.;
+            let width = (ui.available_width() - button_width(ui, "Verificar", 16.) - TABS.len() as f32 * 10.) / TABS.len() as f32;
             for (i, t) in TABS.iter().enumerate() {
                 if tab(ui, t, width, self.tab == i) {
                     self.tab = i;
@@ -846,6 +854,7 @@ impl eframe::App for App {
         }
         self.poll_checks();
         self.poll_build(ctx);
+        self.online.poll();
 
         let busy = self.runner.is_some();
         if ctx.input(|i| i.viewport().close_requested()) && busy {
@@ -854,7 +863,12 @@ impl eframe::App for App {
                 self.ask(Popup::Exit);
             }
         }
-        if self.leaving && !busy {
+        // (a file being put on the console is not left halfway: the window closes when it is done)
+        if ctx.input(|i| i.viewport().close_requested()) && !busy && self.online.sending() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.leaving = true;
+        }
+        if self.leaving && !busy && !self.online.sending() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if self.view == View::Edit && self.popup.is_none() {

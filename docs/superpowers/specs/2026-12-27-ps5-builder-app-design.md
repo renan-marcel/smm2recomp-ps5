@@ -152,7 +152,11 @@ Sem o SMM1 conferido, as três últimas ficam desabilitadas, com a dica "Escolha
 opções iniciais no pacote, e o jogo o copia **só se ainda não houver** um `smm2mods.ini` no console. Quem já joga mantém
 o que configurou e muda as opções pelo menu do jogo; a tela avisa isso. Exige uma pequena mudança no runtime do PS5.
 
-**Opções do Windows que ficam de fora:** serviço online e token (o token ficaria na pasta do jogo), pacote de cursos
+**Aba Online (2026-12-28):** o serviço e o token vão direto ao console por FTP, só no clique em "Enviar ao PS5"; nunca
+entram no pacote. É a exceção, pedida pelo dono, à regra de não enviar arquivos nem mexer em `/data/smm2/config`. A
+alternativa (gravar arquivos no PC para copiar à mão) foi descartada. Detalhes: `recomp/ps5/BUILD.md`, "A aba Online".
+
+**Opções do Windows que ficam de fora:** pacote de cursos
 offline (o build do PS5 não inclui o servidor que ele usa), tela cheia e V-Sync (são da janela do PC).
 
 ### 3.6 Salvar em

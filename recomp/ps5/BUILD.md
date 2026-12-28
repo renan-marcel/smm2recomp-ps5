@@ -41,8 +41,20 @@ copy target\release\smm2-ps5-builder.exe ..\..\..\..\builder\SMM2-PS5-Builder.ex
 - **Refazer tudo do zero** (`--clean`) apaga só os arquivos de trabalho do build em `recomp\work`.
 - Só um preparo por vez em cada checkout. Cancelar encerra tudo que foi iniciado e o próximo preparo aproveita o que
   ficou pronto.
-- As escolhas ficam em `%APPDATA%\smm2-ps5-builder\config.json` (caminhos e opções, nada mais) e o registro do último
+- As escolhas ficam em `%APPDATA%\smm2-ps5-builder\config.json` (caminhos, opções e endereços do online, sem os tokens) e o registro do último
   preparo em `ultimo-preparo.log`, na mesma pasta.
+
+#### A aba Online (opcional)
+
+Escolhe o serviço (OpenCourse World, Nextendo Network ou servidor próprio), testa e envia as configurações ao PS5:
+
+- **Testar conexão** roda no PC e só fala com o serviço escolhido. No OpenCourse World confere o endereço, o certificado e
+  o token. Na Nextendo, só se o site e o servidor respondem: a conta é ligada no menu do jogo.
+- **Enviar ao PS5** usa o FTP do console (porta 2121, só endereços da rede local). Recusa se o jogo estiver aberto ou se
+  nunca foi aberto. Em `/data/smm2/config`, muda só as linhas do online em `smm2mods.ini` e grava o `ocw-config.json`. Os
+  arquivos anteriores ficam ao lado, com o final `.antes-do-builder`.
+- Os tokens não são salvos no PC, não aparecem em mensagens nem vão para a `SMMP20001`. O FTP não é criptografado: use só na
+  rede de casa.
 
 #### Os mods do SMM1 (opcional)
 
