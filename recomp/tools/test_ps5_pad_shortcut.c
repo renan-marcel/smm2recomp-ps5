@@ -65,6 +65,21 @@ int main(void) {
     CHECK(toggles == 4, "fourth toggle");
     CHECK(step(1, 0) == 0 && step(1, R1) == R1, "released by the disconnect: passes again");
 
+    // the game's "-": touchpad click + Cross, in either order
+    uint32_t h = 0;
+    CHECK(ps5_pad_minus(&h, TOUCH, false) == 0, "the click alone: nothing");
+    CHECK(ps5_pad_minus(&h, TOUCH | CROSS, false) == CREATE, "with Cross: minus, no Cross");
+    CHECK(ps5_pad_minus(&h, CROSS, false) == 0, "the click let go first: Cross still hidden");
+    CHECK(ps5_pad_minus(&h, 0, false) == 0 && ps5_pad_minus(&h, CROSS, false) == CROSS, "pressed again: Cross passes");
+    CHECK(ps5_pad_minus(&h, TOUCH | CROSS | R1, false) == (CREATE | R1), "Cross then the click: minus; the rest passes");
+    CHECK(ps5_pad_minus(&h, TOUCH, false) == 0 && ps5_pad_minus(&h, TOUCH | CROSS, false) == CREATE, "Cross again on a held click: minus again");
+    ps5_pad_minus(&h, 0, false);
+    CHECK(ps5_pad_minus(&h, CREATE, false) == CREATE, "Create: minus as before");
+    CHECK(ps5_pad_minus(&h, TOUCH | CROSS, true) == CROSS, "the menu open: no minus");
+    CHECK(ps5_pad_minus(&h, CROSS, false) == 0 && ps5_pad_minus(&h, 0, false) == 0, "held as it closes: hidden until let go");
+    step(0, 0), step(0, TOUCH);
+    CHECK(ps5_pad_minus(&h, step(0, TOUCH | OPT), false) == 0 && toggles == 5, "the menu's shortcut: a toggle, no minus");
+
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

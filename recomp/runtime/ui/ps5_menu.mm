@@ -1432,6 +1432,7 @@ int queue_take(Entry *out) {
     return n;
 }
 Ps5PadShortcut g_shortcut[4];
+uint32_t g_minus_hidden[4];  // (ps5_pad_minus)
 unsigned g_shortcut_gen;
 bool g_route_open;
 int g_owner = -1;  // (the pad that opened the menu: its samples drive it)
@@ -1644,6 +1645,7 @@ extern "C" uint32_t Smm2PS5_PadInput(int slot, const Smm2PS5PadSample *sample) {
     bool toggled;
     uint32_t out = ps5_menu_pad_route(slot, sample, &toggled);
     if (toggled) menu_toggle();
+    if (slot >= 0 && slot < 4) out = ps5_pad_minus(&g_minus_hidden[slot], out, g_route_open);  // (touchpad click + Cross: the game's "-")
     return ps5_menu_game_input(slot, sample, out);  // (the game's touch pointer: R3 and the touchpad's click its own)
 }
 // runtime/platform/ps5/gamepad.c: the right stick reaches SDL centred while it is the pointer's
@@ -1744,6 +1746,12 @@ static float guide_button(const Layout &L, guide::Btn b, float x, float cy, floa
         x += sprite(Id::Touchpad) + 10;
         L.sprite(Id::Plus, x, cy - h * .25f, h * .5f, h * .5f), x += h * .5f + 10;
         return x + sprite(Id::Options) - x0;
+    }
+    case Btn::TouchCross: {
+        const float x0 = x;
+        x += sprite(Id::Touchpad) + 10;
+        L.sprite(Id::Plus, x, cy - h * .25f, h * .5f, h * .5f), x += h * .5f + 10;
+        return x + guide_button(L, Btn::Cross, x, cy, h) - x0;
     }
     default: return 0;
     }

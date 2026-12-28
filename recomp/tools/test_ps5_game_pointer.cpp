@@ -192,6 +192,25 @@ static void game(void) {
         run(g, 0.5f);
         CHECK(g.px == x + 10, "a finger leads: the stick adds nothing (%f)", g.px - x);
     }
+    {  // the click with Cross is the game's "-": no touch, or the begun one lifted, and none until the click is let go
+        GamePointer g;
+        g.sample(B(0), true, false);
+        g.sample(B(pad::Touch), true, false);
+        CHECK(g.sample(B(pad::Touch | pad::Cross), true, false) == pad::Cross, "Cross is the caller's to hide");
+        run(g, 0.2f);
+        g.sample(B(pad::Touch), true, false);
+        run(g, 0.2f);
+        g.sample(B(0), true, false);
+        CHECK(take(g, ev) == 0, "together: no touch");
+        g.sample(B(pad::Touch), true, false);
+        run(g, 0.2f);
+        g.sample(B(pad::Touch | pad::Cross), true, false);
+        CHECK(take(g, ev) == 2 && ev[1].kind == 2 && !g.pressed, "a begun touch: lifted");
+        g.sample(B(0), true, false);
+        g.sample(B(pad::Touch), true, false);
+        g.sample(B(0), true, false);
+        CHECK(take(g, ev) == 2, "the click alone taps again");
+    }
     {  // disconnected mid-touch: up
         GamePointer g;
         g.sample(B(0), true, false);

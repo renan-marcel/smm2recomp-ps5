@@ -17,8 +17,21 @@ static void check(const char *what, int ok) {
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
 }
 
+static void put(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    if (f) fputs(text, f), fclose(f);
+}
+static int holds(const char *path, const char *want) {
+    char b[64] = "";
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    b[fread(b, 1, sizeof b - 1, f)] = 0;
+    fclose(f);
+    return !strcmp(b, want);
+}
+
+// argv[1]: "data" /data can be written; "kept" it can, and holds the player's settings already
 int main(int argc, char **argv) {
-    (void)argv;
     umask(0);
     (mkdir)("/app0", 0755);  // (the plain call: the title's own folder, made by the installer)
     check("a new folder", mkdir("/app0/save", 0755) == 0);
@@ -33,10 +46,16 @@ int main(int argc, char **argv) {
     check("the root on the way: EEXIST", mkdir("/app0", 0755) == -1 && errno == EEXIST);
     mode_is("/app0", 0755);  // (never changed)
     check("no parent: ENOENT", mkdir("/app0/none/x", 0755) == -1 && errno == ENOENT);
+    (mkdir)("/app0/config-inicial", 0755);
+    put("/app0/config-inicial/smm2mods.ini", "ruleset=smm2\n");
     // argc 1: /data is missing (a title kept to its sandbox); else it's there, with an earlier build's 0755 save folder
     if (argc > 1) {
         (mkdir)("/data", 0755), (mkdir)("/data/smm2", 0755), (mkdir)("/data/smm2/save", 0755);
+        bool kept = !strcmp(argv[1], "kept");
+        if (kept) (mkdir)("/data/smm2/config", 0755), put("/data/smm2/config/smm2mods.ini", "ruleset=hundred\n");
         check("/data is used", ps5_user_data());
+        check(kept ? "the player's settings stay" : "the package's first settings",
+              holds("/data/smm2/config/smm2mods.ini", kept ? "ruleset=hundred\n" : "ruleset=smm2\n"));
         check("its settings", !strcmp(PS5_CONFIG_PATH("smm2.ini"), "/data/smm2/config/smm2.ini"));
         check("its saves", !strcmp(PS5_USER_PATH("save"), "/data/smm2/save"));
         mode_is("/data", 0755);
@@ -45,6 +64,7 @@ int main(int argc, char **argv) {
         check("nothing left behind", access("/data/smm2/.smm2-write-test", F_OK) != 0);
     } else {
         check("no /data: /app0", !ps5_user_data());
+        check("the package's first settings", holds("/app0/smm2mods.ini", "ruleset=smm2\n"));
         check("its settings", !strcmp(PS5_CONFIG_PATH("smm2.ini"), "/app0/smm2.ini"));
         check("its saves", !strcmp(PS5_USER_PATH("save"), "/app0/save"));
     }

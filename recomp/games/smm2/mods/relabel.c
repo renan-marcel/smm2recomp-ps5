@@ -9,6 +9,7 @@
 
 #include "mod.h"
 #include "romfs_overlay.h"
+#include "smm1/smm1_data.h"  // ROV_SERVE_ONLY
 
 static const struct { const char *msbt, *label, *text; } TEXTS[] = {
     {"Nwk_Title_00.msbt", "L_EndlessMode_00-T_Btn_00", "Challenge Modes"},
@@ -31,4 +32,7 @@ static bool challenge_modes_texts(void) {
     }
     return n > 0;
 }
+#ifndef ROV_SERVE_ONLY  // (the PS5 generates nothing and tools/gen_smm1_mods.c makes no texts: counted in the stamp, this
+                        // generator would refuse every folder the PC made)
 ROV_GENERATOR("challenge-modes", 1, challenge_modes_texts)
+#endif

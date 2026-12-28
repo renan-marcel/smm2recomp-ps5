@@ -15,15 +15,18 @@ Usage:
   check_no_proprietary.py --staged   # check files staged for commit (pre-commit hook)
   check_no_proprietary.py FILE...    # check specific files
 
-Images (game art, captures) are blocked everywhere except four places: assets/placeholder/
+Images (game art, captures) are blocked everywhere except five places: assets/placeholder/
 (original placeholder art), docs/screenshots/ (a few captures of our own builds for the
 README, owner's call 2026-10-19: PNG or JPEG, at most 1 MiB each and 12 files) and docs/branding/
 (the owner's own app icon and the sizes made from it: PNG / ICNS / ICO, at most 3 MiB each), and
-docs/Splashscreen/logo.png (the owner's own startup logo, that one file, at most 5 MiB).
+docs/Splashscreen/logo.png (the owner's own startup logo, that one file, at most 5 MiB),
+and the wrench of the PS5 builder window, Settings.png (free licence, stated by the owner 2026-12-27: that
+exact image, by its SHA-256).
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 import sys
@@ -137,6 +140,7 @@ BRANDING_DIR = "/docs/branding/"
 BRANDING_TYPES = {".png", ".icns", ".ico"}
 BRANDING_MAX_BYTES = 3 * 1024 * 1024
 SPLASH_LOGO = "/docs/Splashscreen/logo.png"  # (its size: MAX_BYTES, as every file)
+BUILDER_ICON = ("Settings.png", "8f2c98b399c54e17b06dfec3fa7ae194c34b98b436abfe5ee354627ede4af853")
 ALLOW_LARGE_PREFIXES = ()  # nothing in the repo should be this large
 
 
@@ -148,6 +152,11 @@ def wiiu_rpx(head: bytes) -> bool:
 def elf_aarch64(head: bytes) -> bool:
     # ELF, little-endian, e_machine 0xB7 (AArch64): a Switch game binary or a host build product
     return head[:4] == b"\x7fELF" and len(head) > 19 and head[18:20] == b"\xb7\x00"
+
+
+def builder_icon(path: Path) -> bool:
+    name, digest = BUILDER_ICON
+    return path.name == name and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest
 
 
 def check_file(path: Path) -> list[str]:
@@ -170,7 +179,7 @@ def check_file(path: Path) -> list[str]:
                 problems.append(f"branding files must be PNG, ICNS or ICO, not '{suffix}'")
             elif path.is_file() and path.stat().st_size > BRANDING_MAX_BYTES:
                 problems.append(f"branding file is over {BRANDING_MAX_BYTES // 1024} KiB")
-        elif "/assets/placeholder/" not in posix and not posix.endswith(SPLASH_LOGO):
+        elif "/assets/placeholder/" not in posix and not posix.endswith(SPLASH_LOGO) and not builder_icon(path):
             problems.append("images are only allowed in docs/screenshots/, docs/branding/ and assets/placeholder/")
     if not path.is_file():
         return problems

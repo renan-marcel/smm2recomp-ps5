@@ -31,7 +31,9 @@ GOT=$( (shasum -a 256 2>/dev/null || sha256sum) < "$DL/$NAME.$EXT" | cut -d' ' -
 [ "$GOT" = "$SHA" ] || { echo "$NAME.$EXT: sha256 $GOT, expected $SHA"; exit 1; }
 OUT=${ZIG_OUT:-build/zig}
 rm -rf "$DL/$NAME" "$OUT"
-if [ "$EXT" = zip ]; then unzip -q "$DL/$NAME.$EXT" -d "$DL"; else tar -xJf "$DL/$NAME.$EXT" -C "$DL"; fi
+if [ "$EXT" = zip ] && ! command -v unzip > /dev/null; then  # (Git Bash has none; Windows' own tar reads zip)
+    "$(cygpath -S)/tar.exe" -xf "$DL/$NAME.$EXT" -C "$DL"
+elif [ "$EXT" = zip ]; then unzip -q "$DL/$NAME.$EXT" -d "$DL"; else tar -xJf "$DL/$NAME.$EXT" -C "$DL"; fi
 mkdir -p "$(dirname "$OUT")"
 mv "$DL/$NAME" "$OUT"
 

@@ -546,7 +546,7 @@ def setup_from_sources(sources, out, keys, hactool, check_hashes=True):
     if extracted:
         if os.path.lexists(dst):
             shutil.rmtree(dst) if os.path.isdir(dst) and not os.path.islink(dst) else os.remove(dst)
-        os.replace(extracted['romfs'], dst)
+        move(extracted['romfs'], dst)
         shutil.rmtree(stage, ignore_errors=True)
         layers = ['(extracted, patched by the update)']
     else:
@@ -575,6 +575,19 @@ def setup_from_sources(sources, out, keys, hactool, check_hashes=True):
     say('done')
 
 
+def move(src, dst, patience=30.0):
+    """Rename a folder just written. On Windows that is refused while any program (an antivirus, the search index) has a
+    file in it open, which passes by itself."""
+    end = time.monotonic() + patience
+    while True:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if os.name != 'nt' or time.monotonic() > end:
+                raise
+            time.sleep(0.25)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--base-romfs')
@@ -593,7 +606,7 @@ def main():
             say('error', f'{e.code}\t{e.what}\t{e.hint}')
             sys.exit(1)
         except OSError as e:
-            code = 'DISK' if getattr(e, 'errno', 0) == 28 else 'IO'
+            code = {13: 'DENIED', 28: 'DISK'}.get(getattr(e, 'errno', 0), 'IO')
             say('error', f'{code}\t{masked(str(e))}\tCheck the disk and the files, then try again.')
             sys.exit(1)
         return

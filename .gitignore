@@ -58,3 +58,6 @@ dist/
 
 # Local photos and videos of the console tests (not published)
 /evidencias/
+
+# Tools and the PS5 dependency pack of the native Windows build (recomp/ps5/BUILD.md)
+/builder/

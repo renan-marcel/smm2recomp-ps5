@@ -22,6 +22,8 @@ typedef struct { uint8_t *d; size_t n; } RovBuf;  // malloc'd bytes (d may be re
 
 typedef bool (*RovGenerator)(void);  // false: failed (logged; the others still run, the overlay still serves theirs)
 void rov_register(const char *name, int version, RovGenerator fn);
+// Why the PC's folder is not served (the PS5; "" when it is): for the mods to log, the RomFS opens before the title's log
+const char *rov_not_served(void);
 #define ROV_GENERATOR(name, version, fn) \
     __attribute__((constructor)) static void rov_reg_##fn(void) { rov_register(name, version, fn); }
 

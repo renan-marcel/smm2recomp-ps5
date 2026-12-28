@@ -1,0 +1,13 @@
+/target/
+/dist/
+/Rom/
+/Keys/
+/Firmware/
+/Firmeware/
+*.keys
+keys.txt
+*.nsp
+*.xci
+*.nca
+*.wux
+*.log

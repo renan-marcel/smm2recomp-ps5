@@ -54,6 +54,7 @@
 #include <strings.h>
 #include <time.h>
 
+#include "romfs_overlay.h"  // rov_not_served
 #include "mod.h"
 
 #ifdef __PROSPERO__
@@ -462,7 +463,7 @@ int costume_model_swaps(uint64_t holder, uint32_t style, uint32_t character, PmS
             if ((n = costume_look(costume_res(i), false, &probe))) res = costume_res(i);
         free(probe);
         snprintf(g_course, sizeof g_course, "%s", n ? res : "");
-        if (!n) LOG("[costume] no costume model to load (an owned costume without its generated model?)\n");
+        if (!n) LOG("[costume] no costume model to load (an owned costume without its generated model?) %s\n", rov_not_served());
     }
     drawn_at = now;
     if (!g_course[0]) return 0;
@@ -632,6 +633,14 @@ bool costume_after(Cpu *c, uint64_t addr) {
         uint32_t form = g32(player + P_FORM), want = g32(target);
         if (g_debug > 0) LOG("[costume] change request: player %#llx form %u -> %u\n", (unsigned long long)player, form, want);
         int i = player_index(player);
+        // (a Mystery Mushroom the mod leaves to the game: why, for a player's log. A pickup is a rare event)
+        if (costumes_on() && want == (uint32_t)g_item &&
+            (!g_course[0] || !smb1_course() || i < 0 || form > 2 || g_p[i].player != player)) {
+            uint64_t st = g64(STYLE_PTR), hd = g64(player + P_HOLDER);
+            LOG("[costume] pickup left to the game: model \"%s\", player %d%s, form %u, course style %d, model style %d\n", g_course, i,
+                i >= 0 && g_p[i].player != player ? " (not followed)" : "", form,
+                st && g64(st + 0x30) ? (int)g32(g64(st + 0x30) + 0x1c) : -1, hd ? (int)g32(hd + H_STYLE) : -1);
+        }
         if (!costumes_on() || !g_course[0] || !smb1_course() || i < 0 || form > 2 || want != (uint32_t)g_item) {
             g_giving = NULL;
             return true;

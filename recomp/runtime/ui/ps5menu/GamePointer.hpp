@@ -2,7 +2,8 @@
 // rules (PointerMotion.hpp). The right stick and the touchpad (a trackpad) move it; R3 or the touchpad's click touch at
 // it, moving while held drags, releasing lifts. The touchpad's click waits kClickWait first: the menu's shortcut is that
 // click with Options, and opening the menu must not tap the game. While it is on (and the menu closed) the game no longer gets R3, the
-// touchpad's click or the right stick (the caller neutralises the stick); Create still gives the game its "-".
+// touchpad's click or the right stick (the caller neutralises the stick). The click with Cross is the game's "-"
+// (ui/ps5_pad_shortcut.h), as Create: it touches nothing, and lifts a touch the click had begun.
 // No ImGui, no platform header: ui/ps5_menu.mm feeds it, draws it and hands its touches to hle/touch.c (touch_feed);
 // tools/test_ps5_game_pointer.cpp tests it.
 #pragma once
@@ -45,7 +46,12 @@ public:
         float dx, dy;
         if (trackpad.step(s, shown, &dx, &dy)) move(dx, dy);
         const uint32_t mine = pad::R3 | pad::Touch, b = s.buttons & mine;
-        if (!synced) {  // (what was held before: no edges from it)
+        const bool minus = (s.buttons & (pad::Touch | pad::Cross)) == (pad::Touch | pad::Cross);
+        if (minus) {  // (the click stays spent until it is let go: prev has it)
+            waiting = false;
+            if (!(b & pad::R3)) lift();
+            prev = b, synced = true;
+        } else if (!synced) {  // (what was held before: no edges from it)
             prev = b, synced = true;
         } else {
             const uint32_t down = b & ~prev;
