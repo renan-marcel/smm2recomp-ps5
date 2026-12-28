@@ -27,6 +27,23 @@ static bool writable_dir(const char *path)
     return ok;
 }
 
+// The options chosen when the package was made (ps5/windows/build.py first_options): copied where the title keeps its
+// settings only while there are none there, so what the player set on the console always stays.
+static void first_settings(const char *from, const char *to)
+{
+    char text[1024];
+    int in = open(from, O_RDONLY);
+    if (in < 0) return;
+    ssize_t n = read(in, text, sizeof text);
+    close(in);
+    if (n <= 0 || n == (ssize_t)sizeof text) return;
+    int out = open(to, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (out < 0) return;
+    bool ok = write(out, text, (size_t)n) == n;
+    close(out);
+    if (!ok) unlink(to);
+}
+
 static bool g_user_data;
 static void find_user_data(void)
 {
@@ -34,6 +51,7 @@ static void find_user_data(void)
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof dirs / sizeof *dirs; i++) ok = writable_dir(dirs[i]);
     g_user_data = ok;
+    first_settings("/app0/config-inicial/smm2mods.ini", ok ? PS5_USER_DATA "/config/smm2mods.ini" : "/app0/smm2mods.ini");
 }
 
 int ps5_user_data(void)
