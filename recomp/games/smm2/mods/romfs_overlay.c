@@ -247,6 +247,9 @@ static bool write_path(const char *path, const void *d, size_t n) {
     if (!f) return false;
     bool ok = fwrite(d, 1, n, f) == n;
     ok = !fclose(f) && ok;
+#ifdef _WIN32
+    if (ok) remove(path);  // (rename does not replace a file there: a second generator editing the first one's)
+#endif
     return ok && !rename(tmp, path);
 }
 
