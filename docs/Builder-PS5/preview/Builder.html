@@ -1,0 +1,235 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMM2 para PS5 • Builder</title>
+<style>
+@font-face{font-family:Nunito;src:url(data:font/ttf;base64,@@FONT@@);font-weight:700}
+/* @@LICENSE@@ */
+:root{--wine:#601d22;--ink:#421f24;--gold:#ffce0d;--blue:#292944;--back:#ebe9df;--txt:#62585b;--green:#136246;--red:#a4281e}
+*{box-sizing:border-box}body{margin:0;background:#242542;color:var(--ink);font:700 16px/1.38 Nunito,Arial,sans-serif;min-height:100svh;display:grid;place-items:center;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:38px 38px}
+button,select{font:inherit;cursor:pointer;color:inherit;border:0;border-radius:10px;background:#fff;padding:10px 16px;transition:transform .12s,filter .12s;box-shadow:0 3px 0 #31232a25}
+button:not(:disabled):hover,select:hover{filter:brightness(.958);transform:translateY(-1px)}
+button:active{transform:translateY(2px)!important}button:disabled{cursor:default;opacity:.53;box-shadow:none}button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #1765bd;outline-offset:3px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,39px);letter-spacing:-1px}h2{font-size:24px}h3{font-size:19px}p{color:var(--txt)}small{font-size:14px}
+[hidden]{display:none!important}#app{width:min(1230px,96vw);height:min(900px,94svh);background:var(--back);display:flex;flex-direction:column;border-radius:24px;overflow:hidden;box-shadow:0 14px 0 #0d0b2344,0 19px 60px #12122580}
+header{background:var(--gold);border-bottom:3px solid #ebb30f}
+.brand,.row,nav,.head,.pills,.check,.actions,.line,footer,.stat,.flow{display:flex;align-items:center;gap:12px}
+.brand{padding:20px 32px;background:repeating-conic-gradient(#ffdf482e 0 25%,transparent 0 50%) 0 0/54px 54px}
+.brand img{width:57px;height:57px;filter:drop-shadow(0 3px 1px #45330336)}
+.chip,.number{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:var(--blue);color:white;font-size:13px;letter-spacing:1px;padding:6px 12px}
+select{margin-left:auto;background:#ffe471;border:2px solid #e6b600;font-size:14px;max-width:245px;box-shadow:none}
+nav{padding:0 32px 21px}nav button{flex:1;min-height:49px;font-size:18px;position:relative;border-radius:12px;box-shadow:0 4px 0 #7b460e4a}
+nav button.active{color:white;background:var(--wine)}
+nav button.active:after{position:absolute;left:calc(50% - 11px);bottom:-13px;content:"";border:12px solid transparent;border-top:14px solid var(--wine);border-bottom:0}
+nav .verify{flex:0 0 auto;background:var(--blue);color:white;padding:10px 25px}
+main{flex:1;overflow-y:auto;min-height:0;padding:26px 32px 34px;scrollbar-color:#a69780 transparent;scrollbar-width:thin}
+.grid{display:grid;grid-template-columns:1.08fr 1fr;gap:22px;align-items:start}.column{display:grid;gap:22px;min-width:0}
+.panel,.tile{border-radius:16px;background:white;box-shadow:0 4px 0 #c9c5b8,0 6px 9px #433b2c09;overflow:hidden}
+.head{padding:17px 20px 12px;gap:13px}
+.number{color:#52221a;background:var(--gold);font-size:18px;width:40px;height:40px;flex-shrink:0;padding:0}
+.head small{color:#7c6b62;margin-left:auto}
+.content{padding:0 20px 17px}.actions{flex-wrap:wrap;margin:6px 0 12px;gap:9px}
+.actions button,.mini{background:#f3f0e9;font-size:15px;padding:9px 15px}
+.actions .primary,.primary{background:var(--wine);color:white}
+.actions .navy,.navy{background:var(--blue);color:white}
+.path{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f4f3ed;padding:10px 12px;border-radius:9px;color:#473b44}
+.line{padding:9px 0;border-top:1px solid #e5e0d8;gap:10px}
+.line>strong{flex:1;min-width:0;overflow-wrap:anywhere}.line>strong small{display:block;color:#756b6f;font-size:13px}
+.line button{padding:5px 9px;font-size:14px;box-shadow:none;background:#f5f1eb}
+.check{font-size:14px;gap:8px;color:var(--txt);margin-top:10px}.ok{color:var(--green)}.warn{color:#88520b}.err{color:var(--red)}.wait{color:#625a64}
+.dot{display:inline-grid;place-items:center;flex-shrink:0;border-radius:50%;width:24px;height:24px;background:#e3e1db;font-size:15px;line-height:1;font-family:Arial,sans-serif}
+.ok>.dot{background:#d9f3e7}.warn>.dot{background:#fff0b8}.err>.dot{background:#ffdfd7}
+.link{box-shadow:none;color:var(--wine);background:transparent;text-decoration:underline;font-size:14px;padding:6px}
+footer{padding:18px 32px;border-top:2px solid #d4cfc0;background:#fffdf7;justify-content:space-between}
+footer .stat{min-width:0}footer p{font-size:14px;margin-top:2px}footer .row{flex-shrink:0}
+footer .primary{font-size:18px;padding:15px 23px;border-radius:12px}
+.stat .dot{width:39px;height:39px;font-size:23px}
+.tile{margin-bottom:14px;padding:17px 22px}
+label{display:flex;align-items:center;gap:15px;justify-content:space-between;cursor:pointer}
+label span>small{display:block;color:#7c6e71}label:has(:disabled){cursor:default;color:#796f6c}
+input{width:54px;height:30px;border-radius:20px;background:#777384;appearance:none;position:relative;cursor:pointer;margin:0;flex-shrink:0}
+input:after{content:"";position:absolute;top:4px;left:4px;height:22px;width:22px;border-radius:50%;background:white}
+input:checked{background:#198155}input:checked:after{left:28px}input:disabled{opacity:.43;cursor:not-allowed}
+.intro{font-size:15px;margin:0 0 18px;border-left:5px solid #efa90c;padding:9px 14px;background:#fff9df;border-radius:6px}
+.flow{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.progress{max-width:850px;margin:0 auto}.progress .panel{padding:20px 24px}
+.progress .line{padding:10px 0;gap:14px}.progress .line:first-child{border:0}
+.progress .line.current{color:var(--wine);font-size:18px}
+.bar{border-radius:10px;background:#e6e1d7;height:14px;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;border-radius:10px;background:repeating-linear-gradient(120deg,#ffd735 0 13px,#ffc400 13px 26px)}
+details{margin-top:17px;color:#504855}summary{cursor:pointer}
+pre{font-size:14px;padding:14px;line-height:1.6;background:var(--blue);color:white;border-radius:12px;white-space:pre-wrap}
+.result{max-width:680px;margin:25px auto;text-align:center;padding:42px 24px}
+.result .dot{font-size:46px;width:82px;height:82px}.result .path{margin:23px 0}
+.result h2{font-size:30px;color:var(--ink);margin:19px 0 10px}
+dialog{border:0;background:var(--gold);border-radius:21px;padding:23px;width:min(510px,92vw);color:var(--ink);box-shadow:0 12px 40px #10102677}
+dialog::backdrop{background:#151531ab}dialog p{margin:12px 0;color:var(--ink)}dialog button{display:block;text-align:left;width:100%;margin-top:11px;font-size:17px}
+dialog h2{line-height:1.15}
+.loader{min-height:100%;display:grid;place-items:center;text-align:center}
+.loader img{width:91px;height:91px}.loader .bar{max-width:420px;margin:22px auto}
+.loader h2{margin:14px 0 4px}.pulse{animation:loading 1.25s ease-out forwards}@keyframes loading{from{width:3%}to{width:100%}}
+@media(max-width:870px){#app{width:100%;height:100svh;border-radius:0}.grid{grid-template-columns:1fr}main,footer,.brand,nav{padding-left:16px;padding-right:16px}nav button,nav .verify{padding:7px 10px;font-size:15px}.chip{display:none}footer{flex-wrap:wrap;gap:11px}footer .primary{padding:12px 18px}footer .row{width:100%;justify-content:flex-end}}
+@media(max-width:590px){.brand{gap:8px;padding-top:13px;padding-bottom:13px;flex-wrap:wrap}.brand img{width:38px;height:38px}.brand select{max-width:150px;font-size:12px;padding:7px}nav{gap:7px;padding-bottom:15px}nav button{min-height:46px;font-size:14px;line-height:1.15}nav .verify{font-size:13px}.head{padding:14px}.content{padding:0 14px 15px}main{padding-top:16px}.stat .dot{width:26px;height:26px;font-size:17px}footer{padding:12px 16px}footer p{font-size:13px}footer .primary{font-size:16px}h3{font-size:17px}.row{gap:6px}.line>strong{font-size:14px}footer .row{flex-wrap:wrap}}
+</style></head>
+<body><div id="app"><header><div class="brand"><img alt="" src="data:image/png;base64,@@ICON@@"><h1>SMM2 para PS5</h1><span class="chip">BUILDER</span>
+<select id="scenario" aria-label="Cenário da demonstração"><option value="ready">Prévia · Arquivos prontos</option><option value="empty">Prévia · Começar vazio</option><option value="missing">Prévia · Falta atualização</option><option value="wii">Prévia · Com Wii U</option><option value="error">Prévia · Falha no preparo</option></select></div><nav></nav></header>
+<main></main><footer aria-live="polite"></footer></div>
+<dialog aria-labelledby="title"><h2 id="title"></h2><p id="hint"></p><div id="choices"></div></dialog>
+<script>
+const $=q=>document.querySelector(q);
+const steps=['Conferir ferramentas e arquivos','Extrair o jogo 3.0.3','Preparar dados da firmware','Preparar arquivos do SMM1','Gerar o código','Compilar módulos','Ligar e assinar','Montar a pasta'];
+const names=['Desafio 100 Mario (SMM1)','Todas as dificuldades abertas','Trajes do Cogumelo Misterioso','Mario Esquisito','Letras do título do SMM1'];
+const menu=['Arquivos','Opções do jogo','Destino'],symbols={ok:'✓',warn:'!',err:'×',wait:'…',idle:'–'};
+let s,tab=0,mode='load',checkTimer,runTimer,idx=0,ticks=0,elapsed=0,detail=false,pause=false;
+function preset(name){
+ const base=name!=='empty';
+ return {game:base?'pair':'',update:base&&name!=='missing',keys:base?'yes':'',firm:base?'yes':'',extra:name==='wii'?'wux':'',wk:name==='wii',mods:[true,true,false,false,false],out:base?'yes':'',clean:false,fail:name==='error'}
+}
+function extraGood(){return ['folder','base'].includes(s.extra)||(s.extra==='wux'&&s.wk)}
+function checks(){
+ let a=[];
+ const add=(key,state,msg)=>a.push({key,state,msg});
+ if(!s.game)add('game','err','Adicione o jogo base.');
+ else if(s.game==='compressed')add('game','err','Use um NSP, XCI ou uma pasta extraída.');
+ else if(s.game==='unknown')add('game','warn','A identificação ficará para o preparo.');
+ else if(!s.update)add('game','err','Adicione a atualização 3.0.3.');
+ else add('game','ok','Jogo base e atualização 3.0.3 selecionados.');
+ add('keys',s.keys==='yes'?'ok':'err',s.keys==='yes'?'Nomes das chaves encontrados.':s.keys?'Arquivo incompleto. Escolha outro prod.keys.':'Escolha prod.keys.');
+ add('firm',s.firm==='yes'?'ok':'err',s.firm==='yes'?'218 arquivos de sistema encontrados.':s.firm?'Nenhum .nca encontrado. Escolha outra pasta.':'Escolha a pasta da firmware.');
+ if(!s.extra)add('extra','idle','Opcional. Libera três opções do jogo.');
+ else if(s.extra==='3ds')add('extra','err','Escolha a versão de Wii U ou limpe este campo.');
+ else if(s.extra==='base')add('extra','warn','Somente v16. A v208 inclui Super Expert.');
+ else if(s.extra==='wux'&&!s.wk)add('extra','err','Escolha keys.txt ou limpe o campo opcional.');
+ else add('extra','ok',s.extra==='wux'?'Disco e common key conferidos na simulação.':'Pasta do Wii U · v16 e v208.');
+ if(!s.out)add('out','err','Escolha uma pasta de destino.');
+ else if(s.out==='low')add('out','err','Espaço insuficiente. Escolha outro disco.');
+ else if(s.out==='deny')add('out','err','Sem permissão de escrita. Troque a pasta.');
+ else if(s.out==='exists')add('out','warn','A pasta já existe. Preserve arquivos externos.');
+ else add('out','ok','82 GB livres no cenário de teste.');
+ return a
+}
+const blocked=()=>checks().find(c=>c.state==='err');
+const dot=k=>'<i class="dot" style="font-style:normal">'+symbols[k]+'</i>';
+const btn=(t,id,cls='',disabled=false)=>'<button class="'+cls+'" data-id="'+id+'" '+(disabled?'disabled':'')+'>'+t+'</button>';
+const path=t=>'<span class="path" title="'+t+'">'+t+'</span>';
+const badge=(key)=>{const c=checks().find(c=>c.key===key);return mode==='check'?'<div class="check wait">'+dot('wait')+'Conferindo…</div>':'<div class="check '+c.state+'">'+dot(c.state)+c.msg+'</div>'};
+function card(i,title,key,body){return '<article id="c-'+key+'" class="panel"><div class="head"><span class="number">0'+i+'</span><h3>'+title+'</h3>'+(i===4?'<small>Opcional</small>':'')+'</div><div class="content">'+body+badge(key)+'</div></article>'}
+function gameLine(title,sub,id,good=true){return '<div class="line '+(good?'ok':'warn')+'">'+dot(good?'ok':'warn')+'<strong>'+title+'<small>'+sub+'</small></strong>'+btn('Remover',id)+'</div>'}
+const output=()=>s.out==='low'?'D:&#92;Jogos':s.out==='deny'?'C:&#92;Sistema':'C:&#92;Projetos&#92;SMM2&#92;dist';
+const sw=(label,id,value,disabled=false,hint='')=>'<label class="tile"><span>'+label+(hint?'<small>'+hint+'</small>':'')+'</span><input type="checkbox" role="switch" data-toggle="'+id+'" '+(value?'checked ':'')+(disabled?'disabled':'')+'></label>';
+function form(){
+ if(tab===1)return '<div class="flow"><h2>05 · Opções iniciais</h2></div><div class="intro">No projeto final, as preferências existentes no PS5 têm prioridade.</div>'+names.map((n,i)=>sw(n,i,s.mods[i],i>=2&&!extraGood(),i>=2&&!extraGood()?'Escolha o SMM1 na aba Arquivos.':'')).join('');
+ if(tab===2)return card(6,'Salvar em','out','<div class="row">'+path(s.out?output():'Nenhum destino')+btn('Escolher','out','navy')+'</div>'+(s.out?'<p style="margin-top:15px">Pasta prevista · <b>SMMP20001</b></p>':''))+'<br>'+sw('Refazer tudo do zero','clean',s.clean,false,'Somente o trabalho temporário do builder. A prévia não apaga arquivos.')+'<div class="intro">O pico de espaço em disco ainda precisa ser medido. Os números da prévia são ilustrativos.</div>';
+ const games='<div class="actions">'+btn('+ Adicionar arquivos','game','navy')+btn('+ Adicionar pasta','folder')+'</div>'+
+ (s.game?gameLine(s.game==='folder'?'Pasta extraída':s.game==='compressed'?'Arquivo compactado':s.game==='unknown'?'Arquivo a identificar':'Jogo base',({pair:'SMM2 · NSP',folder:'ExeFS + RomFS',compressed:'SMM2.nsz',unknown:'dump.xci'})[s.game],'removeGame',!['compressed','unknown'].includes(s.game)):'')+
+ (s.update&&s.game!=='folder'?gameLine('Atualização 3.0.3','SMM2 · NSP','removeUpdate'):'');
+ const pick=(type,text)=>'<div class="row">'+path(text||'Aguardando seleção')+btn('Escolher',type,'navy')+'</div>';
+ const extra='<div class="actions">'+btn('Arquivo','extraFile')+btn('Pasta','extraFolder')+(s.extra?btn('Limpar','clearExtra'):'')+'</div>'+
+ (s.extra?'<div class="row">'+path(({wux:'Super Mario Maker (USA).wux',folder:'SMM1 · pasta completa',base:'SMM1 · v16','3ds':'Super Mario Maker.3ds'})[s.extra])+'</div>':'')+
+ (s.extra==='wux'?'<h3 style="font-size:16px;margin:13px 0 6px">Chaves do Wii U</h3>'+pick('wk',s.wk?'Keys&#92;keys.txt':''):'');
+ return '<div class="grid"><div class="column">'+card(1,'Super Mario Maker 2','game',games)+card(4,'Super Mario Maker 1 · Wii U','extra',extra)+'</div><div class="column">'+card(2,'Chaves do Switch','keys',pick('keys',s.keys?'C:&#92;Projetos&#92;SMM2&#92;Keys&#92;prod.keys':''))+card(3,'Firmware do Switch','firm',pick('firm',s.firm?'Firmeware&#92;Firmware 23.0.0':''))+'<p style="font-size:14px">Prévia offline · Todos os arquivos e caminhos desta tela são fictícios.</p></div></div>'
+}
+function status(k,title,desc){return '<div class="stat '+k+'">'+dot(k)+'<div><b>'+title+'</b><p>'+desc+'</p></div></div>'}
+function panel(){
+ const top=mode==='check'?'Verificando…':'Verificar arquivos';
+ $('nav').hidden=false;$('nav').innerHTML=menu.map((n,i)=>btn(n,'tab'+i,tab===i?'active':'')).join('')+btn(top,'verify','verify',mode==='check');
+ $('main').innerHTML=form();
+ const first=blocked(),n=checks().filter(c=>c.state==='warn').length;
+ const footer=mode==='check'?status('wait','Conferindo entradas','Aguarde o fim da verificação.'):first?status('err',first.msg,'Corrija a primeira pendência para continuar.'):status(n?'warn':'ok',n?'Pronto com avisos':'Pronto para simular','SMMP20001 · Nenhum arquivo real será criado.');
+ $('footer').innerHTML=footer+'<div class="row">'+(first&&mode!=='check'?btn('Corrigir','correct','link'):'')+btn('Simular preparo de SMMP20001','run','primary',!!first||mode==='check')+'</div>'
+}
+function check(){
+ clearTimeout(checkTimer);mode='check';panel();
+ checkTimer=setTimeout(()=>{mode='edit';panel()},530)
+}
+function loading(which){
+ s=preset(which);tab=0;mode='load';clearTimeout(checkTimer);clearInterval(runTimer);
+ $('nav').hidden=true;$('footer').innerHTML=status('wait','Inicializando a prévia','Dados de exemplo · Sem acesso ao disco');
+ $('main').innerHTML='<div class="loader"><div><img alt="" src="'+$('.brand img').src+'"><h2>Carregando o Builder</h2><p>Organizando os caminhos do projeto…</p><div class="bar"><i class="pulse"></i></div></div></div>';
+ checkTimer=setTimeout(check,1250)
+}
+const demoPick={
+ game:['Adicionar arquivos',['Jogo base + atualização 3.0.3','pair'],['Somente o jogo base','base'],['Somente a atualização','update'],['NSZ compactado','compressed'],['XCI sem identificação','unknown']],
+ folder:['Adicionar pasta',['Jogo extraído · 3.0.3','folder'],['Jogo extraído · 1.0.0','old']],
+ keys:['Chaves do Switch',['prod.keys de exemplo','yes'],['Arquivo incompleto','bad'],['Limpar','']],
+ firm:['Firmware do Switch',['Firmware 23.0.0','yes'],['Pasta vazia','bad'],['Limpar','']],
+ extraFile:['Jogo de Wii U',['Disco WUX','wux'],['Versão de 3DS','3ds']],
+ extraFolder:['Jogo extraído',['Pasta com v16 e v208','folder'],['Pasta com v16','base']],
+ wk:['Chaves do Wii U',['keys.txt de exemplo','yes'],['Limpar','']],
+ out:['Pasta de destino',['dist · 82 GB livres','yes'],['Pasta de saída já existente','exists'],['Disco sem espaço','low'],['Sem permissão','deny'],['Limpar','']]
+};
+let handlers=[];
+function dialog(title,text,choices){
+ pause=true;$('#title').textContent=title;$('#hint').textContent=text;
+ handlers=choices.map(c=>c[1]);$('#choices').innerHTML=choices.map((c,i)=>btn(c[0],'pick'+i)).join('')+btn('Voltar','dismiss','navy');$('dialog').showModal()
+}
+function select(key,val){
+ if(key==='game'){
+  if(val==='update')s.update=true;
+  else if(val==='base'){s.game='pair'}
+  else{s.game=val;s.update=val==='pair'}
+ }else if(key==='folder'){s.game='folder';s.update=val==='folder'}
+ else if(key.startsWith('extra')){s.extra=val;s.wk=false}
+ else if(key==='wk')s.wk=!!val;
+ else s[key]=val;
+ if(!extraGood())s.mods.fill(false,2);check()
+}
+function simulate(){
+ if(mode!=='edit'||blocked())return;
+ mode='run';idx=0;ticks=0;elapsed=0;detail=false;pause=false;
+ $('nav').hidden=true;$('#scenario').disabled=true;$('main').scrollTop=0;
+ $('footer').innerHTML=status('wait','Simulação em andamento',s.clean?'Preparo do zero · Exemplo':'Preparo incremental · Exemplo')+btn('Cancelar','cancel','primary');
+ progress();
+ runTimer=setInterval(()=>{if(pause)return;ticks++;elapsed++;
+ if(ticks>=duration()){
+  if(idx===2&&s.fail)return result('fail');
+  idx++;if(idx===3&&!s.extra)idx++;
+  ticks=0;if(idx===8)return result('done')
+ }
+ progress()},125)
+}
+const duration=()=>idx===5?34:idx===1?13:8;
+function progress(){
+ let part=ticks/duration(),pct=Math.floor(part*100),left=duration()-ticks;
+ for(let i=idx+1;i<8;i++)if(i!==3||s.extra)left+=i===5?34:i===1?13:8;
+ let html='<div class="progress"><div class="flow"><h2>Preparando SMMP20001</h2><span class="chip">SIMULAÇÃO</span></div><div class="panel">';
+ steps.forEach((n,i)=>{
+  let skip=i===3&&!s.extra,state=skip?'idle':i<idx?'ok':i===idx?'current':'wait';
+  html+='<div class="line '+state+'">'+(i===idx?'<b class="dot">▶</b>':dot(state))+'<strong>'+n+'</strong><small>'+(skip?'Não se aplica':i===idx?(idx===5?Math.floor(908*part)+' / 908 · ':'')+pct+'%':i<idx?'Concluído':'')+'</small></div>';
+  if(i===idx)html+='<div class="bar"><i style="width:'+pct+'%"></i></div>'
+ });
+ html+='</div><div class="flow" style="margin-top:20px"><p>Cerca de '+Math.ceil(left/8)+' s restantes na prévia</p>'+btn(detail?'Ocultar detalhes':'Detalhes','details','mini')+'</div><pre '+(detail?'':'hidden')+'>'+steps.slice(0,idx+1).map((n,i)=>(i===3&&!s.extra?'IGNORADO':i<idx?'OK':'AGORA')+'  '+n).join('\n')+'</pre></div>';
+ $('main').innerHTML=html
+}
+function result(type){
+ clearInterval(runTimer);mode=type;$('#scenario').disabled=false;
+ let good=type==='done',fail=type==='fail';
+ let title=good?'Simulação concluída':fail?'Falha simulada na firmware':'Simulação cancelada';
+ let message=good?'Esta é a pasta prevista. Nenhum pacote foi gerado.':fail?'A firmware do cenário está incompleta. Confira a pasta ou simule uma nova tentativa.':'As escolhas foram mantidas. Nenhum arquivo foi alterado.';
+ $('main').innerHTML='<div class="panel result '+(good?'ok':fail?'err':'warn')+'">'+dot(good?'ok':fail?'err':'warn')+'<h2>'+title+'</h2><p>'+message+'</p>'+(good?'<div class="path">'+output()+'&#92;SMMP20001</div>':fail?'<details><summary>Ver log de exemplo</summary><pre>NO_FIRMWARE · Etapa 03</pre></details>':'')+'</div>';
+ $('footer').innerHTML=status('idle','Prévia local','Sem acesso aos arquivos reais.')+'<div class="row">'+btn('Voltar às escolhas','back','mini')+(good?'':btn('Tentar de novo','retry','primary'))+'</div>'
+}
+document.addEventListener('click',e=>{
+ const id=e.target.closest('button')?.dataset.id;if(!id)return;
+ if(id.startsWith('pick')){const h=handlers[+id.slice(4)];$('dialog').close();pause=false;h();return}
+ if(id==='dismiss'){$('dialog').close();pause=false;return}
+ if(id==='cancel')return dialog('Cancelar o preparo?','Você voltará às escolhas desta sessão.',[['Cancelar simulação',()=>result('cancel')]]);
+ if(id==='details'){detail=!detail;progress();if(detail)$('main').scrollTop=$('main').scrollHeight;return}
+ if(id==='retry'){s.fail=false;mode='edit';simulate();return}
+ if(id==='back'){mode='edit';panel();return}
+ if(id==='run')return simulate();
+ if(id.startsWith('tab')){tab=+id.slice(3);panel();$('main').scrollTop=0;return}
+ if(id==='verify')return check();
+ if(id==='correct'){const b=blocked();if(!b)return;tab=b.key==='out'?2:0;panel();$('#c-'+b.key).scrollIntoView({block:'nearest'});return}
+ if(demoPick[id]){const [title,...opts]=demoPick[id];return dialog(title,'Escolha uma entrada fictícia para testar o comportamento.',opts.map(([t,v])=>[t,()=>select(id,v)]))}
+ if(id==='removeGame')s.game='';
+ if(id==='removeUpdate')s.update=false;
+ if(id==='clearExtra'){s.extra='';s.wk=false;s.mods.fill(false,2)}
+ check()
+});
+$('dialog').addEventListener('close',()=>{pause=false});
+$('#scenario').onchange=e=>loading(e.target.value);
+document.addEventListener('change',e=>{
+ let id=e.target.dataset.toggle;if(id===undefined)return;
+ if(id==='clean'&&e.target.checked){e.target.checked=false;return dialog('Refazer tudo do zero?','O preparo real deverá limpar somente o trabalho temporário. Esta prévia não apaga nada.',[['Simular do zero',()=>{s.clean=true;panel()}]])}
+ if(id==='clean')s.clean=false;else s.mods[+id]=e.target.checked
+});
+loading('ready');
+</script></body></html>

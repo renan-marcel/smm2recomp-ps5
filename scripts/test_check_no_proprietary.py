@@ -54,6 +54,12 @@ class CheckFileTests(unittest.TestCase):
         logo.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * (5 * 1024 * 1024))
         self.assertTrue(check_file(logo))
 
+    def test_only_the_exact_builder_icon_allowed(self):
+        icon = Path(__file__).resolve().parents[1] / "recomp/ps5/windows/app/assets/Settings.png"
+        self.assertEqual(check_file(icon), [])
+        self.assertTrue(check_file(self.write("Settings.png", icon.read_bytes() + b"\x00")))
+        self.assertTrue(check_file(self.write("other.png", icon.read_bytes())))
+
     def test_clean_source_file_passes(self):
         self.assertEqual(check_file(self.write("main.rs", b"fn main() {}\n")), [])
 
