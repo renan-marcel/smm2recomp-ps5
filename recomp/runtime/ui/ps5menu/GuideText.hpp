@@ -9,7 +9,7 @@ namespace guide {
 
 struct Text { const char *pt, *en; };
 enum class Line : uint8_t { Para, Step, Tip, Button };  // (Step: numbered; Button: a button's picture, then what it does)
-enum class Btn : uint8_t { None, Cross, Circle, Square, Triangle, L1R1, L2R2, Dpad, LeftStick, RightStick, Options, TouchOptions, Touchpad };
+enum class Btn : uint8_t { None, Cross, Circle, Square, Triangle, L1R1, L2R2, Dpad, LeftStick, RightStick, Options, TouchOptions, Touchpad, TouchCross };
 struct Row { Line kind; Text text; Btn btn = Btn::None; };
 struct Topic { Text name; const Row *rows; int count; };
 struct Section { Text name; const Topic *topics; int count; };
@@ -99,6 +99,7 @@ inline constexpr Row kPlaying[] = {
     {Line::Button, {"Correr e segurar itens", "Dash and hold items"}, Btn::Square},
     {Line::Button, {"Correr e segurar itens", "Dash and hold items"}, Btn::Triangle},
     {Line::Button, {"Pausar", "Pause"}, Btn::Options},
+    {Line::Button, {"Botão - do Switch: no editor, alterna criar e jogar", "The Switch's - button: in the editor, switches making and playing"}, Btn::TouchCross},
     {Line::Tip, {"Os botões de pular e correr podem ser trocados nas configurações do próprio jogo.", "The jump and dash buttons can be changed in the game's own settings."}},
 };
 inline constexpr Row kMenus[] = {
@@ -122,7 +123,7 @@ inline constexpr Row kMenu[] = {
     {Line::Tip, {"O que traz o selo \"Reinicia\" só vale depois de reiniciar o jogo.", "Anything marked \"Restart\" only takes effect after the game restarts."}},
 };
 inline constexpr Topic kControls[] = {
-    {{"Jogando", "Playing"}, kPlaying, 9},
+    {{"Jogando", "Playing"}, kPlaying, 10},
     {{"Menus do jogo", "Game menus"}, kMenus, 4},
     {{"Ponteiro", "Pointer"}, kPointer, 5},
     {{"Menu do PS5", "PS5 menu"}, kMenu, 5},

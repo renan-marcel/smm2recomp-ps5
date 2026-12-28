@@ -97,7 +97,8 @@ static void update(void *userdata)
     const Uint32 buttons = connected ? passed[slot] : 0;
     // SDL gamepad button order: south, east, west, north, back, guide, start,
     // left stick, right stick, left shoulder, right shoulder, d-pad up, down,
-    // left, right. Back is the touchpad or Create; the PS button is the system's.
+    // left, right. Back is the touchpad or Create (the runtime's look passes Create for the click with Cross, and
+    // never the click alone: runtime/ui/ps5_pad_shortcut.h); the PS button is the system's.
     static const Uint32 masks[] = {
         PS5_PAD_BUTTON_CROSS, PS5_PAD_BUTTON_CIRCLE, PS5_PAD_BUTTON_SQUARE, PS5_PAD_BUTTON_TRIANGLE,
         PS5_PAD_BUTTON_TOUCH_PAD | PS5_PAD_BUTTON_CREATE, 0, PS5_PAD_BUTTON_OPTIONS,

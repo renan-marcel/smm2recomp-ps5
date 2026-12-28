@@ -12,6 +12,8 @@
 
 #define PS5_SHORTCUT_TOUCH_PAD 0x100000u  // (PS5_PAD_BUTTON_TOUCH_PAD, runtime/platform/ps5/ps5_abi.h)
 #define PS5_SHORTCUT_OPTIONS 0x0008u      // (PS5_PAD_BUTTON_OPTIONS)
+#define PS5_MINUS_CROSS 0x4000u           // (PS5_PAD_BUTTON_CROSS)
+#define PS5_MINUS_CREATE 0x0001u          // (PS5_PAD_BUTTON_CREATE: the game's "-")
 
 typedef struct {
     bool armed;        // both let go since the last toggle (the start: armed by the first update without them)
@@ -35,4 +37,16 @@ static inline uint32_t ps5_pad_shortcut(Ps5PadShortcut *s, uint32_t buttons, uns
     uint32_t out = buttons & ~s->latched;
     if (!s->armed) out &= ~combo;
     return out;
+}
+
+// The game's "-" (the owner's choice, 2026-12-27): the touchpad click and Cross together, in either order, or Create.
+// The click alone is no "-" any more. Cross is hidden from the game from the moment both are down until it is let go
+// (no jump at the end); what is held while the menu is open stays hidden until let go too. buttons: what
+// ps5_pad_shortcut passed on; *hidden: this pad's, zero at the start. Returns the buttons to pass on.
+static inline uint32_t ps5_pad_minus(uint32_t *hidden, uint32_t buttons, bool menu_open) {
+    const uint32_t combo = PS5_SHORTCUT_TOUCH_PAD | PS5_MINUS_CROSS;
+    const bool minus = !menu_open && (buttons & combo) == combo;
+    *hidden = (minus || menu_open ? combo : *hidden) & buttons;
+    const uint32_t out = menu_open ? buttons : buttons & ~*hidden;
+    return (out & ~PS5_SHORTCUT_TOUCH_PAD) | (minus ? PS5_MINUS_CREATE : 0);
 }
